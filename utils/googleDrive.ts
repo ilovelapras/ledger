@@ -2,6 +2,7 @@
 
 import type { CloudHead } from '../domain/sync';
 import type { Snapshot } from '../db/sync';
+import { forgetAccessToken } from './googleAuth';
 
 const FILE_NAME = 'ledger-sync.json';
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -26,6 +27,8 @@ async function call(token: string, url: string, init: RequestInit = {}): Promise
   } finally {
     clearTimeout(timer);
   }
+  // An expired or revoked token: forget it so the next sync asks Google for a fresh one.
+  if (res.status === 401) await forgetAccessToken(token);
   if (!res.ok) throw new Error(`Google Drive error ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res;
 }

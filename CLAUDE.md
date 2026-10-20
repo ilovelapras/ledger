@@ -32,7 +32,7 @@
 | Icons | `@expo/vector-icons` Ionicons (iOS + Android); emoji for categories/accounts |
 | Charts | react-native-svg, hand-drawn (`components/mm/Charts.tsx`) — no chart library |
 | Photos / lock | expo-image-picker, expo-file-system, expo-secure-store, expo-local-authentication |
-| Cloud sync | expo-auth-session + expo-web-browser + expo-crypto (Google OAuth), Drive REST via `fetch` (no SDK) |
+| Cloud sync | @react-native-google-signin/google-signin (native sign-in), Drive REST via `fetch` (no SDK) |
 | Tests | Jest 29 + Node's built-in `node:sqlite` (real SQL, no device needed) |
 | Build | EAS Build (free tier: 30 min/mo) |
 | Install | AltStore (Windows) - auto-refresh on WiFi |
@@ -112,7 +112,7 @@ app/
   favourites, photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
 - `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos),
-  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (sign-in, tokens), `googleDrive.ts` (appDataFolder file)
+  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file)
 
 ## Progress So Far
 - [x] Double-entry engine with integer cents, multi-currency, audit trail, backup (v1)
@@ -142,10 +142,12 @@ primitives, split `EntryForm`/Trans. screen, data-driven account groups, quarant
   `utils/sync.ts` runs it; `components/SyncRunner.tsx` syncs on launch, on foreground and ~4 s after each write.
 - Device-only state lives in SecureStore (`utils/syncState.ts`, `googleAuth.ts` tokens), never in the database;
   `passcode_enabled`/`biometric_enabled` are kept across a pull (`DEVICE_SETTINGS`). Receipt photos are not synced; snapshots are not encrypted.
-- **Not yet verified against real Google** (needs credentials + a dev/EAS build; Expo Go cannot do it). Setup: Google Cloud project →
-  OAuth clients (iOS: bundle id; Android: package + SHA-1) → put the ids in `app.json` `expo.extra.google`, add the reversed iOS client id
-  (`com.googleusercontent.apps.<id>`) and the Android package name to `scheme`, then set the consent screen to "In production" (otherwise
-  tokens expire after 7 days). Both OAuth redirect formats in `googleAuth.ts` are from memory: check them against the Expo/Google docs.
+- Sign-in: `@react-native-google-signin/google-signin` (native Google sign-in; Google blocks browser redirects into Android apps).
+  Not in Expo Go. Google Cloud: Drive API enabled; consent screen "In production" (`drive.appdata` is non-sensitive, no review);
+  OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**
+  (its id goes in `app.json` `expo.extra.google.webClientId`). For a future native iOS build add an iOS client and the config plugin
+  with `iosUrlScheme`. The web build has no Drive sync yet (`utils/googleAuth.web.ts`).
+- **Not yet verified against real Google.**
 
 ## Free Tier Constraints
 - EAS Build: 30 min/month (~2-3 iOS builds)

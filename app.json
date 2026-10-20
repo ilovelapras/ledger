@@ -52,14 +52,12 @@
           "faceIDPermission": "Ledger uses Face ID to unlock your books."
         }
       ],
-      "expo-font",
-      "expo-web-browser"
+      "expo-font"
     ],
     "scheme": "ledger",
     "extra": {
       "google": {
-        "iosClientId": "",
-        "androidClientId": ""
+        "webClientId": ""
       },
       "router": {},
       "eas": {

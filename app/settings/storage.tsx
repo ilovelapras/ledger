@@ -81,7 +81,7 @@ export default function StorageSettings() {
 
       {!configured ? (
         <Text className="px-4 pt-3 text-xs text-gray-500">
-          Google sign-in is not set up in this build yet. Add your Google OAuth client ids to app.json (expo.extra.google) and make a new build. Until then your data stays on this device.
+          Google Drive sync is not set up in this version of the app. Until then your data stays on this device.
         </Text>
       ) : null}
 
