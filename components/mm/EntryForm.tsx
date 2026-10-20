@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
 import { fromISO, toISO } from '../../domain/dates';
 import { FREQ_LABELS, FREQS, type Freq } from '../../domain/recurrence';
@@ -25,6 +25,7 @@ import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from 
 import { Keypad } from './Keypad';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PromptModal } from './PromptModal';
+import { PickerField } from './PickerField';
 import { MM } from './theme';
 
 export interface EntryValues extends TxFormValues {
@@ -64,6 +65,7 @@ interface Props {
 }
 
 export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
+  const bottomInset = useSafeAreaInsets().bottom;
   const db = useDb();
   const mutate = useMutation();
   const { baseCurrency } = useSettings();
@@ -451,7 +453,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
           onDone={() => openKeypad(null)}
         />
       ) : (
-        <View className="flex-row gap-3 border-t border-gray-200 px-4 pb-8 pt-3">
+        <View className="flex-row gap-3 border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(bottomInset, 12) + 8 }}>
           <Pressable
             disabled={!!check}
             onPress={() => save(false)}
@@ -552,34 +554,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
         }}
       />
     </View>
-  );
-}
-
-/**
- * iOS: inline compact picker. Android: the picker is a dialog that opens whenever it renders,
- * so show a text button and render the dialog only after a tap.
- */
-function PickerField({ mode, value, label, onChange }: { mode: 'date' | 'time'; value: Date; label: string; onChange: (d: Date) => void }) {
-  const [open, setOpen] = useState(false);
-  if (Platform.OS === 'ios') {
-    return <DateTimePicker value={value} mode={mode} display="compact" onChange={(_, d) => d && onChange(d)} />;
-  }
-  return (
-    <>
-      <Pressable onPress={() => setOpen(true)} hitSlop={6}>
-        <Text className="text-base text-gray-900">{label}</Text>
-      </Pressable>
-      {open ? (
-        <DateTimePicker
-          value={value}
-          mode={mode}
-          onChange={(_, d) => {
-            setOpen(false);
-            if (d) onChange(d);
-          }}
-        />
-      ) : null}
-    </>
   );
 }
 

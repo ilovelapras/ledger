@@ -1,7 +1,7 @@
 import { toDecimalString } from '../domain/money';
 import type { AccountSubtype, AccountType } from '../domain/types';
 import { getAllPaged, LedgerError, type Db } from './client';
-import { SCHEMA_VERSION } from './schema';
+import { addMainExpenseCategories, SCHEMA_VERSION } from './schema';
 import { groupForSubtype } from './seed';
 import { getSettings } from './settings';
 
@@ -68,6 +68,7 @@ export function restoreBackup(db: Db, data: unknown): void {
         );
         for (const r of rows) db.runSync('UPDATE accounts SET grp = ? WHERE id = ?', [groupForSubtype(r.type, r.subtype), r.id]);
       }
+      if (b.schemaVersion < 4) addMainExpenseCategories(db);
       const bad = db.getAllSync<Record<string, unknown>>('PRAGMA foreign_key_check', []);
       if (bad.length) throw new LedgerError('Backup failed integrity checks; nothing was changed.');
       const unbalanced = db.getFirstSync(

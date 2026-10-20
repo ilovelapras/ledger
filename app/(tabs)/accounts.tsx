@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { today } from '../../domain/dates';
+import { format, parseISO } from 'date-fns';
+import { dayBefore, displayDate, today } from '../../domain/dates';
+import { paymentDueAfter } from '../../domain/card';
 import { formatMoney } from '../../domain/money';
 import { getCardStatus, moneyAccountBalances, type MoneyAccountBalance } from '../../db/moneyAccounts';
 import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo } from '../../db/seed';
@@ -59,6 +61,9 @@ export default function Accounts() {
     const card = data.cards.get(b.account.id);
     const foreign = b.account.currency !== baseCurrency;
     const shown = b.account.type === 'liability' ? -b.native : b.native;
+    // Between the name and the amount: a credit card's next due date, or an investment's maturity date.
+    const due = b.account.grp === 'card' ? card?.dueDate ?? (b.account.payment_day ? paymentDueAfter(dayBefore(t), b.account.payment_day) : null) : null;
+    const middle = due ? `Due ${format(parseISO(due), 'd MMM')}` : b.account.maturity_date ? `Matures ${displayDate(b.account.maturity_date)}` : null;
     return (
       <Pressable
         key={b.account.id}
@@ -71,12 +76,13 @@ export default function Accounts() {
           <Text className="text-[15px] text-gray-900">{b.account.name}</Text>
           {card ? (
             <Text className="text-xs text-gray-500">
-              {`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}${card.dueDate ? ` · due ${card.dueDate.slice(5).replace('-', '/')}` : ''}`}
+              {`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}
             </Text>
           ) : !b.account.include_in_totals ? (
             <Text className="text-xs text-gray-400">Not in totals</Text>
           ) : null}
         </View>
+        {middle ? <Text className="mx-3 text-xs text-gray-500">{middle}</Text> : null}
         {cards.length ? (
           <Pressable
             onPress={() => toggle(b.account.id)}

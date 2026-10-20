@@ -187,7 +187,50 @@ const MIGRATIONS: ((db: Db) => void)[] = [
       CREATE INDEX idx_audit_ts ON audit_log(ts);
     `);
   },
+  (db) => {
+    // v4: investment maturity date; Utilities, Insurance and Praying as main expense categories.
+    db.execSync('ALTER TABLE accounts ADD COLUMN maturity_date TEXT;');
+    addMainExpenseCategories(db);
+  },
 ];
+
+/** Categories added after v2. Books seeded since then already have them; older books get them here. */
+const ADDED_EXPENSE_CATEGORIES = [
+  { name: 'Utilities', icon: '💡' },
+  { name: 'Insurance', icon: '🛡️' },
+  { name: 'Praying', icon: '🙏' },
+];
+
+export function addMainExpenseCategories(db: Db): void {
+  // Only books on the Money Manager chart (v1 books with history keep their own chart untouched).
+  if (!db.getFirstSync(`SELECT 1 FROM accounts WHERE type = 'expense' AND icon IS NOT NULL LIMIT 1`, [])) return;
+  const base =
+    db.getFirstSync<{ value: string }>(`SELECT value FROM settings WHERE key = 'base_currency'`, [])?.value ?? DEFAULT_BASE_CURRENCY;
+  for (const c of ADDED_EXPENSE_CATEGORIES) {
+    const same = db.getAllSync<{ id: number; parent_id: number | null }>(
+      `SELECT id, parent_id FROM accounts WHERE type = 'expense' AND name = ? COLLATE NOCASE`,
+      [c.name]
+    );
+    if (same.some((r) => r.parent_id == null)) continue;
+    const order = (db.getFirstSync<{ m: number | null }>(`SELECT MAX(sort_order) AS m FROM accounts WHERE type = 'expense' AND parent_id IS NULL AND code <> '5900' AND code <> '5810'`, [])?.m ?? 0) + 1;
+    if (same.length) {
+      // e.g. Utilities under Household: promote it, keeping its history.
+      db.runSync('UPDATE accounts SET parent_id = NULL, sort_order = ? WHERE id = ?', [order, same[0].id]);
+      continue;
+    }
+    const codes = new Set(db.getAllSync<{ code: string }>(`SELECT code FROM accounts`, []).map((r) => r.code));
+    let n = 5000;
+    while (codes.has(String(n))) n++;
+    db.runSync(
+      `INSERT INTO accounts (code, name, type, subtype, currency, is_placeholder, icon, sort_order, created_at)
+       VALUES (?, ?, 'expense', 'general', ?, 0, ?, ?, ?)`,
+      [String(n), c.name, base, c.icon, order, new Date().toISOString()]
+    );
+  }
+  // Keep the catch-all "Other" at the end of the list.
+  const last = db.getFirstSync<{ m: number | null }>(`SELECT MAX(sort_order) AS m FROM accounts WHERE type = 'expense' AND parent_id IS NULL AND code NOT IN ('5810', '5900')`, [])?.m ?? 0;
+  db.runSync(`UPDATE accounts SET sort_order = ? WHERE type = 'expense' AND parent_id IS NULL AND name = 'Other' AND sort_order < ?`, [last + 1, last]);
+}
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

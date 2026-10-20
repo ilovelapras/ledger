@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { evaluate, hasOperator, isOp, pressKey, toAmountText } from '../../domain/calc';
 import { currencyDecimals } from '../../domain/money';
 import { MM } from './theme';
@@ -23,10 +24,12 @@ export function Keypad({
   onChange: (v: string) => void;
   onDone: () => void;
 }) {
+  // Keep the bottom row (. 0 ⌫ +) above the Android navigation bar / iPhone home indicator.
+  const { bottom } = useSafeAreaInsets();
   const pending = hasOperator(value);
   const preview = pending ? evaluate(value) : null;
   return (
-    <View className="border-t border-gray-200 bg-gray-50">
+    <View className="border-t border-gray-200 bg-gray-50" style={{ paddingBottom: bottom }}>
       <View className="flex-row items-center justify-between px-4 py-2">
         <Text className="text-xs text-gray-500">{currency}</Text>
         {preview != null ? <Text className="text-xs text-gray-500">= {toAmountText(preview, currencyDecimals(currency))}</Text> : null}

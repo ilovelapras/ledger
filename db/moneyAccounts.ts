@@ -9,7 +9,7 @@ import { getAccount, requireAccountByCode } from './accounts';
 import { writeAudit } from './audit';
 import { nextFreeCode } from './categories';
 import { accountTotals } from './reports';
-import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
+import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
 import { getSettings } from './settings';
 import { createTransaction, getTransaction, updateTransaction, voidTransaction } from './transactions';
 
@@ -42,6 +42,8 @@ export interface MoneyAccountInput {
   statementDay?: number | null;
   paymentDay?: number | null;
   paymentAccountId?: number | null;
+  /** Investments only. */
+  maturityDate?: string | null;
 }
 
 function checkInput(db: Db, input: MoneyAccountInput): void {
@@ -54,20 +56,37 @@ function checkInput(db: Db, input: MoneyAccountInput): void {
     const bank = input.paymentAccountId != null ? getAccount(db, input.paymentAccountId) : null;
     if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose the bank account this card belongs to.');
   }
+  if (OPTIONAL_BANK_GROUPS.includes(input.grp) && input.paymentAccountId != null) {
+    const bank = getAccount(db, input.paymentAccountId);
+    if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose a bank account (Accounts, Joint Account or Savings).');
+  }
+  if (input.maturityDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.maturityDate)) throw new LedgerError('Enter a valid maturity date.');
+}
+
+/** Which optional fields a group keeps: anything else is cleared, so switching groups leaves no stale data. */
+function groupFields(input: MoneyAccountInput) {
+  const isCard = input.grp === 'card';
+  const banked = BANK_LINKED_GROUPS.includes(input.grp) || OPTIONAL_BANK_GROUPS.includes(input.grp);
+  const investment = input.grp === 'investments';
+  return {
+    statementDay: isCard ? input.statementDay ?? null : null,
+    paymentDay: isCard ? input.paymentDay ?? null : null,
+    paymentAccountId: banked ? input.paymentAccountId ?? null : null,
+    maturityDate: investment ? input.maturityDate || null : null,
+  };
 }
 
 export function createMoneyAccount(db: Db, input: MoneyAccountInput): number {
   checkInput(db, input);
   const g = groupInfo(input.grp);
-  const isCard = input.grp === 'card';
-  const linked = BANK_LINKED_GROUPS.includes(input.grp);
+  const f = groupFields(input);
   const maxOrder = db.getFirstSync<{ m: number | null }>('SELECT MAX(sort_order) AS m FROM accounts', [])?.m ?? 0;
   let id = 0;
   inTransaction(db, () => {
     id = db.runSync(
       `INSERT INTO accounts (code, name, type, subtype, currency, is_placeholder, icon, grp, sort_order, notes,
-         include_in_totals, statement_day, payment_day, payment_account_id, created_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         include_in_totals, statement_day, payment_day, payment_account_id, maturity_date, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         nextFreeCode(db, g.type),
         input.name.trim(),
@@ -79,9 +98,10 @@ export function createMoneyAccount(db: Db, input: MoneyAccountInput): number {
         maxOrder + 1,
         input.notes?.trim() || null,
         input.includeInTotals ? 1 : 0,
-        isCard ? input.statementDay ?? null : null,
-        isCard ? input.paymentDay ?? null : null,
-        linked ? input.paymentAccountId ?? null : null,
+        f.statementDay,
+        f.paymentDay,
+        f.paymentAccountId,
+        f.maturityDate,
         nowStamp(),
       ]
     ).lastInsertRowId;
@@ -103,12 +123,11 @@ export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput)
   if (used && g.type !== before.type)
     throw new LedgerError(`This account has transactions, so it can't move between money you have and money you owe.`);
   if (used && input.currency !== before.currency) throw new LedgerError("Currency can't change once the account has transactions.");
-  const isCard = input.grp === 'card';
-  const linked = BANK_LINKED_GROUPS.includes(input.grp);
+  const f = groupFields(input);
   inTransaction(db, () => {
     db.runSync(
       `UPDATE accounts SET name = ?, type = ?, subtype = ?, currency = ?, icon = ?, grp = ?, notes = ?, include_in_totals = ?,
-         statement_day = ?, payment_day = ?, payment_account_id = ? WHERE id = ?`,
+         statement_day = ?, payment_day = ?, payment_account_id = ?, maturity_date = ? WHERE id = ?`,
       [
         input.name.trim(),
         g.type,
@@ -118,9 +137,10 @@ export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput)
         g.key,
         input.notes?.trim() || null,
         input.includeInTotals ? 1 : 0,
-        isCard ? input.statementDay ?? null : null,
-        isCard ? input.paymentDay ?? null : null,
-        linked ? input.paymentAccountId ?? null : null,
+        f.statementDay,
+        f.paymentDay,
+        f.paymentAccountId,
+        f.maturityDate,
         id,
       ]
     );

@@ -163,6 +163,70 @@ describe('accounts', () => {
   });
 });
 
+describe('user-testing feedback (schema v4)', () => {
+  const topExpense = (db: ReturnType<typeof createTestDb>) => listCategories(db, 'expense').map((g) => g.category.name);
+
+  it('fresh books have Utilities, Insurance and Praying as main expense categories', () => {
+    const { db } = setup();
+    expect(topExpense(db)).toEqual(expect.arrayContaining(['Utilities', 'Insurance', 'Praying']));
+    expect(topExpense(db).at(-1)).toBe('Other');
+    expect(listCategories(db, 'expense').find((g) => g.category.name === 'Household')!.subcategories.map((c) => c.name)).not.toContain('Utilities');
+  });
+
+  it('upgrading adds them once and promotes an existing Utilities subcategory, keeping its id', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 3);
+    // Make it look like a book seeded before v4: no such main categories, Utilities under Household.
+    db.runSync(`DELETE FROM accounts WHERE type = 'expense' AND parent_id IS NULL AND name IN ('Utilities', 'Insurance', 'Praying')`, []);
+    const household = getAccountByCode(db, '5060')!;
+    const util = db.runSync(
+      `INSERT INTO accounts (code, name, type, subtype, parent_id, currency, is_placeholder, icon, sort_order, created_at)
+       VALUES ('5062', 'Utilities', 'expense', 'general', ?, 'SGD', 0, '💡', 2, 'x')`,
+      [household.id]
+    ).lastInsertRowId;
+    migrate(db);
+    const names = topExpense(db);
+    for (const n of ['Utilities', 'Insurance', 'Praying']) expect(names.filter((x) => x === n)).toHaveLength(1);
+    expect(listCategories(db, 'expense').find((g) => g.category.name === 'Utilities')!.category.id).toBe(util);
+    expect(names[names.length - 1]).toBe('Other');
+  });
+
+  it('restoring an older backup also adds the new categories', () => {
+    const { db } = setup();
+    const b = JSON.parse(JSON.stringify(exportBackup(db)));
+    b.schemaVersion = 3;
+    b.tables.accounts = b.tables.accounts.filter((r: { name: string; parent_id: number | null }) => !(r.parent_id == null && ['Insurance', 'Praying'].includes(r.name)));
+    restoreBackup(db, b);
+    expect(topExpense(db)).toEqual(expect.arrayContaining(['Insurance', 'Praying']));
+  });
+
+  it('a credit card can be paid from a joint account', () => {
+    const { db } = setup();
+    const joint = createMoneyAccount(db, { name: 'Joint', grp: 'joint', currency: 'SGD', includeInTotals: true });
+    expect(() =>
+      createMoneyAccount(db, { name: 'Card', grp: 'card', currency: 'SGD', includeInTotals: true, paymentAccountId: joint })
+    ).not.toThrow();
+  });
+
+  it('an investment may link to a bank and have a maturity date; both are optional and cleared for other groups', () => {
+    const { db, a } = setup();
+    const bank = a('1110').id;
+    const plain = createMoneyAccount(db, { name: 'Shares', grp: 'investments', currency: 'SGD', includeInTotals: true });
+    expect(listMoneyAccounts(db).find((x) => x.id === plain)!.payment_account_id).toBeNull();
+    const fd = createMoneyAccount(db, {
+      name: 'Fixed deposit', grp: 'investments', currency: 'SGD', includeInTotals: true, paymentAccountId: bank, maturityDate: '2027-03-12',
+    });
+    const saved = listMoneyAccounts(db).find((x) => x.id === fd)!;
+    expect([saved.payment_account_id, saved.maturity_date]).toEqual([bank, '2027-03-12']);
+    expect(() =>
+      createMoneyAccount(db, { name: 'Bad', grp: 'investments', currency: 'SGD', includeInTotals: true, paymentAccountId: a('2010').id })
+    ).toThrow(/bank account/);
+    const cash = createMoneyAccount(db, { name: 'Wallet', grp: 'cash', currency: 'SGD', includeInTotals: true, paymentAccountId: bank, maturityDate: '2027-01-01' });
+    const c = listMoneyAccounts(db).find((x) => x.id === cash)!;
+    expect([c.payment_account_id, c.maturity_date]).toEqual([null, null]);
+  });
+});
+
 describe('repeat, instalments, favourites', () => {
   it('monthly repeat posts the first now and catches up exactly once', () => {
     const { db, a } = setup();

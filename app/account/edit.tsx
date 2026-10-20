@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CURRENCIES, parseMoney, parseRate, toDecimalString } from '../../domain/money';
 import { getAccount } from '../../db/accounts';
 import {
@@ -16,9 +17,11 @@ import {
   setInitialBalance,
   updateMoneyAccount,
 } from '../../db/moneyAccounts';
-import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, type AccountGroup } from '../../db/seed';
+import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, type AccountGroup } from '../../db/seed';
+import { displayDate, fromISO, toISO } from '../../domain/dates';
 import { useDb, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
+import { PickerField } from '../../components/mm/PickerField';
 import { MM } from '../../components/mm/theme';
 
 const day = z
@@ -36,6 +39,7 @@ const schema = z.object({
   statementDay: day,
   paymentDay: day,
   paymentAccountId: z.number().nullable(),
+  maturityDate: z.string(),
   notes: z.string().max(500),
 });
 type Values = z.infer<typeof schema>;
@@ -44,6 +48,7 @@ export default function EditAccount() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const db = useDb();
   const mutate = useMutation();
+  const insets = useSafeAreaInsets();
   const { baseCurrency } = useSettings();
   const existing = useMemo(() => (id ? getAccount(db, Number(id)) : null), [db, id]);
   const used = useMemo(() => !!existing && isAccountUsed(db, existing.id), [db, existing]);
@@ -64,6 +69,7 @@ export default function EditAccount() {
       statementDay: existing?.statement_day ? String(existing.statement_day) : '',
       paymentDay: existing?.payment_day ? String(existing.payment_day) : '',
       paymentAccountId: existing?.payment_account_id ?? null,
+      maturityDate: existing?.maturity_date ?? '',
       notes: existing?.notes ?? '',
     },
   });
@@ -72,6 +78,8 @@ export default function EditAccount() {
   const isCard = v.grp === 'card';
   const isDebit = v.grp === 'debit_card';
   const needsBank = BANK_LINKED_GROUPS.includes(v.grp);
+  const isInvestment = v.grp === 'investments';
+  const mayLinkBank = OPTIONAL_BANK_GROUPS.includes(v.grp);
   const foreign = v.currency !== baseCurrency;
 
   const submit = handleSubmit((vals) => {
@@ -82,7 +90,7 @@ export default function EditAccount() {
         'Bank account',
         payFrom.length
           ? `Choose the bank account this ${debit ? 'debit' : 'credit'} card belongs to.`
-          : `Add a bank account first (group Accounts or Savings), then link this ${debit ? 'debit' : 'credit'} card to it.`
+          : `Add a bank account first (group Accounts, Joint Account or Savings), then link this ${debit ? 'debit' : 'credit'} card to it.`
       );
     // A debit card has no balance of its own: it mirrors its bank account and uses its currency.
     const currency = debit && bank ? bank.currency : vals.currency;
@@ -100,6 +108,7 @@ export default function EditAccount() {
       statementDay: vals.statementDay ? Number(vals.statementDay) : null,
       paymentDay: vals.paymentDay ? Number(vals.paymentDay) : null,
       paymentAccountId: vals.paymentAccountId,
+      maturityDate: vals.maturityDate || null,
     };
     const ok = mutate((d) => {
       const accId = existing ? (updateMoneyAccount(d, existing.id, input), existing.id) : createMoneyAccount(d, input);
@@ -218,6 +227,36 @@ export default function EditAccount() {
             />
           </>
         ) : null}
+        {isInvestment ? (
+          <>
+            <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Investment (optional)</Text>
+            <Pick
+              label="Bank account"
+              value={payFrom.find((a) => a.id === v.paymentAccountId)?.name ?? 'None'}
+              onPress={() => setSheet('payfrom')}
+            />
+            <Field label="Maturity date">
+              {v.maturityDate || Platform.OS === 'android' ? (
+                <PickerField
+                  mode="date"
+                  value={v.maturityDate ? fromISO(v.maturityDate) : new Date()}
+                  label={v.maturityDate ? displayDate(v.maturityDate) : 'Set date'}
+                  onChange={(d) => setValue('maturityDate', toISO(d))}
+                />
+              ) : (
+                // iOS and web pickers always show a date, so an empty one would look set: start from today on tap.
+                <Pressable onPress={() => setValue('maturityDate', toISO(new Date()))} hitSlop={6}>
+                  <Text className="text-base text-gray-900">Set date</Text>
+                </Pressable>
+              )}
+              {v.maturityDate ? (
+                <Pressable onPress={() => setValue('maturityDate', '')} hitSlop={8} className="ml-3" accessibilityLabel="Clear maturity date">
+                  <Ionicons name="close-circle" size={18} color="#9ca3af" />
+                </Pressable>
+              ) : null}
+            </Field>
+          </>
+        ) : null}
 
         <Field label="Include in totals">
           <Controller control={control} name="includeInTotals" render={({ field }) => <Switch value={field.value} onValueChange={field.onChange} />} />
@@ -245,7 +284,7 @@ export default function EditAccount() {
           </Pressable>
         ) : null}
       </ScrollView>
-      <View className="border-t border-gray-200 px-4 pb-8 pt-3">
+      <View className="border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
         <Pressable onPress={submit} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>
           <Text className="text-base font-semibold text-white">Save</Text>
         </Pressable>
@@ -283,10 +322,14 @@ export default function EditAccount() {
         visible={sheet === 'payfrom'}
         title="Bank account"
         value={v.paymentAccountId ?? -1}
-        options={payFrom.map((a) => ({ value: a.id, label: a.name, sub: a.currency }))}
+        options={[
+          // Cards must have a bank; for an investment it's optional.
+          ...(mayLinkBank ? [{ value: -1, label: 'None' }] : []),
+          ...payFrom.map((a) => ({ value: a.id, label: a.name, sub: a.currency })),
+        ]}
         onClose={() => setSheet(null)}
         onPick={(idv) => {
-          setValue('paymentAccountId', idv);
+          setValue('paymentAccountId', idv === -1 ? null : idv);
           setSheet(null);
         }}
       />

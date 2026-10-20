@@ -50,7 +50,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 |---|---|
 | Expense / Income / Transfer | transaction `kind` payment / receipt / transfer (builders in `domain/posting.ts`) |
 | Category › subcategory | income/expense accounts, 2 levels, `icon` emoji, `sort_order` |
-| Accounts tab groups (Cash, Accounts, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `card` = "Credit Card"; Credit Card/Overdrafts/Loan are liabilities) |
+| Accounts tab groups (Cash, Accounts, Joint Account, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `card` = "Credit Card", `joint` = "Joint Account"; Credit Card/Overdrafts/Loan are liabilities) |
 | Account initial balance | `opening` transaction dated 1970-01-01 vs 3000 Opening Balance Equity (never income) |
 | Note / Description | `transactions.description` / `memo` |
 | Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
@@ -58,16 +58,17 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
 | Favourites (bookmarks) | `favorites.template_json` (entry-form values without date) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
-| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, groups Accounts/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards in their own groups and also under each bank in a collapsible "Cards" dropdown (debit cards show no balance there). A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
+| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, `BANK_GROUPS` = Accounts/Joint Account/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards in their own groups and also under each bank in a collapsible "Cards" dropdown (debit cards show no balance there). A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
+| Investments | optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the Accounts tab shows "Matures <date>" between name and amount (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
-## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v3)
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v4)
 ```
 settings        key/value: base_currency, onboarded, month_start_day, week_start, passcode_enabled, biometric_enabled,
                 last_money_account, seq_<kind>
 accounts        code (internal, auto), name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order,
-                statement_day, payment_day, payment_account_id, include_in_totals, notes, is_active
+                statement_day, payment_day, payment_account_id, maturity_date, include_in_totals, notes, is_active
 transactions    date, time, kind, reference, description, memo, status (posted|void), recurrence_id, installment, …
 entries         transaction_id, line_no, account_id, debit, credit (INTEGER main-currency cents, one-sided CHECK),
                 currency, fx_amount, fx_rate, memo, cleared
@@ -79,6 +80,8 @@ payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
 ```
 v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Card; books with transactions keep their chart.
 v3 migration: indexes only (`entries(transaction_id, line_no)` unique, `entries(account_id, transaction_id)`, `transactions(status, date)`, `audit_log(ts)`).
+v4 migration: `accounts.maturity_date`; Utilities, Insurance, Praying as main expense categories (Utilities promoted from
+Household if present; "Other" kept last) — also applied when restoring an older backup (`addMainExpenseCategories`).
 A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
 `attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
 Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
@@ -128,11 +131,17 @@ app/
 - [x] iPhone web app (PWA) live at https://ledger-aerodactyl21.looiskylar.workers.dev (offline service worker, Add to Home Screen)
 - [x] Repo private on GitHub; `master` = `ledger-app`
 - [x] 93 tests; `npx tsc --noEmit` clean; Android + web bundles export
-- [ ] User testing on Android (APK and/or Expo Go) — **current step**
+- [x] User-testing round 1 (2026-10-20) fixed: keypad/footer clear the phone's bottom bar (safe-area inset; the hidden bottom row
+      held the decimal point), card due date + investment maturity shown mid-row on the Accounts tab, Utilities/Insurance/Praying
+      main categories, Joint Account group, investments with optional bank + maturity date, date picker works on the web,
+      web DB open retries while a closing page still holds the OPFS files (patch)
+- [ ] User testing on Android (APK and/or Expo Go) — **current step**; round 1 fixes not yet published to the APK/web app
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
 1. **User testing on Android** (now): installed APK and/or Expo Go (`npx expo start`); note anything off and fix it.
+   Publish fixes: `npx eas-cli update --channel preview -m "…"` (APK, JS-only) and `npm run deploy:web` (iPhone web app).
+   Check the keypad bottom row on a real Android phone and iPhone (only verified in code + web).
 2. **Google Drive sync (code done, setup pending — do these in order):**
    1. expo.dev → project ledger → Credentials → Android → `com.ilovelapras.ledger` → copy the keystore **SHA-1**.
    2. console.cloud.google.com: new project "Ledger" → APIs & Services → Library → enable **Google Drive API**.
@@ -178,7 +187,8 @@ app/
 
 ## Known Issues
 - Web build: `expo-sqlite` web is alpha. `patches/expo-sqlite+57.0.3.patch` (applied by `postinstall`) fixes its worker writing the
-  result length into one byte (every result > 255 bytes came back corrupt). Each sync result is capped at 1 MB, so whole-table reads
+  result length into one byte (every result > 255 bytes came back corrupt) and retries opening the OPFS files while a closing page
+  still holds them. Only one tab/window can have the database open. Each sync result is capped at 1 MB, so whole-table reads
   use `getAllPaged` (`db/client.ts`). Re-check the patch whenever expo-sqlite is upgraded.
 - Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (download), `readPicked` (fetch), `photos`
   (disabled), `webSetup` (Alert → confirm(), `navigator.storage.persist()`). No Face ID or Drive sync on the web.

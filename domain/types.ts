@@ -38,6 +38,8 @@ export interface Account {
   statement_day: number | null;
   payment_day: number | null;
   payment_account_id: number | null;
+  /** Investments: optional maturity date (YYYY-MM-DD). */
+  maturity_date: string | null;
   include_in_totals: number;
 }
 

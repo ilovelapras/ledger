@@ -12,3 +12,27 @@ index 7fba380..405d150 100644
      resultArray.set(resultBytes, 4);
      Atomics.store(lock, 0, RESOLVED);
    } else {
+diff --git a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
+index 046fe6f..fcf8b44 100644
+--- a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
++++ b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
+@@ -229,7 +229,18 @@ export class AccessHandlePoolVFS extends FacadeVFS {
+       }
+       this.#directoryHandle = handle;
+ 
+-      await this.#acquireAccessHandles();
++      // A page that is still closing (a reload, or the home-screen app relaunched quickly) can hold the files
++      // for a moment: retry for up to ~10 s instead of failing to open the database.
++      for (let attempt = 0; ; attempt++) {
++        try {
++          await this.#acquireAccessHandles();
++          break;
++        } catch (e) {
++          if (e?.name !== 'NoModificationAllowedError' || attempt >= 50) throw e;
++          await new Promise((resolve) => setTimeout(resolve, 200));
++          this.#releaseAccessHandles();
++        }
++      }
+       if (this.getCapacity() === 0) {
+         await this.addCapacity(DEFAULT_CAPACITY);
+       }

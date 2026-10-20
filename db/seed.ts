@@ -75,6 +75,7 @@ export const DEFAULT_CHART: SeedAccount[] = [
 export const ACCOUNT_GROUPS = [
   { key: 'cash', label: 'Cash', type: 'asset', subtype: 'cash', icon: '💵' },
   { key: 'accounts', label: 'Accounts', type: 'asset', subtype: 'bank', icon: '🏦' },
+  { key: 'joint', label: 'Joint Account', type: 'asset', subtype: 'bank', icon: '👫' },
   { key: 'card', label: 'Credit Card', type: 'liability', subtype: 'credit_card', icon: '💳' },
   { key: 'debit_card', label: 'Debit Card', type: 'asset', subtype: 'bank', icon: '💳' },
   { key: 'savings', label: 'Savings', type: 'asset', subtype: 'bank', icon: '🐖' },
@@ -87,8 +88,10 @@ export const ACCOUNT_GROUPS = [
 ] as const satisfies readonly { key: string; label: string; type: AccountType; subtype: AccountSubtype; icon: string }[];
 
 /** Groups that hold a bank balance, and the card groups that must be mapped to one of them. */
-export const BANK_GROUPS: readonly string[] = ['accounts', 'savings'];
+export const BANK_GROUPS: readonly string[] = ['accounts', 'joint', 'savings'];
 export const BANK_LINKED_GROUPS: readonly string[] = ['card', 'debit_card'];
+/** Groups that may optionally be linked to a bank account (e.g. the account an investment pays out to). */
+export const OPTIONAL_BANK_GROUPS: readonly string[] = ['investments'];
 
 export type AccountGroup = (typeof ACCOUNT_GROUPS)[number]['key'];
 
@@ -142,13 +145,15 @@ export const MM_CHART: MMSeed[] = [
   { code: '5050', name: 'Culture', type: 'expense', icon: '🎬' },
   { code: '5060', name: 'Household', type: 'expense', icon: '🏠' },
   { code: '5061', name: 'Rent', type: 'expense', icon: '🔑', parent: '5060' },
-  { code: '5062', name: 'Utilities', type: 'expense', icon: '💡', parent: '5060' },
   { code: '5063', name: 'Supplies', type: 'expense', icon: '🧻', parent: '5060' },
   { code: '5070', name: 'Apparel', type: 'expense', icon: '👕' },
   { code: '5080', name: 'Beauty', type: 'expense', icon: '💄' },
   { code: '5090', name: 'Health', type: 'expense', icon: '💊' },
   { code: '5100', name: 'Education', type: 'expense', icon: '📚' },
   { code: '5110', name: 'Gift', type: 'expense', icon: '🎁' },
+  { code: '5120', name: 'Utilities', type: 'expense', icon: '💡' },
+  { code: '5130', name: 'Insurance', type: 'expense', icon: '🛡️' },
+  { code: '5140', name: 'Praying', type: 'expense', icon: '🙏' },
   { code: '5190', name: 'Other', type: 'expense', icon: '📦' },
 ];
 
