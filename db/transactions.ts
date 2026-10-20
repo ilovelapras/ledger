@@ -1,7 +1,7 @@
 import { parseMoney } from '../domain/money';
 import { buildReversal, validateEntries } from '../domain/posting';
 import type { Account, Entry, EntryInput, Transaction, TransactionInput, TxKind, TxStatus } from '../domain/types';
-import { LedgerError, nowStamp, type Db, type Param } from './client';
+import { inTransaction, LedgerError, nowStamp, type Db, type Param } from './client';
 import { writeAudit } from './audit';
 import { setPayeeDefaultAccount } from './payees';
 import { consumeReference, getSettings } from './settings';
@@ -145,7 +145,7 @@ function learnPayee(db: Db, input: TransactionInput): void {
 export function createTransaction(db: Db, input: TransactionInput, opts: { reversesId?: number } = {}): number {
   assertValid(db, input);
   let id = 0;
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     const now = nowStamp();
     const reference = input.reference?.trim() || consumeReference(db, input.kind);
     id = db.runSync(
@@ -186,7 +186,7 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
   if (!before) throw new LedgerError('Transaction not found.');
   assertEditable(db, before);
   assertValid(db, input);
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync(
       `UPDATE transactions SET date = ?, time = ?, reference = ?, payee_id = ?, description = ?, memo = ?, updated_at = ? WHERE id = ?`,
       [
@@ -213,7 +213,7 @@ export function voidTransaction(db: Db, id: number, reason: string): void {
   if (!before) throw new LedgerError('Transaction not found.');
   assertEditable(db, before);
   if (!reason.trim()) throw new LedgerError('Give a reason for voiding.');
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync(`UPDATE transactions SET status = 'void', void_reason = ?, updated_at = ? WHERE id = ?`, [
       reason.trim(),
       nowStamp(),

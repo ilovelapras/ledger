@@ -1,0 +1,139 @@
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSync, useSyncStatus } from '../../hooks/useSync';
+import { errorMessage } from '../../hooks/useLedger';
+import { isGoogleConfigured, signInWithGoogle, signOutOfGoogle } from '../../utils/googleAuth';
+import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
+import { MM } from '../../components/mm/theme';
+
+export default function StorageSettings() {
+  const sync = useSync();
+  const { busy, error } = useSyncStatus();
+  const [state, setState] = useState(loadSyncState);
+  const [signingIn, setSigningIn] = useState(false);
+  const configured = isGoogleConfigured();
+  const refresh = () => setState(loadSyncState());
+
+  /** Choose a Google account (the chooser lets you pick or add a different one) and start syncing to it. */
+  const connect = async () => {
+    setSigningIn(true);
+    try {
+      const email = await signInWithGoogle();
+      if (!email) return;
+      // A different account starts from scratch: nothing has been synced with it yet.
+      updateSyncState({ mode: 'gdrive', email, lastVersion: email === state.email ? state.lastVersion : 0, dirty: email !== state.email });
+      refresh();
+      await sync();
+      refresh();
+    } catch (e) {
+      Alert.alert('Google sign-in failed', errorMessage(e));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const useDevice = () => {
+    Alert.alert(
+      'Store on this device only?',
+      'Your data stays on this phone and stops syncing. The copy already in Google Drive is not deleted.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Switch',
+          onPress: async () => {
+            await signOutOfGoogle();
+            updateSyncState({ mode: 'device', email: null, lastVersion: 0, dirty: false });
+            refresh();
+          },
+        },
+      ]
+    );
+  };
+
+  const syncNowPressed = async () => {
+    await sync();
+    refresh();
+  };
+
+  const pick = (mode: StorageMode) => (mode === 'device' ? useDevice() : void connect());
+  const onDrive = state.mode === 'gdrive';
+
+  return (
+    <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+      <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Where your data is stored</Text>
+      <View className="bg-white">
+        <Option
+          icon="phone-portrait-outline"
+          title="On this device"
+          sub="Private to this phone. Back up from More → Backup."
+          selected={!onDrive}
+          onPress={() => (onDrive ? pick('device') : undefined)}
+        />
+        <Option
+          icon="logo-google"
+          title="Google Drive"
+          sub={onDrive ? `Synced to ${state.email ?? 'your Google account'}` : 'Syncs between your iPhone and Android phones.'}
+          selected={onDrive}
+          onPress={() => (onDrive ? undefined : pick('gdrive'))}
+        />
+      </View>
+
+      {!configured ? (
+        <Text className="px-4 pt-3 text-xs text-gray-500">
+          Google sign-in is not set up in this build yet. Add your Google OAuth client ids to app.json (expo.extra.google) and make a new build. Until then your data stays on this device.
+        </Text>
+      ) : null}
+
+      {onDrive ? (
+        <>
+          <Text className="px-4 pb-1 pt-6 text-xs font-semibold uppercase text-gray-500">Google Drive</Text>
+          <View className="bg-white">
+            <Row label="Account" value={state.email ?? '—'} />
+            <Row label="Last synced" value={state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleString() : 'Not yet'} />
+            <Action label="Sync now" icon="sync-outline" busy={busy} onPress={syncNowPressed} />
+            <Action label="Use a different Google account" icon="swap-horizontal-outline" busy={signingIn} onPress={connect} />
+          </View>
+          {error ? <Text className="px-4 pt-3 text-xs" style={{ color: MM.expense }}>{`Last sync failed: ${error}`}</Text> : null}
+          <Text className="px-4 pt-3 text-xs text-gray-500">
+            Your data syncs when you open Ledger and a few seconds after each change. It is saved in a hidden Drive folder that only Ledger can open. Receipt photos stay on the phone they were taken on. Passcode and Face ID settings are per device.
+          </Text>
+        </>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function Option({ icon, title, sub, selected, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
+      <Ionicons name={icon} size={22} color="#374151" />
+      <View className="ml-3 flex-1">
+        <Text className="text-[15px] text-gray-900">{title}</Text>
+        <Text className="text-xs text-gray-500">{sub}</Text>
+      </View>
+      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? MM.accent : '#9ca3af'} />
+    </Pressable>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View className="flex-row items-center border-b border-gray-100 px-4 py-3.5">
+      <Text className="w-28 text-sm text-gray-500">{label}</Text>
+      <Text className="flex-1 text-right text-[15px] text-gray-900" numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function Action({ label, icon, busy, onPress }: { label: string; icon: React.ComponentProps<typeof Ionicons>['name']; busy: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={busy ? undefined : onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
+      <Ionicons name={icon} size={20} color="#374151" />
+      <Text className="ml-3 flex-1 text-[15px] text-gray-900">{label}</Text>
+      {busy ? <ActivityIndicator /> : <Ionicons name="chevron-forward" size={16} color="#9ca3af" />}
+    </Pressable>
+  );
+}

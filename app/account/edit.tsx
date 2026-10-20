@@ -10,12 +10,13 @@ import { getAccount } from '../../db/accounts';
 import {
   createMoneyAccount,
   getInitialBalance,
+  isAccountUsed,
   listMoneyAccounts,
   removeMoneyAccount,
   setInitialBalance,
   updateMoneyAccount,
 } from '../../db/moneyAccounts';
-import { ACCOUNT_GROUPS, groupInfo, type AccountGroup } from '../../db/seed';
+import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, type AccountGroup } from '../../db/seed';
 import { useDb, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
@@ -45,12 +46,9 @@ export default function EditAccount() {
   const mutate = useMutation();
   const { baseCurrency } = useSettings();
   const existing = useMemo(() => (id ? getAccount(db, Number(id)) : null), [db, id]);
-  const used = useMemo(
-    () => !!existing && db.getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM entries e JOIN transactions t ON t.id = e.transaction_id WHERE e.account_id = ? AND t.kind <> 'opening'`, [existing.id])!.n > 0,
-    [db, existing]
-  );
+  const used = useMemo(() => !!existing && isAccountUsed(db, existing.id), [db, existing]);
   const init = useMemo(() => (existing ? getInitialBalance(db, existing.id) : { amount: 0, rate: null }), [db, existing]);
-  const payFrom = useMemo(() => listMoneyAccounts(db).filter((a) => a.type === 'asset'), [db]);
+  const payFrom = useMemo(() => listMoneyAccounts(db).filter((a) => BANK_GROUPS.includes(a.grp ?? '')), [db]);
   const [sheet, setSheet] = useState<'group' | 'currency' | 'payfrom' | null>(null);
 
   const { control, handleSubmit, setValue } = useForm<Values>({
@@ -72,17 +70,30 @@ export default function EditAccount() {
   const v = useWatch({ control }) as Values;
   const group = groupInfo(v.grp);
   const isCard = v.grp === 'card';
+  const isDebit = v.grp === 'debit_card';
+  const needsBank = BANK_LINKED_GROUPS.includes(v.grp);
   const foreign = v.currency !== baseCurrency;
 
   const submit = handleSubmit((vals) => {
-    const amount = vals.initial.trim() ? parseMoney(vals.initial, vals.currency) : 0;
-    if (amount == null) return Alert.alert('Initial balance', `Not a valid ${vals.currency} amount.`);
-    const rate = foreign ? parseRate(vals.rate) ?? undefined : undefined;
-    if (foreign && amount !== 0 && !rate) return Alert.alert('Exchange rate', `Enter how many ${baseCurrency} one ${vals.currency} is worth.`);
+    const debit = vals.grp === 'debit_card';
+    const bank = payFrom.find((a) => a.id === vals.paymentAccountId);
+    if (BANK_LINKED_GROUPS.includes(vals.grp) && !bank)
+      return Alert.alert(
+        'Bank account',
+        payFrom.length
+          ? `Choose the bank account this ${debit ? 'debit' : 'credit'} card belongs to.`
+          : `Add a bank account first (group Accounts or Savings), then link this ${debit ? 'debit' : 'credit'} card to it.`
+      );
+    // A debit card has no balance of its own: it mirrors its bank account and uses its currency.
+    const currency = debit && bank ? bank.currency : vals.currency;
+    const amount = !debit && vals.initial.trim() ? parseMoney(vals.initial, currency) : 0;
+    if (amount == null) return Alert.alert('Initial balance', `Not a valid ${currency} amount.`);
+    const rate = !debit && currency !== baseCurrency ? parseRate(vals.rate) ?? undefined : undefined;
+    if (!debit && currency !== baseCurrency && amount !== 0 && !rate) return Alert.alert('Exchange rate', `Enter how many ${baseCurrency} one ${currency} is worth.`);
     const input = {
       name: vals.name,
       grp: vals.grp as AccountGroup,
-      currency: vals.currency,
+      currency,
       icon: vals.icon.trim() || null,
       notes: vals.notes,
       includeInTotals: vals.includeInTotals,
@@ -149,48 +160,59 @@ export default function EditAccount() {
             )}
           />
         </Field>
-        <Pick
-          label="Currency"
-          value={v.currency}
-          onPress={() => (used ? Alert.alert('Currency', "Currency can't change once the account has transactions.") : setSheet('currency'))}
-        />
-        <Field label={group.type === 'liability' ? 'Amount owed' : 'Initial balance'}>
-          <Controller
-            control={control}
-            name="initial"
-            render={({ field, fieldState }) => (
-              <TextInput
-                value={field.value}
-                onChangeText={field.onChange}
-                placeholder={fieldState.error?.message ?? '0.00'}
-                placeholderTextColor={fieldState.error ? MM.expense : '#9ca3af'}
-                keyboardType="numbers-and-punctuation"
-                className="flex-1 text-right text-base text-gray-900"
-              />
-            )}
-          />
-          <Text className="ml-2 text-sm text-gray-500">{v.currency}</Text>
-        </Field>
-        {foreign ? (
-          <Field label="Rate">
-            <Text className="mr-2 text-xs text-gray-500">{`1 ${v.currency} = ? ${baseCurrency}`}</Text>
-            <Controller
-              control={control}
-              name="rate"
-              render={({ field }) => (
-                <TextInput value={field.value} onChangeText={field.onChange} keyboardType="decimal-pad" placeholder="1.35" className="w-24 text-right text-base text-gray-900" />
-              )}
+        {isDebit ? (
+          <Text className="px-4 pt-3 text-xs text-gray-500">A debit card has no balance of its own: it shows its bank account's balance, and spending with it comes out of that account.</Text>
+        ) : (
+          <>
+            <Pick
+              label="Currency"
+              value={v.currency}
+              onPress={() => (used ? Alert.alert('Currency', "Currency can't change once the account has transactions.") : setSheet('currency'))}
             />
-          </Field>
-        ) : null}
+            <Field label={group.type === 'liability' ? 'Amount owed' : 'Initial balance'}>
+              <Controller
+                control={control}
+                name="initial"
+                render={({ field, fieldState }) => (
+                  <TextInput
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    placeholder={fieldState.error?.message ?? '0.00'}
+                    placeholderTextColor={fieldState.error ? MM.expense : '#9ca3af'}
+                    keyboardType="numbers-and-punctuation"
+                    className="flex-1 text-right text-base text-gray-900"
+                  />
+                )}
+              />
+              <Text className="ml-2 text-sm text-gray-500">{v.currency}</Text>
+            </Field>
+            {foreign ? (
+              <Field label="Rate">
+                <Text className="mr-2 text-xs text-gray-500">{`1 ${v.currency} = ? ${baseCurrency}`}</Text>
+                <Controller
+                  control={control}
+                  name="rate"
+                  render={({ field }) => (
+                    <TextInput value={field.value} onChangeText={field.onChange} keyboardType="decimal-pad" placeholder="1.35" className="w-24 text-right text-base text-gray-900" />
+                  )}
+                />
+              </Field>
+            ) : null}
+          </>
+        )}
 
         {isCard ? (
           <>
-            <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Card</Text>
+            <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Credit card</Text>
             <DayField control={control} name="statementDay" label="Statement day" />
             <DayField control={control} name="paymentDay" label="Payment due day" />
+          </>
+        ) : null}
+        {needsBank ? (
+          <>
+            {isCard ? null : <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Debit card</Text>}
             <Pick
-              label="Paid from"
+              label="Bank account"
               value={payFrom.find((a) => a.id === v.paymentAccountId)?.name ?? 'Choose'}
               onPress={() => setSheet('payfrom')}
             />
@@ -211,7 +233,7 @@ export default function EditAccount() {
         </View>
         <Text className="px-4 pt-3 text-xs text-gray-500">
           {group.type === 'liability'
-            ? 'Cards, overdrafts and loans hold money you owe. Enter what you owed before your first transaction here.'
+            ? 'Credit cards, overdrafts and loans hold money you owe. Enter what you owed before your first transaction here.'
             : 'Enter what the account held before your first transaction here. It counts towards your balance, not your income.'}
         </Text>
 
@@ -259,12 +281,12 @@ export default function EditAccount() {
       />
       <ChoiceSheet
         visible={sheet === 'payfrom'}
-        title="Card paid from"
+        title="Bank account"
         value={v.paymentAccountId ?? -1}
-        options={[{ value: -1, label: 'Not set' }, ...payFrom.map((a) => ({ value: a.id, label: a.name }))]}
+        options={payFrom.map((a) => ({ value: a.id, label: a.name, sub: a.currency }))}
         onClose={() => setSheet(null)}
         onPick={(idv) => {
-          setValue('paymentAccountId', idv === -1 ? null : idv);
+          setValue('paymentAccountId', idv);
           setSheet(null);
         }}
       />

@@ -75,7 +75,7 @@ export const DEFAULT_CHART: SeedAccount[] = [
 export const ACCOUNT_GROUPS = [
   { key: 'cash', label: 'Cash', type: 'asset', subtype: 'cash', icon: '💵' },
   { key: 'accounts', label: 'Accounts', type: 'asset', subtype: 'bank', icon: '🏦' },
-  { key: 'card', label: 'Card', type: 'liability', subtype: 'credit_card', icon: '💳' },
+  { key: 'card', label: 'Credit Card', type: 'liability', subtype: 'credit_card', icon: '💳' },
   { key: 'debit_card', label: 'Debit Card', type: 'asset', subtype: 'bank', icon: '💳' },
   { key: 'savings', label: 'Savings', type: 'asset', subtype: 'bank', icon: '🐖' },
   { key: 'prepaid', label: 'Top-Up/Prepaid', type: 'asset', subtype: 'cash', icon: '📱' },
@@ -85,6 +85,10 @@ export const ACCOUNT_GROUPS = [
   { key: 'insurance', label: 'Insurance', type: 'asset', subtype: 'general', icon: '🛡️' },
   { key: 'others', label: 'Others', type: 'asset', subtype: 'general', icon: '📁' },
 ] as const satisfies readonly { key: string; label: string; type: AccountType; subtype: AccountSubtype; icon: string }[];
+
+/** Groups that hold a bank balance, and the card groups that must be mapped to one of them. */
+export const BANK_GROUPS: readonly string[] = ['accounts', 'savings'];
+export const BANK_LINKED_GROUPS: readonly string[] = ['card', 'debit_card'];
 
 export type AccountGroup = (typeof ACCOUNT_GROUPS)[number]['key'];
 
@@ -116,7 +120,7 @@ interface MMSeed {
 export const MM_CHART: MMSeed[] = [
   { code: '1010', name: 'Cash', type: 'asset', icon: '💵', group: 'cash' },
   { code: '1110', name: 'Bank Account', type: 'asset', icon: '🏦', group: 'accounts' },
-  { code: '2010', name: 'Card', type: 'liability', icon: '💳', group: 'card' },
+  { code: '2010', name: 'Credit Card', type: 'liability', icon: '💳', group: 'card' },
 
   { code: '4010', name: 'Salary', type: 'income', icon: '💰' },
   { code: '4020', name: 'Bonus', type: 'income', icon: '🎉' },
@@ -181,6 +185,8 @@ export function seedMoneyManagerChart(db: Db, baseCurrency: string): void {
     );
     idByCode.set(a.code, res.lastInsertRowId);
   });
+  // The default credit card is paid from the default bank account.
+  db.runSync('UPDATE accounts SET payment_account_id = ? WHERE code = ?', [idByCode.get('1110') ?? null, '2010']);
 }
 
 /** Accounts the app relies on by code. They never appear as categories or in the Accounts tab. */

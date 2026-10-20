@@ -370,7 +370,7 @@ function Line({ label, value, currency, tone }: { label: string; value: number; 
 
 function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery: (q: string) => void; baseCurrency: string }) {
   const rows = useLedgerQuery(
-    (db) => (query.trim().length >= 2 ? listTxRows(db, { from: '1900-01-01', to: '2999-12-31', search: query }) : []),
+    (db) => (query.trim().length >= 2 ? listTxRows(db, { from: '1900-01-01', to: '2999-12-31', search: query, limit: 300 }) : []),
     [query]
   );
   const sections = useMemo(() => groupByDay(rows), [rows]);

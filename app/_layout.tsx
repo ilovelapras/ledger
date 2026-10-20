@@ -5,9 +5,11 @@ import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import { Providers } from '../components/Providers';
 import { LockGate } from '../components/mm/LockGate';
+import { SyncRunner } from '../components/SyncRunner';
 import { today } from '../domain/dates';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
+import { updateSyncState } from '../utils/syncState';
 
 export default function RootLayout() {
   return (
@@ -17,10 +19,11 @@ export default function RootLayout() {
         onInit={async (db) => {
           migrate(db);
           // Record repeating transactions that fell due while the app was closed.
-          postDueRecurrences(db, today());
+          if (postDueRecurrences(db, today()) > 0) updateSyncState({ dirty: true });
         }}
       >
         <StatusBar style="dark" />
+        <SyncRunner />
         <LockGate>
           <Stack
             screenOptions={{
@@ -43,6 +46,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings/repeat" options={{ title: 'Repeat setting' }} />
             <Stack.Screen name="settings/favorites" options={{ title: 'Favourites' }} />
             <Stack.Screen name="settings/passcode" options={{ title: 'Passcode' }} />
+            <Stack.Screen name="settings/storage" options={{ title: 'Data storage' }} />
           </Stack>
         </LockGate>
       </SQLiteProvider>

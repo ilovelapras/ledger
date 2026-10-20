@@ -14,7 +14,7 @@
 - **Accounting model**: Double-entry under the hood (every entry balances; income/expense = P&L, accounts = balance sheet)
 - **Currency**: Main currency chosen at first launch; accounts may be held in other currencies (sub-currencies) with a rate
 - **Tax**: None
-- **Database**: Local-first, offline (SQLite via expo-sqlite)
+- **Database**: Local-first, offline (SQLite via expo-sqlite); optional Google Drive sync (user's choice, see Cloud storage)
 - **React/TS experience**: Some experience
 
 ## Technical Stack
@@ -29,6 +29,7 @@
 | Icons | `@expo/vector-icons` Ionicons (iOS + Android); emoji for categories/accounts |
 | Charts | react-native-svg, hand-drawn (`components/mm/Charts.tsx`) — no chart library |
 | Photos / lock | expo-image-picker, expo-file-system, expo-secure-store, expo-local-authentication |
+| Cloud sync | expo-auth-session + expo-web-browser + expo-crypto (Google OAuth), Drive REST via `fetch` (no SDK) |
 | Tests | Jest 29 + Node's built-in `node:sqlite` (real SQL, no device needed) |
 | Build | EAS Build (free tier: 30 min/mo) |
 | Install | AltStore (Windows) - auto-refresh on WiFi |
@@ -46,7 +47,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 |---|---|
 | Expense / Income / Transfer | transaction `kind` payment / receipt / transfer (builders in `domain/posting.ts`) |
 | Category › subcategory | income/expense accounts, 2 levels, `icon` emoji, `sort_order` |
-| Accounts tab groups (Cash, Accounts, Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; Card/Overdrafts/Loan are liabilities) |
+| Accounts tab groups (Cash, Accounts, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `card` = "Credit Card"; Credit Card/Overdrafts/Loan are liabilities) |
 | Account initial balance | `opening` transaction dated 1970-01-01 vs 3000 Opening Balance Equity (never income) |
 | Note / Description | `transactions.description` / `memo` |
 | Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
@@ -54,10 +55,11 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
 | Favourites (bookmarks) | `favorites.template_json` (entry-form values without date) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
+| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, groups Accounts/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards in their own groups and also under each bank in a collapsible "Cards" dropdown (debit cards show no balance there). A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
-## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v2)
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v3)
 ```
 settings        key/value: base_currency, onboarded, month_start_day, week_start, passcode_enabled, biometric_enabled,
                 last_money_account, seq_<kind>
@@ -73,6 +75,10 @@ attachments     transaction_id, uri (photo file in documents/receipts)
 payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
 ```
 v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Card; books with transactions keep their chart.
+v3 migration: indexes only (`entries(transaction_id, line_no)` unique, `entries(account_id, transaction_id)`, `transactions(status, date)`, `audit_log(ts)`).
+A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
+`attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
+Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
 Unversioned prototype databases are set aside as `legacy_*` tables.
 
 ## App Structure (Expo Router)
@@ -89,43 +95,65 @@ app/
 ├── account/[id].tsx            Monthly list with running balance; card statement + "Pay card"
 ├── account/edit.tsx            Group, name, icon, currency, initial balance (+rate), card days/paid-from, include in totals
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
-└── settings/                   budgets, categories, repeat, favorites, passcode
+└── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive)
 ```
 
 ## Code layout
 - `domain/` — pure TypeScript, unit-tested: `money`, `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
-  `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`
+  `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision)
 - `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
-  `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, plus v1 `reports`/`reconcile`/`payees`/`audit`
+  `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, plus v1 `reports`/`reconcile`/`payees`/`audit`;
+  `schema` (migrations), `seed` (default chart, `ACCOUNT_GROUPS`, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
+  `sync` (snapshot build/apply)
 - `components/mm/` — Money Manager UI: `EntryForm` (Income/Expense/Transfer, keypad, category grid, repeat, instalments,
-  favourites, photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`
-- `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`
-- `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos)
+  favourites, photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
+- `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
+- `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos),
+  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (sign-in, tokens), `googleDrive.ts` (appDataFolder file)
 
 ## Progress So Far
 - [x] Double-entry engine with integer cents, multi-currency, audit trail, backup (v1)
 - [x] Schema v2 + Money Manager features: categories with icons, account groups, initial balances, card cycle,
       repeat, instalments, favourites, budgets, photos, passcode/Face ID, month/week start
 - [x] Screens: Trans. (5 views + search), Stats (pie/budget/note + drill-down), Accounts, More, entry form
-- [x] 77 tests; `npx tsc --noEmit` clean; `npx expo-doctor` 21/21; iOS + Android bundles build
+- [x] 92 tests; `npx tsc --noEmit` clean; Android bundle builds (`expo-doctor` not re-run since adding the auth packages)
 - [x] Runs on an Android phone in Expo Go (onboarding, Accounts, Trans., Stats screens checked)
-- [ ] Full manual pass on iPhone (Expo Go)
+- [x] Credit Card / Debit Card accounts mapped to a bank (mandatory), Cards dropdown on the Accounts tab, debit cards mirror their bank
+- [x] Storage choice (device / Google Drive) and sync engine; **untested against real Google**, no Google credentials set yet
+- [ ] Full manual pass on iPhone (Expo Go), including the new Accounts tab behaviour
 
 ## Next Steps
+Code-health plan in progress (phases 1–2 done: atomic writes, sync races/timeouts, safe restore, indexes; next: semantic theme + shared UI
+primitives, split `EntryForm`/Trans. screen, data-driven account groups, quarantine unused v1 modules, exact FX math, config clean-up).
 1. Manual test on iPhone; fix anything that looks off
-2. Dark mode
-3. Bank statement / CSV import
-4. Receipt OCR (deferred)
+2. Google Cloud setup + dev/EAS build, then test Drive sync end to end (two devices, conflict, account switch)
+3. Dark mode
+4. Bank statement / CSV import
+5. Receipt OCR (deferred); sync receipt photos and encrypt snapshots (deferred)
+
+## Cloud storage (More → Data storage)
+- The user chooses **On this device** (default) or **Google Drive**; Drive can be switched to another Google account.
+- Whole-database snapshot (`db/sync.ts`, same data as a backup + version) in the account's hidden `appDataFolder` as `ledger-sync.json`;
+  version/device id are in the Drive file's `appProperties`, so checking for changes needs no download.
+- `domain/sync.ts` `decideSync` (tested) → none / push / pull / conflict (both sides changed: user picks a copy).
+  `utils/sync.ts` runs it; `components/SyncRunner.tsx` syncs on launch, on foreground and ~4 s after each write.
+- Device-only state lives in SecureStore (`utils/syncState.ts`, `googleAuth.ts` tokens), never in the database;
+  `passcode_enabled`/`biometric_enabled` are kept across a pull (`DEVICE_SETTINGS`). Receipt photos are not synced; snapshots are not encrypted.
+- **Not yet verified against real Google** (needs credentials + a dev/EAS build; Expo Go cannot do it). Setup: Google Cloud project →
+  OAuth clients (iOS: bundle id; Android: package + SHA-1) → put the ids in `app.json` `expo.extra.google`, add the reversed iOS client id
+  (`com.googleusercontent.apps.<id>`) and the Android package name to `scheme`, then set the consent screen to "In production" (otherwise
+  tokens expire after 7 days). Both OAuth redirect formats in `googleAuth.ts` are from memory: check them against the Expo/Google docs.
 
 ## Free Tier Constraints
 - EAS Build: 30 min/month (~2-3 iOS builds)
 - Apple Free Developer: 7-day cert expiry, 3 apps max, no push/background
 - AltStore: Weekly refresh (auto on same WiFi)
-- Data is only on the phone: back up from More → Backup regularly (photos are not in backups).
+- With "On this device" storage the data is only on the phone: back up from More → Backup regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
 - Windows PowerShell 5.1 does not support `&&`; chain with `;`. For commit messages with quotes use `git commit -F file`.
-- Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works.
+- Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works. Google sign-in (Drive sync) also needs a dev/EAS build.
+- Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
 - jest-expo is not used (peer-dep conflict with RN 0.86.x); tests cover `domain/` and `db/` only.
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.
 

@@ -14,10 +14,14 @@ import type { Db, Param } from './client';
 import { getAccount, listAccounts } from './accounts';
 import { getSettings } from './settings';
 
-/** Per-account totals for posted transactions within [from, to] (either bound optional). */
-export function accountTotals(db: Db, range: { from?: string; to?: string } = {}): TotalsMap {
+/** Per-account totals for posted transactions within [from, to] (either bound optional), optionally for one account. */
+export function accountTotals(db: Db, range: { from?: string; to?: string; accountId?: number } = {}): TotalsMap {
   const where = [`t.status = 'posted'`];
   const params: Param[] = [];
+  if (range.accountId != null) {
+    where.push('e.account_id = ?');
+    params.push(range.accountId);
+  }
   if (range.from) {
     where.push('t.date >= ?');
     params.push(range.from);
@@ -117,7 +121,7 @@ export function getAccountLedger(db: Db, accountId: number, from: string, to: st
 export function bookRate(db: Db, accountId: number, asOf: string): string | null {
   const account = getAccount(db, accountId);
   if (!account) return null;
-  const t = accountTotals(db, { to: asOf }).get(accountId);
+  const t = accountTotals(db, { to: asOf, accountId }).get(accountId);
   if (!t || t.native === 0) return null;
   const base = t.debit - t.credit;
   if (Math.sign(base) !== Math.sign(t.native)) return null;

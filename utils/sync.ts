@@ -1,0 +1,81 @@
+// Cloud sync: keeps the books in the connected Google account's hidden Drive folder.
+// The whole database travels as one snapshot; see domain/sync.ts for when each side wins.
+
+import type { Db } from '../db/client';
+import { applySnapshot, buildSnapshot, hasLocalData } from '../db/sync';
+import { decideSync } from '../domain/sync';
+import { useLedgerStore } from '../hooks/useLedger';
+import { getAccessToken } from './googleAuth';
+import { downloadSnapshot, getCloudHead, uploadSnapshot } from './googleDrive';
+import { loadSyncState, updateSyncState } from './syncState';
+
+export type SyncResult = 'off' | 'signed-out' | 'in-sync' | 'pushed' | 'pulled' | 'conflict';
+
+/** Which copy wins when this device and the cloud both changed. */
+export type Resolution = 'local' | 'cloud';
+
+let applyingRemote = false;
+/** True while a pulled snapshot is being applied, so it is not mistaken for a local edit. */
+export const isApplyingRemote = () => applyingRemote;
+
+let edits = 0;
+/** Called for every local edit; a sync that sees this change while it runs must not mark the books clean. */
+export const noteLocalEdit = () => void edits++;
+
+let running: Promise<SyncResult> | null = null;
+
+export function syncNow(db: Db, resolve?: Resolution): Promise<SyncResult> {
+  if (running) {
+    // A chosen resolution must not be swallowed by a sync that is already in flight: run again after it.
+    if (!resolve) return running;
+    const after = running.then(() => run(db, resolve), () => run(db, resolve));
+    running = after.finally(() => {
+      if (running === after) running = null;
+    });
+    return running;
+  }
+  const current: Promise<SyncResult> = run(db, resolve).finally(() => {
+    if (running === current) running = null;
+  });
+  running = current;
+  return current;
+}
+
+async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
+  const state = loadSyncState();
+  if (state.mode !== 'gdrive') return 'off';
+  const editsAtStart = edits;
+  const token = await getAccessToken();
+  if (!token) return 'signed-out';
+
+  const head = await getCloudHead(token);
+  let action = decideSync({ dirty: state.dirty, lastVersion: state.lastVersion, hasData: hasLocalData(db) }, head);
+  if (action === 'conflict' && resolve) action = resolve === 'local' ? 'push' : 'pull';
+
+  if (action === 'conflict') return 'conflict';
+  if (action === 'none') {
+    updateSyncState({ lastSyncedAt: new Date().toISOString() });
+    return 'in-sync';
+  }
+  if (action === 'push') {
+    const version = Math.max(head?.version ?? 0, state.lastVersion) + 1;
+    await uploadSnapshot(token, head?.fileId ?? null, buildSnapshot(db, version, state.deviceId));
+    // An edit made during the upload is not in the snapshot: keep the books dirty so it is pushed next.
+    updateSyncState({ lastVersion: version, dirty: edits !== editsAtStart, lastSyncedAt: new Date().toISOString() });
+    return 'pushed';
+  }
+  // pull
+  if (!head) return 'in-sync';
+  const snapshot = await downloadSnapshot(token, head.fileId);
+  // Applying would silently discard an edit made while downloading: let the user choose instead.
+  if (edits !== editsAtStart) return 'conflict';
+  applySnapshot(db, snapshot);
+  updateSyncState({ lastVersion: head.version, dirty: false, lastSyncedAt: new Date().toISOString() });
+  applyingRemote = true;
+  try {
+    useLedgerStore.getState().bump();
+  } finally {
+    applyingRemote = false;
+  }
+  return 'pulled';
+}

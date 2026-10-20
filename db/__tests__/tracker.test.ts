@@ -5,7 +5,7 @@ import { buildPayment } from '../../domain/posting';
 import { getAccountByCode, listAccounts } from '../accounts';
 import { getBudgetSummary, setBudget } from '../budgets';
 import { createCategory, listCategories, moveCategory, removeCategory } from '../categories';
-import { exportBackup, restoreBackup } from '../backup';
+import { exportBackup, restoreBackup, TABLES } from '../backup';
 import { deleteFavorite, listFavorites, saveFavorite } from '../favorites';
 import {
   createMoneyAccount,
@@ -19,6 +19,8 @@ import {
 import { createInstallments, createRepeating, listRecurrences, postDueRecurrences, stopRecurrence } from '../recurrences';
 import { getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
+import { getSetting, setSetting } from '../settings';
+import { applySnapshot, buildSnapshot, hasLocalData } from '../sync';
 import { categoryTotals, dailyTotals, listTxRows, noteTotals, sumTotals } from '../stats';
 import { createTransaction, voidTransaction } from '../transactions';
 import { createTestDb } from './testDb';
@@ -41,7 +43,7 @@ function expense(a: (c: string) => { id: number }, money: string, category: stri
 describe('Money Manager chart (schema v2)', () => {
   it('fresh books get Money Manager categories and accounts', () => {
     const { db } = setup();
-    expect(listMoneyAccounts(db).map((x) => x.name)).toEqual(['Cash', 'Bank Account', 'Card']);
+    expect(listMoneyAccounts(db).map((x) => x.name)).toEqual(['Cash', 'Bank Account', 'Credit Card']);
     const exp = listCategories(db, 'expense');
     expect(exp.map((g) => g.category.name)).toContain('Social Life');
     expect(exp.find((g) => g.category.name === 'Food')!.subcategories.map((s) => s.name)).toEqual(['Groceries', 'Eating Out', 'Drinks']);
@@ -104,6 +106,22 @@ describe('accounts', () => {
     });
     expect(removeMoneyAccount(db, a('1010').id)).toBe('hidden');
     expect(listMoneyAccounts(db).map((x) => x.name)).not.toContain('Cash');
+  });
+
+  it('credit and debit cards must be mapped to a bank account', () => {
+    const { db, a } = setup();
+    const base = { name: 'Card', currency: 'SGD', includeInTotals: true };
+    expect(() => createMoneyAccount(db, { ...base, grp: 'card' })).toThrow();
+    expect(() => createMoneyAccount(db, { ...base, grp: 'debit_card' })).toThrow();
+    expect(() => createMoneyAccount(db, { ...base, grp: 'debit_card', paymentAccountId: a('1010').id })).toThrow(); // cash is not a bank
+    const debit = createMoneyAccount(db, { ...base, name: 'Debit', grp: 'debit_card', paymentAccountId: a('1110').id });
+    expect(listMoneyAccounts(db).find((x) => x.id === debit)?.payment_account_id).toBe(a('1110').id);
+    setInitialBalance(db, a('1110').id, 5000);
+    const bal = moneyAccountBalances(db, '2026-12-31');
+    const bank = bal.find((x) => x.account.id === a('1110').id)!;
+    const mirror = bal.find((x) => x.account.id === debit)!;
+    expect(bank.native).toBe(5000);
+    expect(mirror).toMatchObject({ native: bank.native, base: bank.base, mirrorOf: bank.account.id });
   });
 
   it('credit card statement: payable vs outstanding', () => {
@@ -186,6 +204,55 @@ describe('repeat, instalments, favourites', () => {
     ]);
   });
 
+  it('instalments are all-or-nothing', () => {
+    const { db, a } = setup();
+    db.execSync(`CREATE TRIGGER fail_dec BEFORE INSERT ON transactions WHEN NEW.date = '2026-12-04' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    expect(() => createInstallments(db, expense(a, '2010', '5070', '1000', '2026-10-04', 'Laptop'), 3)).toThrow('boom');
+    expect(listTxRows(db, { from: '2026-01-01', to: '2027-12-31' })).toHaveLength(0);
+  });
+
+  it('a repeating transaction that fails to post leaves no schedule behind', () => {
+    const { db, a } = setup();
+    db.execSync(`CREATE TRIGGER fail_first BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    expect(() => createRepeating(db, expense(a, '1110', '5030', '20', '2026-09-01'), 'monthly', null)).toThrow('boom');
+    expect(listRecurrences(db)).toHaveLength(0);
+  });
+
+  it('restore rejects an unbalanced backup and leaves the books untouched', () => {
+    const { db, a } = setup();
+    createTransaction(db, { date: '2026-10-04', kind: 'payment', description: 'x', entries: formToEntries(expense(a, '1010', '5013', '5', '2026-10-04'), buildFormContext(db)) });
+    const b = JSON.parse(JSON.stringify(exportBackup(db)));
+    b.tables.entries.find((e: { debit: number }) => e.debit > 0).debit += 100;
+    expect(() => restoreBackup(db, b)).toThrow(/unbalanced/);
+    expect(listTxRows(db, { from: '2026-01-01', to: '2027-12-31' })).toHaveLength(1);
+  });
+
+  it('backups cover every table in the schema', () => {
+    const { db } = setup();
+    const names = db
+      .getAllSync<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'legacy_%'`, [])
+      .map((r) => r.name)
+      .sort();
+    expect(names).toEqual([...TABLES].sort());
+  });
+
+  it('a category drill-down sums only that category', () => {
+    const { db, a } = setup();
+    const post = (cat: string, amt: string) =>
+      createTransaction(db, { date: '2026-10-04', kind: 'payment', description: '', entries: formToEntries(expense(a, '1010', cat, amt, '2026-10-04'), buildFormContext(db)) });
+    post('5013', '5');
+    post('5030', '7');
+    const food = a('5013').parent_id ?? a('5013').id;
+    const total = categoryTotals(db, 'expense', '2026-10-01', '2026-10-31', food).reduce((s, c) => s + c.amount, 0);
+    expect(total).toBe(categoryTotals(db, 'expense', '2026-10-01', '2026-10-31').find((c) => c.id === food)!.amount);
+  });
+
+  it('refuses to open a database from a newer app version', () => {
+    const { db } = setup();
+    db.execSync('PRAGMA user_version = 99');
+    expect(() => migrate(db)).toThrow(/newer version/);
+  });
+
   it('favourites round-trip a template', () => {
     const { db, a } = setup();
     const v = expense(a, '1010', '5013', '6.80', '2026-10-04', 'Bubble tea');
@@ -238,7 +305,7 @@ describe('stats and budgets', () => {
     const { db } = activity();
     const rows = listTxRows(db, { from: '2026-10-01', to: '2026-10-31' });
     const dinner = rows.find((r) => r.description === 'Dinner')!;
-    expect(dinner).toMatchObject({ kind: 'payment', account_name: 'Card', category_name: 'Eating Out', parent_category_name: 'Food', amount: 4550 });
+    expect(dinner).toMatchObject({ kind: 'payment', account_name: 'Credit Card', category_name: 'Eating Out', parent_category_name: 'Food', amount: 4550 });
     expect(listTxRows(db, { from: '2026-10-01', to: '2026-10-31', search: 'food' })).toHaveLength(2);
     voidTransaction(db, dinner.id, 'Deleted');
     expect(listTxRows(db, { from: '2026-10-01', to: '2026-10-31' })).toHaveLength(3);
@@ -302,5 +369,30 @@ describe('backup v2', () => {
     b.schemaVersion = 1;
     for (const t of ['budgets', 'favorites', 'attachments', 'recurrences']) delete b.tables[t];
     expect(() => restoreBackup(createTestDb(), b)).not.toThrow();
+  });
+});
+
+describe('cloud sync snapshots', () => {
+  it('applies a snapshot but keeps this device’s lock settings', () => {
+    const { db: src, a } = setup();
+    createTransaction(src, {
+      date: '2026-10-01',
+      kind: 'payment',
+      description: 'Lunch',
+      entries: buildPayment({ baseCurrency: 'SGD', money: a('1010'), lines: [{ account: a('5012'), amount: 1250 }] }),
+    });
+    const snap = buildSnapshot(src, 4, 'phone-a');
+
+    const dst = createTestDb();
+    setSetting(dst, 'passcode_enabled', '1');
+    expect(hasLocalData(dst)).toBe(false);
+    applySnapshot(dst, JSON.parse(JSON.stringify(snap)));
+    expect(hasLocalData(dst)).toBe(true);
+    expect(getSetting(dst, 'passcode_enabled')).toBe('1');
+    expect(snap.version).toBe(4);
+  });
+
+  it('rejects files that are not sync snapshots', () => {
+    expect(() => applySnapshot(createTestDb(), { app: 'other' })).toThrow();
   });
 });

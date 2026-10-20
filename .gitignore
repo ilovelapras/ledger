@@ -42,3 +42,10 @@ yarn-error.*
 
 # IDE
 .idea/
+
+# Personal data and editor settings: never commit
+*.db
+*.sqlite
+ledger-backup-*.json
+*.csv
+.idea/

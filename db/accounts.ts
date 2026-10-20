@@ -1,6 +1,6 @@
 import { getAccountTypeFromCode, isBalanceSheetType } from '../domain/accounting';
 import type { Account, AccountSubtype, AccountType } from '../domain/types';
-import { LedgerError, nowStamp, type Db } from './client';
+import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getSettings } from './settings';
 import { writeAudit } from './audit';
 import { SYSTEM_CODES } from './seed';
@@ -74,7 +74,7 @@ function entryCount(db: Db, id: number): number {
 export function createAccount(db: Db, input: AccountInput): number {
   validate(db, input);
   let id = 0;
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     id = db.runSync(
       `INSERT INTO accounts (code, name, type, subtype, parent_id, currency, is_placeholder, institution, account_no, notes, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -107,7 +107,7 @@ export function updateAccount(db: Db, id: number, input: AccountInput): void {
     throw new LedgerError('Currency cannot change once the account has transactions.');
   if (used && input.is_placeholder && !before.is_placeholder)
     throw new LedgerError('An account with transactions cannot become a header.');
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync(
       `UPDATE accounts SET code = ?, name = ?, type = ?, subtype = ?, parent_id = ?, currency = ?, is_placeholder = ?,
          institution = ?, account_no = ?, notes = ? WHERE id = ?`,
@@ -142,7 +142,7 @@ export function deleteAccount(db: Db, id: number): void {
   if (kids > 0) throw new LedgerError('Move or delete its sub-accounts first.');
   if ((Object.values(SYSTEM_CODES) as string[]).includes(before.code))
     throw new LedgerError('This account is used by the app and cannot be deleted.');
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync('UPDATE payees SET default_account_id = NULL WHERE default_account_id = ?', [id]);
     db.runSync('DELETE FROM accounts WHERE id = ?', [id]);
     writeAudit(db, 'delete', 'account', id, before, null);

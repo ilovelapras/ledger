@@ -1,9 +1,9 @@
 // Repeating transactions (Money Manager "Repeat") and instalment purchases.
 
 import { dueOccurrences, occurrence, splitInstallments, type Freq } from '../domain/recurrence';
-import { formToEntries, type TxFormValues } from '../domain/txForm';
+import { formToEntries, type FormContext, type TxFormValues } from '../domain/txForm';
 import { parseMoney, toDecimalString } from '../domain/money';
-import { LedgerError, nowStamp, type Db } from './client';
+import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { buildFormContext } from './formContext';
 import { createTransaction } from './transactions';
 
@@ -27,9 +27,15 @@ function asKind(mode: TxFormValues['mode']): RepeatKind {
 }
 
 /** Post one occurrence of a template on `date`. */
-function postFromTemplate(db: Db, values: TxFormValues, date: string, extra: { recurrenceId?: number; installment?: string } = {}): number {
+function postFromTemplate(
+  db: Db,
+  values: TxFormValues,
+  date: string,
+  extra: { recurrenceId?: number; installment?: string } = {},
+  ctx: FormContext = buildFormContext(db)
+): number {
   const v = { ...values, date };
-  const entries = formToEntries(v, buildFormContext(db));
+  const entries = formToEntries(v, ctx);
   return createTransaction(db, {
     date,
     time: null,
@@ -51,40 +57,43 @@ export function createRepeating(db: Db, values: TxFormValues, freq: Freq, endDat
   const kind = asKind(values.mode);
   formToEntries(values, buildFormContext(db)); // validate before saving the schedule
   const { date: _date, reference: _ref, ...template } = values;
-  const recId = db.runSync(
-    `INSERT INTO recurrences (kind, template_json, freq, start_date, end_date, posted_count, active, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, 1, ?)`,
-    [kind, JSON.stringify(template), freq, values.date, endDate, nowStamp()]
-  ).lastInsertRowId;
-  let id: number;
-  try {
+  let id = 0;
+  inTransaction(db, () => {
+    const recId = db.runSync(
+      `INSERT INTO recurrences (kind, template_json, freq, start_date, end_date, posted_count, active, created_at)
+       VALUES (?, ?, ?, ?, ?, 1, 1, ?)`,
+      [kind, JSON.stringify(template), freq, values.date, endDate, nowStamp()]
+    ).lastInsertRowId;
     id = postFromTemplate(db, values, values.date, { recurrenceId: recId });
-  } catch (e) {
-    db.runSync('DELETE FROM recurrences WHERE id = ?', [recId]);
-    throw e;
-  }
-  db.runSync('UPDATE recurrences SET posted_count = 1 WHERE id = ?', [recId]);
+  });
   return id;
 }
 
 /** Catch up every active schedule to `today`. Safe to call on each launch. Returns how many were posted. */
 export function postDueRecurrences(db: Db, today: string): number {
   let posted = 0;
+  let ctx: FormContext | undefined; // built once per run, not per occurrence
   const rows = db.getAllSync<Recurrence>('SELECT * FROM recurrences WHERE active = 1', []);
   for (const r of rows) {
     const template = JSON.parse(r.template_json) as Omit<TxFormValues, 'date' | 'reference'>;
     for (const { index, date } of dueOccurrences(r.start_date, r.freq, r.posted_count, today, r.end_date)) {
       try {
-        postFromTemplate(db, { ...template, date, reference: '' }, date, { recurrenceId: r.id });
-      } catch {
-        // An account was deleted or hidden: stop the schedule rather than fail every launch.
-        db.runSync('UPDATE recurrences SET active = 0 WHERE id = ?', [r.id]);
+        // Post and count in one transaction so a crash cannot double-post on the next launch.
+        inTransaction(db, () => {
+          postFromTemplate(db, { ...template, date, reference: '' }, date, { recurrenceId: r.id }, (ctx ??= buildFormContext(db)));
+          db.runSync('UPDATE recurrences SET posted_count = ? WHERE id = ?', [index + 1, r.id]);
+        });
+      } catch (e) {
+        // Only a missing/hidden account ends the schedule; a locked period or other error is retried next launch.
+        if (e instanceof LedgerError && /no longer exists|inactive|header account/.test(e.message)) {
+          db.runSync('UPDATE recurrences SET active = 0 WHERE id = ?', [r.id]);
+        }
         break;
       }
-      db.runSync('UPDATE recurrences SET posted_count = ? WHERE id = ?', [index + 1, r.id]);
       posted++;
     }
-    const next = occurrence(r.start_date, r.freq, db.getFirstSync<{ c: number }>('SELECT posted_count AS c FROM recurrences WHERE id = ?', [r.id])!.c);
+    const count = Math.max(r.posted_count, db.getFirstSync<{ c: number }>('SELECT posted_count AS c FROM recurrences WHERE id = ?', [r.id])!.c);
+    const next = occurrence(r.start_date, r.freq, count);
     if (r.end_date && next > r.end_date) db.runSync('UPDATE recurrences SET active = 0 WHERE id = ?', [r.id]);
   }
   return posted;
@@ -115,7 +124,7 @@ export function stopRecurrence(db: Db, id: number): void {
 
 /** Delete the schedule; already-posted transactions stay. */
 export function deleteRecurrence(db: Db, id: number): void {
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync('UPDATE transactions SET recurrence_id = NULL WHERE recurrence_id = ?', [id]);
     db.runSync('DELETE FROM recurrences WHERE id = ?', [id]);
   });
@@ -136,13 +145,13 @@ export function createInstallments(db: Db, values: TxFormValues, months: number)
   formToEntries(values, ctx); // validate
   const parts = splitInstallments(total, months);
   let first = 0;
-  parts.forEach((part, i) => {
+  inTransaction(db, () => parts.forEach((part, i) => {
     const v: TxFormValues = {
       ...values,
       lines: [{ ...values.lines[0], amount: toDecimalString(part, money.currency) }],
     };
     const id = postFromTemplate(db, v, occurrence(values.date, 'monthly', i), { installment: `${i + 1}/${months}` });
     if (i === 0) first = id;
-  });
+  }));
   return first;
 }

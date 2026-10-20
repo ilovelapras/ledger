@@ -1,5 +1,5 @@
 import type { ClearedStatus, Reconciliation } from '../domain/types';
-import { LedgerError, nowStamp, type Db } from './client';
+import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getAccount } from './accounts';
 import { writeAudit } from './audit';
 
@@ -86,7 +86,7 @@ export function completeReconciliation(
   const cleared = reconciledBalance(db, accountId) + lines.reduce((s, l) => s + l.amount, 0);
   if (cleared !== statementBalance) throw new LedgerError('The cleared balance does not match the statement yet.');
   let id = 0;
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     id = db.runSync(
       'INSERT INTO reconciliations (account_id, statement_date, statement_balance, completed_at) VALUES (?, ?, ?, ?)',
       [accountId, statementDate, statementBalance, nowStamp()]
@@ -108,7 +108,7 @@ export function completeReconciliation(
 export function undoLastReconciliation(db: Db, accountId: number): void {
   const last = lastReconciliation(db, accountId);
   if (!last) throw new LedgerError('Nothing to undo.');
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync(`UPDATE entries SET cleared = 'cleared', reconciliation_id = NULL WHERE reconciliation_id = ?`, [last.id]);
     db.runSync('DELETE FROM reconciliations WHERE id = ?', [last.id]);
     writeAudit(db, 'delete', 'reconciliation', last.id, last, null);

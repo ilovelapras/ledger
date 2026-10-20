@@ -1,5 +1,6 @@
 // Receipt photos linked to transactions. The image files live in the app's document directory;
-// this table only stores their URIs.
+// this table stores only the file name: the folder's absolute path changes when the app is reinstalled or
+// re-signed, and rows travel between devices in backups and sync (older rows hold a full URI; use the last segment).
 
 import { nowStamp, type Db } from './client';
 
@@ -17,7 +18,7 @@ export function listAttachments(db: Db, transactionId: number): Attachment[] {
 export function addAttachment(db: Db, transactionId: number, uri: string): number {
   return db.runSync('INSERT INTO attachments (transaction_id, uri, created_at) VALUES (?, ?, ?)', [
     transactionId,
-    uri,
+    uri.split('/').pop() ?? uri,
     nowStamp(),
   ]).lastInsertRowId;
 }

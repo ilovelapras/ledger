@@ -91,7 +91,7 @@ export default function AccountScreen() {
                     className="mt-2 items-center rounded-lg py-2"
                     style={{ backgroundColor: MM.accent }}
                   >
-                    <Text className="text-sm font-semibold text-white">Pay card</Text>
+                    <Text className="text-sm font-semibold text-white">Pay credit card</Text>
                   </Pressable>
                 </View>
               ) : a.grp === 'card' ? (

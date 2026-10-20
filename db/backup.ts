@@ -1,10 +1,13 @@
 import { toDecimalString } from '../domain/money';
+import type { AccountSubtype, AccountType } from '../domain/types';
 import { LedgerError, type Db } from './client';
 import { SCHEMA_VERSION } from './schema';
+import { groupForSubtype } from './seed';
 import { getSettings } from './settings';
 
-// Order matters: parents before children on restore, reverse on wipe.
-const TABLES = [
+// Every table of the current schema (a test checks none is missing). Foreign keys are off during restore,
+// so the order only matters for readability: parents before children.
+export const TABLES = [
   'settings',
   'accounts',
   'payees',
@@ -36,10 +39,11 @@ export function restoreBackup(db: Db, data: unknown): void {
   const b = data as Backup;
   if (!b || b.app !== 'ledger' || typeof b.tables !== 'object') throw new LedgerError('This is not a Ledger backup file.');
   if (b.schemaVersion > SCHEMA_VERSION) throw new LedgerError('This backup is from a newer version of the app.');
+  const tables = { ...b.tables };
   for (const t of TABLES) {
     // Tables added after the backup was made are simply empty.
-    if (b.tables[t] === undefined && b.schemaVersion < SCHEMA_VERSION) b.tables[t] = [];
-    if (!Array.isArray(b.tables[t])) throw new LedgerError(`Backup is missing "${t}".`);
+    if (tables[t] === undefined && b.schemaVersion < SCHEMA_VERSION) tables[t] = [];
+    if (!Array.isArray(tables[t])) throw new LedgerError(`Backup is missing "${t}".`);
   }
   db.execSync('PRAGMA foreign_keys = OFF;');
   try {
@@ -47,7 +51,7 @@ export function restoreBackup(db: Db, data: unknown): void {
       for (const t of [...TABLES].reverse()) db.runSync(`DELETE FROM ${t}`, []);
       db.runSync(`DELETE FROM sqlite_sequence`, []);
       for (const t of TABLES) {
-        for (const row of b.tables[t]) {
+        for (const row of tables[t]) {
           const cols = Object.keys(row);
           if (cols.some((c) => !/^[a-z_]+$/.test(c))) throw new LedgerError('Backup contains invalid column names.');
           db.runSync(
@@ -56,8 +60,21 @@ export function restoreBackup(db: Db, data: unknown): void {
           );
         }
       }
+      // Rows from before a migration lack the data that migration derives: do it here.
+      if (b.schemaVersion < 2) {
+        const rows = db.getAllSync<{ id: number; type: AccountType; subtype: AccountSubtype }>(
+          `SELECT id, type, subtype FROM accounts WHERE type IN ('asset','liability') AND is_placeholder = 0 AND grp IS NULL`,
+          []
+        );
+        for (const r of rows) db.runSync('UPDATE accounts SET grp = ? WHERE id = ?', [groupForSubtype(r.type, r.subtype), r.id]);
+      }
       const bad = db.getAllSync<Record<string, unknown>>('PRAGMA foreign_key_check', []);
       if (bad.length) throw new LedgerError('Backup failed integrity checks; nothing was changed.');
+      const unbalanced = db.getFirstSync(
+        'SELECT transaction_id FROM entries GROUP BY transaction_id HAVING SUM(debit) <> SUM(credit) LIMIT 1',
+        []
+      );
+      if (unbalanced) throw new LedgerError('Backup contains an unbalanced transaction; nothing was changed.');
     });
   } finally {
     db.execSync('PRAGMA foreign_keys = ON;');

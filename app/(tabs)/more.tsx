@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 import Constants from 'expo-constants';
 import { today } from '../../domain/dates';
 import { CURRENCIES } from '../../domain/money';
@@ -15,13 +16,34 @@ import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/use
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
 import { shareTextFile } from '../../utils/share';
+import { loadSyncState } from '../../utils/syncState';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/** The picked file can sit outside the app sandbox; try each reader until one is allowed to open it. */
+async function readPickedText(uri: string): Promise<string> {
+  const readers = [
+    () => new File(uri).text(),
+    () => readAsStringAsync(uri),
+    async () => (await fetch(uri)).text(),
+  ];
+  let last: unknown;
+  for (const read of readers) {
+    try {
+      return await read();
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
 
 export default function More() {
   const db = useDb();
   const mutate = useMutation();
   const s = useSettings();
+  const sync = loadSyncState();
+  const storageLabel = sync.mode === 'gdrive' ? sync.email ?? 'Google Drive' : 'This device';
   const locked = useLedgerQuery(hasEntries, []);
   const [sheet, setSheet] = useState<'currency' | 'monthStart' | 'weekStart' | null>(null);
 
@@ -32,9 +54,10 @@ export default function More() {
     if (picked.canceled || !picked.assets?.[0]) return;
     let data: unknown;
     try {
-      data = JSON.parse(await new File(picked.assets[0].uri).text());
-    } catch {
-      Alert.alert('Restore failed', 'That file is not a valid backup.');
+      const text = await readPickedText(picked.assets[0].uri);
+      data = JSON.parse(text.replace(/^﻿/, ''));
+    } catch (e) {
+      Alert.alert('Restore failed', `Could not read "${picked.assets[0].name}": ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
     Alert.alert('Replace all data?', 'Everything in the app is replaced by the backup. Photos are not part of backups.', [
@@ -97,6 +120,7 @@ export default function More() {
       </Section>
 
       <Section title="Data">
+        <Item icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
         <Item icon="cloud-upload-outline" label="Backup (save to Files / iCloud)" onPress={backup} />
         <Item icon="cloud-download-outline" label="Restore from backup" onPress={restore} />
         <Item

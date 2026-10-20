@@ -47,9 +47,10 @@ export function listBudgets(db: Db): BudgetRow[] {
  */
 export function getBudgetSummary(db: Db, from: string, to: string, budgetMonth: string): BudgetSummary {
   const cats = listCategories(db, 'expense').map((g) => g.category);
-  const spent = new Map(categoryTotals(db, 'expense', from, to).map((c) => [c.id, c.amount]));
+  const totals = categoryTotals(db, 'expense', from, to);
+  const spent = new Map(totals.map((c) => [c.id, c.amount]));
   // Spending in hidden or system categories still counts towards the total.
   const known = new Set(cats.map((c) => c.id));
-  const extra = categoryTotals(db, 'expense', from, to).filter((c) => !known.has(c.id));
+  const extra = totals.filter((c) => !known.has(c.id));
   return budgetSummary([...cats, ...extra], spent, (id) => budgetFor(db, id, budgetMonth));
 }

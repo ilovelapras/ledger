@@ -1,7 +1,7 @@
 // Money Manager categories = income/expense accounts, two levels (main › sub), with emoji icons.
 
 import type { Account } from '../domain/types';
-import { LedgerError, nowStamp, type Db } from './client';
+import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getAccount } from './accounts';
 import { writeAudit } from './audit';
 import { isSystemAccount } from './seed';
@@ -55,7 +55,7 @@ export function createCategory(
       [input.type, input.parentId]
     )?.m ?? 0;
   let id = 0;
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     id = db.runSync(
       `INSERT INTO accounts (code, name, type, subtype, parent_id, currency, is_placeholder, icon, sort_order, created_at)
        VALUES (?, ?, ?, 'general', ?, ?, 0, ?, ?, ?)`,
@@ -70,7 +70,7 @@ export function updateCategory(db: Db, id: number, input: { name: string; icon: 
   const before = getAccount(db, id);
   if (!before || (before.type !== 'income' && before.type !== 'expense')) throw new LedgerError('Category not found.');
   if (!input.name.trim()) throw new LedgerError('Enter a name.');
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync('UPDATE accounts SET name = ?, icon = ? WHERE id = ?', [input.name.trim(), input.icon, id]);
     writeAudit(db, 'update', 'account', id, before, getAccount(db, id));
   });
@@ -88,7 +88,7 @@ export function moveCategory(db: Db, id: number, direction: -1 | 1): void {
   if (i < 0 || j < 0 || j >= siblings.length) return;
   const order = siblings.map((s) => s.id);
   [order[i], order[j]] = [order[j], order[i]];
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     order.forEach((sid, k) => db.runSync('UPDATE accounts SET sort_order = ? WHERE id = ?', [k, sid]));
   });
 }
@@ -107,7 +107,7 @@ export function removeCategory(db: Db, id: number): 'deleted' | 'hidden' {
       `SELECT COUNT(*) AS n FROM entries WHERE account_id IN (${ids.map(() => '?').join(',')})`,
       ids
     )!.n > 0;
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     if (used) {
       for (const x of ids) db.runSync('UPDATE accounts SET is_active = 0 WHERE id = ?', [x]);
     } else {

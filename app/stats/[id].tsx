@@ -34,7 +34,8 @@ export default function CategoryStats() {
       }
       const trend = months.map((mm) => ({
         label: format(parseISO(prefs.monthStartDay > 15 ? mm.to : mm.from), 'MMM'),
-        value: categoryTotals(db, type, mm.from, mm.to).find((c) => c.id === id)?.amount ?? 0,
+        // Only this category's rows, not every category's totals.
+        value: categoryTotals(db, type, mm.from, mm.to, id).reduce((sum, c) => sum + c.amount, 0),
       }));
       const rows = listTxRows(db, { from: p.from, to: p.to, categoryId: id });
       return { cat, subs, trend, rows };

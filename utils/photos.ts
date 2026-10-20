@@ -8,6 +8,11 @@ function receiptsDir(): Directory {
   return dir;
 }
 
+/** Full URI of a stored receipt (a file name, or the full URI older rows hold) in this install's receipts folder. */
+export function receiptUri(stored: string): string {
+  return new File(receiptsDir(), stored.split('/').pop() ?? stored).uri;
+}
+
 /** Take or choose a photo and copy it into the app's documents so it survives cache clean-up. */
 export async function pickReceiptPhoto(source: 'camera' | 'library'): Promise<string | null> {
   const perm =
@@ -36,7 +41,7 @@ export async function pickReceiptPhoto(source: 'camera' | 'library'): Promise<st
 
 export function deletePhotoFile(uri: string): void {
   try {
-    const f = new File(uri);
+    const f = new File(receiptUri(uri));
     if (f.exists) f.delete();
   } catch {
     // Missing files are fine.

@@ -41,8 +41,15 @@
           "faceIDPermission": "Ledger uses Face ID to unlock your books."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-web-browser"
     ],
-    "scheme": "ledger"
+    "scheme": "ledger",
+    "extra": {
+      "google": {
+        "iosClientId": "",
+        "androidClientId": ""
+      }
+    }
   }
 }

@@ -1,6 +1,6 @@
 import { KIND_PREFIX } from '../domain/accounting';
 import type { TxKind } from '../domain/types';
-import { LedgerError, type Db } from './client';
+import { inTransaction, LedgerError, type Db } from './client';
 
 export interface Settings {
   baseCurrency: string;
@@ -49,7 +49,7 @@ export function setBaseCurrency(db: Db, code: string): void {
   const current = getSettings(db).baseCurrency;
   if (current === code) return;
   if (hasEntries(db)) throw new LedgerError('The base currency cannot change once transactions exist.');
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     db.runSync('UPDATE accounts SET currency = ? WHERE currency = ?', [code, current]);
     db.runSync(`UPDATE accounts SET currency = ? WHERE type IN ('income','expense','equity')`, [code]);
     setSetting(db, 'base_currency', code);

@@ -4,12 +4,12 @@ import { buildOpeningBalance } from '../domain/posting';
 import { nativeBalanceOf } from '../domain/reports';
 import { cardStatus, lastStatementClose, type CardStatus } from '../domain/card';
 import type { Account } from '../domain/types';
-import { LedgerError, nowStamp, type Db } from './client';
+import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getAccount, requireAccountByCode } from './accounts';
 import { writeAudit } from './audit';
 import { nextFreeCode } from './categories';
 import { accountTotals } from './reports';
-import { ACCOUNT_GROUPS, groupInfo, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
+import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
 import { getSettings } from './settings';
 import { createTransaction, getTransaction, updateTransaction, voidTransaction } from './transactions';
 
@@ -50,17 +50,20 @@ function checkInput(db: Db, input: MoneyAccountInput): void {
   for (const d of [input.statementDay, input.paymentDay]) {
     if (d != null && !(Number.isInteger(d) && d >= 1 && d <= 31)) throw new LedgerError('Days must be between 1 and 31.');
   }
-  if (input.paymentAccountId != null && !getAccount(db, input.paymentAccountId))
-    throw new LedgerError('Choose the account the card is paid from.');
+  if (BANK_LINKED_GROUPS.includes(input.grp)) {
+    const bank = input.paymentAccountId != null ? getAccount(db, input.paymentAccountId) : null;
+    if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose the bank account this card belongs to.');
+  }
 }
 
 export function createMoneyAccount(db: Db, input: MoneyAccountInput): number {
   checkInput(db, input);
   const g = groupInfo(input.grp);
   const isCard = input.grp === 'card';
+  const linked = BANK_LINKED_GROUPS.includes(input.grp);
   const maxOrder = db.getFirstSync<{ m: number | null }>('SELECT MAX(sort_order) AS m FROM accounts', [])?.m ?? 0;
   let id = 0;
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     id = db.runSync(
       `INSERT INTO accounts (code, name, type, subtype, currency, is_placeholder, icon, grp, sort_order, notes,
          include_in_totals, statement_day, payment_day, payment_account_id, created_at)
@@ -78,7 +81,7 @@ export function createMoneyAccount(db: Db, input: MoneyAccountInput): number {
         input.includeInTotals ? 1 : 0,
         isCard ? input.statementDay ?? null : null,
         isCard ? input.paymentDay ?? null : null,
-        isCard ? input.paymentAccountId ?? null : null,
+        linked ? input.paymentAccountId ?? null : null,
         nowStamp(),
       ]
     ).lastInsertRowId;
@@ -101,7 +104,8 @@ export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput)
     throw new LedgerError(`This account has transactions, so it can't move between money you have and money you owe.`);
   if (used && input.currency !== before.currency) throw new LedgerError("Currency can't change once the account has transactions.");
   const isCard = input.grp === 'card';
-  db.withTransactionSync(() => {
+  const linked = BANK_LINKED_GROUPS.includes(input.grp);
+  inTransaction(db, () => {
     db.runSync(
       `UPDATE accounts SET name = ?, type = ?, subtype = ?, currency = ?, icon = ?, grp = ?, notes = ?, include_in_totals = ?,
          statement_day = ?, payment_day = ?, payment_account_id = ? WHERE id = ?`,
@@ -116,7 +120,7 @@ export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput)
         input.includeInTotals ? 1 : 0,
         isCard ? input.statementDay ?? null : null,
         isCard ? input.paymentDay ?? null : null,
-        isCard ? input.paymentAccountId ?? null : null,
+        linked ? input.paymentAccountId ?? null : null,
         id,
       ]
     );
@@ -124,21 +128,26 @@ export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput)
   });
 }
 
+/** Has real activity? An account whose only entry is its initial balance counts as unused (and can be deleted). */
+export function isAccountUsed(db: Db, id: number): boolean {
+  return (
+    db.getFirstSync<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM entries e JOIN transactions t ON t.id = e.transaction_id
+       WHERE e.account_id = ? AND NOT (t.kind = 'opening' AND t.description = ?)`,
+      [id, INITIAL_BALANCE_DESC]
+    )!.n > 0
+  );
+}
+
 /** Hide (keeps history) or delete (only if never used). */
 export function removeMoneyAccount(db: Db, id: number): 'deleted' | 'hidden' {
   const a = getAccount(db, id);
   if (!a) return 'deleted';
-  // An account whose only activity is its initial balance can still be deleted.
-  const real = db.getFirstSync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM entries e JOIN transactions t ON t.id = e.transaction_id
-     WHERE e.account_id = ? AND NOT (t.kind = 'opening' AND t.description = ?)`,
-    [id, INITIAL_BALANCE_DESC]
-  )!.n;
-  if (real > 0) {
+  if (isAccountUsed(db, id)) {
     db.runSync('UPDATE accounts SET is_active = 0 WHERE id = ?', [id]);
     return 'hidden';
   }
-  db.withTransactionSync(() => {
+  inTransaction(db, () => {
     const opening = db.getAllSync<{ id: number }>(
       `SELECT DISTINCT t.id FROM transactions t JOIN entries e ON e.transaction_id = t.id
        WHERE e.account_id = ? AND t.kind = 'opening' AND t.description = ?`,
@@ -157,10 +166,12 @@ export function getInitialBalance(db: Db, accountId: number): { amount: number; 
   const a = getAccount(db, accountId);
   if (!a) return { amount: 0, rate: null };
   const row = db.getFirstSync<{ v: number | null; rate: string | null }>(
-    `SELECT SUM(CASE WHEN e.debit > 0 THEN e.fx_amount ELSE -e.fx_amount END) AS v, MAX(e.fx_rate) AS rate
+    `SELECT SUM(CASE WHEN e.debit > 0 THEN e.fx_amount ELSE -e.fx_amount END) AS v,
+            (SELECT e2.fx_rate FROM entries e2 JOIN transactions t2 ON t2.id = e2.transaction_id
+             WHERE e2.account_id = ? AND t2.kind = 'opening' AND t2.status = 'posted' ORDER BY e2.id DESC LIMIT 1) AS rate
      FROM entries e JOIN transactions t ON t.id = e.transaction_id
      WHERE e.account_id = ? AND t.kind = 'opening' AND t.status = 'posted'`,
-    [accountId]
+    [accountId, accountId]
   );
   const sign = a.type === 'asset' ? 1 : -1;
   return { amount: sign * (row?.v ?? 0), rate: row?.rate ?? null };
@@ -212,19 +223,29 @@ export interface MoneyAccountBalance {
   native: number;
   /** Same in base currency. */
   base: number;
+  /** Debit cards mirror their bank account: the bank's id, otherwise null. */
+  mirrorOf: number | null;
 }
 
 export function moneyAccountBalances(db: Db, asOf: string, includeHidden = false): MoneyAccountBalance[] {
   const totals = accountTotals(db, { to: asOf });
-  return listMoneyAccounts(db, includeHidden).map((account) => {
+  const own = listMoneyAccounts(db, true).map((account): MoneyAccountBalance => {
     const t = totals.get(account.id);
     const debitMinusCredit = t ? t.debit - t.credit : 0;
     return {
       account,
       native: nativeBalanceOf(account, totals),
       base: account.type === 'asset' ? debitMinusCredit : -debitMinusCredit,
+      mirrorOf: null,
     };
   });
+  const byId = new Map(own.map((b) => [b.account.id, b]));
+  return own
+    .filter((b) => includeHidden || b.account.is_active)
+    .map((b) => {
+      const bank = b.account.grp === 'debit_card' && b.account.payment_account_id != null ? byId.get(b.account.payment_account_id) : undefined;
+      return bank ? { ...b, native: bank.native, base: bank.base, mirrorOf: bank.account.id } : b;
+    });
 }
 
 /** Statement position of a credit card (amounts in the card's currency). */
@@ -232,7 +253,7 @@ export function getCardStatus(db: Db, accountId: number, today: string): CardSta
   const a = getAccount(db, accountId);
   if (!a || a.grp !== 'card' || !a.statement_day) return null;
   const close = lastStatementClose(today, a.statement_day);
-  const owed = (to: string) => nativeBalanceOf(a, accountTotals(db, { to }));
+  const owed = (to: string) => nativeBalanceOf(a, accountTotals(db, { to, accountId }));
   const paid =
     db.getFirstSync<{ v: number | null }>(
       `SELECT SUM(e.fx_amount) AS v FROM entries e JOIN transactions t ON t.id = e.transaction_id

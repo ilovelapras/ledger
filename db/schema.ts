@@ -177,6 +177,16 @@ const MIGRATIONS: ((db: Db) => void)[] = [
       db.runSync('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [k, v]);
     }
   },
+  (db) => {
+    // Hot paths: ledger and balance queries by account, the one-row-per-line join, and posted-by-date scans.
+    db.execSync(`
+      CREATE UNIQUE INDEX idx_entries_line ON entries(transaction_id, line_no);
+      CREATE INDEX idx_entries_account_tx ON entries(account_id, transaction_id);
+      CREATE INDEX idx_transactions_status_date ON transactions(status, date);
+      DROP INDEX IF EXISTS idx_transactions_reference;
+      CREATE INDEX idx_audit_ts ON audit_log(ts);
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -216,6 +226,8 @@ export function migrate(db: Db, targetVersion = MIGRATIONS.length): void {
   db.execSync('PRAGMA foreign_keys = ON;');
   const row = db.getFirstSync<{ user_version: number }>('PRAGMA user_version', []);
   let version = row?.user_version ?? 0;
+  if (version > MIGRATIONS.length)
+    throw new Error('This database was created by a newer version of the app. Update the app to open it.');
   if (version === 0) setAsideUnversionedTables(db);
   while (version < targetVersion) {
     const step = MIGRATIONS[version];

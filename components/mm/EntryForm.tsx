@@ -21,7 +21,7 @@ import { createInstallments, createRepeating } from '../../db/recurrences';
 import { setSetting } from '../../db/settings';
 import { createTransaction, updateTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { deletePhotoFile, pickReceiptPhoto } from '../../utils/photos';
+import { deletePhotoFile, pickReceiptPhoto, receiptUri } from '../../utils/photos';
 import { Keypad } from './Keypad';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PromptModal } from './PromptModal';
@@ -418,8 +418,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
               <Ionicons name="image-outline" size={24} color={MM.muted} />
             </Pressable>
             {saved.map((p) => (
-              <Pressable key={p.id} onPress={() => onOpenPhoto?.(p.uri)} onLongPress={() => removeSaved(p.id)}>
-                <Image source={{ uri: p.uri }} style={{ width: 44, height: 44, borderRadius: 6 }} />
+              <Pressable key={p.id} onPress={() => onOpenPhoto?.(receiptUri(p.uri))} onLongPress={() => removeSaved(p.id)}>
+                <Image source={{ uri: receiptUri(p.uri) }} style={{ width: 44, height: 44, borderRadius: 6 }} />
               </Pressable>
             ))}
             {photos.map((uri) => (
@@ -486,7 +486,9 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
         title={sheet === 'from' ? 'From' : sheet === 'to' ? 'To' : 'Account'}
         exclude={sheet === 'to' ? v.fromId : sheet === 'from' ? v.toId : null}
         onClose={() => setSheet(null)}
-        onPick={(a) => {
+        onPick={(picked) => {
+          // A debit card is just a way to spend from its bank account, so the entry posts to the bank.
+          const a = picked.grp === 'debit_card' ? acc(picked.payment_account_id) ?? picked : picked;
           if (sheet === 'account') setValue('moneyAccountId', a.id);
           if (sheet === 'from') setValue('fromId', a.id);
           if (sheet === 'to') setValue('toId', a.id);
@@ -511,7 +513,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
         options={[1, 2, 3, 4, 5, 6, 9, 10, 12, 18, 24, 36].map((n) => ({
           value: n,
           label: n === 1 ? 'One-time payment' : `${n} months`,
-          sub: n > 1 ? 'Split into equal monthly expenses on this card' : undefined,
+          sub: n > 1 ? 'Split into equal monthly expenses on this credit card' : undefined,
         }))}
         onClose={() => setSheet(null)}
         onPick={(n) => {

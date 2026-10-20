@@ -132,6 +132,8 @@ export interface TxFilter {
   /** Only transactions in this category (or its subcategories). */
   categoryId?: number;
   search?: string;
+  /** Cap the number of rows (open-ended searches). */
+  limit?: number;
 }
 
 /** Transactions for the Money Manager lists (opening balances and deleted items excluded). */
@@ -170,8 +172,8 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
      LEFT JOIN accounts ca ON ca.id = c.account_id
      LEFT JOIN accounts pa ON pa.id = ca.parent_id
      WHERE ${where.join(' AND ')}
-     ORDER BY t.date DESC, COALESCE(t.time, '') DESC, t.id DESC`,
-    params
+     ORDER BY t.date DESC, COALESCE(t.time, '') DESC, t.id DESC${f.limit ? ' LIMIT ?' : ''}`,
+    f.limit ? [...params, f.limit] : params
   );
 }
 
