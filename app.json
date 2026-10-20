@@ -8,7 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.yourname.ledger"
+      "bundleIdentifier": "com.ilovelapras.ledger"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,10 +18,21 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.yourname.ledger"
+      "package": "com.ilovelapras.ledger",
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "Ledger",
+      "shortName": "Ledger",
+      "themeColor": "#ffffff",
+      "backgroundColor": "#f5f5f7"
     },
     "plugins": [
       "expo-router",
@@ -49,7 +60,18 @@
       "google": {
         "iosClientId": "",
         "androidClientId": ""
+      },
+      "router": {},
+      "eas": {
+        "projectId": "0ca74e63-ce4b-465c-9afa-bcb31e242c33"
       }
+    },
+    "owner": "aerodactyl21",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/0ca74e63-ce4b-465c-9afa-bcb31e242c33"
     }
   }
 }

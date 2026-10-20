@@ -227,6 +227,14 @@ describe('repeat, instalments, favourites', () => {
     expect(listTxRows(db, { from: '2026-01-01', to: '2027-12-31' })).toHaveLength(1);
   });
 
+  it('backups read large tables in pages without losing rows', () => {
+    const { db } = setup();
+    for (let i = 0; i < 2500; i++) db.runSync(`INSERT INTO audit_log (ts, action, entity, entity_id) VALUES ('x', 'test', 't', ?)`, [i]);
+    const rows = exportBackup(db).tables.audit_log;
+    expect(rows.filter((r) => r.action === 'test')).toHaveLength(2500);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+  });
+
   it('backups cover every table in the schema', () => {
     const { db } = setup();
     const names = db

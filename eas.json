@@ -9,7 +9,8 @@
       "ios": {
         "resourceClass": "m-medium",
         "simulator": false
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "developmentClient": false,
@@ -17,23 +18,19 @@
       "ios": {
         "resourceClass": "m-medium",
         "simulator": false
-      }
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "channel": "preview"
     },
     "production": {
       "developmentClient": false,
-      "distribution": "store",
+      "distribution": "internal",
       "ios": {
         "resourceClass": "m-medium"
-      }
-    }
-  },
-  "submit": {
-    "production": {
-      "ios": {
-        "appleId": "your-apple-id@example.com",
-        "ascAppId": "your-app-store-connect-app-id",
-        "appleTeamId": "your-team-id"
-      }
+      },
+      "channel": "production"
     }
   }
 }

@@ -4,8 +4,6 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
-import { readAsStringAsync } from 'expo-file-system/legacy';
 import Constants from 'expo-constants';
 import { today } from '../../domain/dates';
 import { CURRENCIES } from '../../domain/money';
@@ -15,28 +13,11 @@ import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
+import { readPickedText } from '../../utils/readPicked';
 import { shareTextFile } from '../../utils/share';
 import { loadSyncState } from '../../utils/syncState';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
-
-/** The picked file can sit outside the app sandbox; try each reader until one is allowed to open it. */
-async function readPickedText(uri: string): Promise<string> {
-  const readers = [
-    () => new File(uri).text(),
-    () => readAsStringAsync(uri),
-    async () => (await fetch(uri)).text(),
-  ];
-  let last: unknown;
-  for (const read of readers) {
-    try {
-      return await read();
-    } catch (e) {
-      last = e;
-    }
-  }
-  throw last;
-}
 
 export default function More() {
   const db = useDb();

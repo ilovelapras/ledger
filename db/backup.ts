@@ -1,6 +1,6 @@
 import { toDecimalString } from '../domain/money';
 import type { AccountSubtype, AccountType } from '../domain/types';
-import { LedgerError, type Db } from './client';
+import { getAllPaged, LedgerError, type Db } from './client';
 import { SCHEMA_VERSION } from './schema';
 import { groupForSubtype } from './seed';
 import { getSettings } from './settings';
@@ -30,7 +30,7 @@ export interface Backup {
 
 export function exportBackup(db: Db): Backup {
   const tables = {} as Backup['tables'];
-  for (const t of TABLES) tables[t] = db.getAllSync<Record<string, unknown>>(`SELECT * FROM ${t}`, []);
+  for (const t of TABLES) tables[t] = getAllPaged<Record<string, unknown>>(db, `SELECT * FROM ${t} ORDER BY rowid`);
   return { app: 'ledger', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables };
 }
 
@@ -106,7 +106,7 @@ export function toCsv(rows: unknown[][]): string {
 /** One row per journal line — the format accountants import into spreadsheets. */
 export function journalCsv(db: Db, from: string, to: string): string {
   const base = getSettings(db).baseCurrency;
-  const rows = db.getAllSync<{
+  const rows = getAllPaged<{
     date: string;
     reference: string;
     kind: string;
@@ -123,6 +123,7 @@ export function journalCsv(db: Db, from: string, to: string): string {
     fx_rate: string;
     cleared: string;
   }>(
+    db,
     `SELECT t.date, t.reference, t.kind, t.status, p.name AS payee, t.description, a.code, a.name AS account,
             e.memo, e.debit, e.credit, e.currency, e.fx_amount, e.fx_rate, e.cleared
      FROM entries e

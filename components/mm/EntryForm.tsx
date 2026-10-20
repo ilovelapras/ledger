@@ -21,7 +21,7 @@ import { createInstallments, createRepeating } from '../../db/recurrences';
 import { setSetting } from '../../db/settings';
 import { createTransaction, updateTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { deletePhotoFile, pickReceiptPhoto, receiptUri } from '../../utils/photos';
+import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../utils/photos';
 import { Keypad } from './Keypad';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PromptModal } from './PromptModal';
@@ -410,32 +410,34 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
               />
             )}
           />
-          <View className="mt-2 flex-row flex-wrap items-center gap-3">
-            <Pressable onPress={() => addPhoto('camera')} hitSlop={8} accessibilityLabel="Take photo">
-              <Ionicons name="camera-outline" size={24} color={MM.muted} />
-            </Pressable>
-            <Pressable onPress={() => addPhoto('library')} hitSlop={8} accessibilityLabel="Choose photo">
-              <Ionicons name="image-outline" size={24} color={MM.muted} />
-            </Pressable>
-            {saved.map((p) => (
-              <Pressable key={p.id} onPress={() => onOpenPhoto?.(receiptUri(p.uri))} onLongPress={() => removeSaved(p.id)}>
-                <Image source={{ uri: receiptUri(p.uri) }} style={{ width: 44, height: 44, borderRadius: 6 }} />
+          {PHOTOS_SUPPORTED ? (
+            <View className="mt-2 flex-row flex-wrap items-center gap-3">
+              <Pressable onPress={() => addPhoto('camera')} hitSlop={8} accessibilityLabel="Take photo">
+                <Ionicons name="camera-outline" size={24} color={MM.muted} />
               </Pressable>
-            ))}
-            {photos.map((uri) => (
-              <Pressable
-                key={uri}
-                onPress={() => onOpenPhoto?.(uri)}
-                onLongPress={() => {
-                  deletePhotoFile(uri);
-                  setPhotos((p) => p.filter((x) => x !== uri));
-                }}
-              >
-                <Image source={{ uri }} style={{ width: 44, height: 44, borderRadius: 6 }} />
+              <Pressable onPress={() => addPhoto('library')} hitSlop={8} accessibilityLabel="Choose photo">
+                <Ionicons name="image-outline" size={24} color={MM.muted} />
               </Pressable>
-            ))}
-            {saved.length + photos.length > 0 ? <Text className="text-[11px] text-gray-400">Hold to remove</Text> : null}
-          </View>
+              {saved.map((p) => (
+                <Pressable key={p.id} onPress={() => onOpenPhoto?.(receiptUri(p.uri))} onLongPress={() => removeSaved(p.id)}>
+                  <Image source={{ uri: receiptUri(p.uri) }} style={{ width: 44, height: 44, borderRadius: 6 }} />
+                </Pressable>
+              ))}
+              {photos.map((uri) => (
+                <Pressable
+                  key={uri}
+                  onPress={() => onOpenPhoto?.(uri)}
+                  onLongPress={() => {
+                    deletePhotoFile(uri);
+                    setPhotos((p) => p.filter((x) => x !== uri));
+                  }}
+                >
+                  <Image source={{ uri }} style={{ width: 44, height: 44, borderRadius: 6 }} />
+                </Pressable>
+              ))}
+              {saved.length + photos.length > 0 ? <Text className="text-[11px] text-gray-400">Hold to remove</Text> : null}
+            </View>
+          ) : null}
         </View>
 
         {check ? <Text className="px-4 pt-3 text-sm text-gray-500">{check}</Text> : null}

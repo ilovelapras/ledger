@@ -4,7 +4,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as AuthSession from 'expo-auth-session';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from './secureStorage';
 import * as WebBrowser from 'expo-web-browser';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -26,7 +26,8 @@ interface Tokens {
 
 function clientId(): string | null {
   const g = (Constants.expoConfig?.extra as { google?: { iosClientId?: string; androidClientId?: string } } | undefined)?.google;
-  return (Platform.OS === 'ios' ? g?.iosClientId : g?.androidClientId) || null;
+  // The web build has no OAuth client yet, so Drive sync shows as not set up there.
+  return (Platform.OS === 'ios' ? g?.iosClientId : Platform.OS === 'android' ? g?.androidClientId : null) || null;
 }
 
 /** Google's native-app redirect: the reversed iOS client id, or the Android package name. */
@@ -39,7 +40,7 @@ export const isGoogleConfigured = (): boolean => clientId() != null;
 
 function readTokens(): Tokens | null {
   try {
-    const raw = SecureStore.getItem(TOKENS_KEY);
+    const raw = secureStorage.getItem(TOKENS_KEY);
     return raw ? (JSON.parse(raw) as Tokens) : null;
   } catch {
     return null;
@@ -88,7 +89,7 @@ export async function signInWithGoogle(): Promise<string | null> {
     grant_type: 'authorization_code',
   });
   const tokens: Tokens = { accessToken: t.access_token, refreshToken: t.refresh_token ?? null, expiresAt: Date.now() + t.expires_in * 1000 };
-  SecureStore.setItem(TOKENS_KEY, JSON.stringify(tokens));
+  secureStorage.setItem(TOKENS_KEY, JSON.stringify(tokens));
   return fetchEmail(t.access_token);
 }
 
@@ -102,7 +103,7 @@ export async function getAccessToken(): Promise<string | null> {
   try {
     const r = await tokenRequest({ client_id: id, refresh_token: t.refreshToken, grant_type: 'refresh_token' });
     const next: Tokens = { accessToken: r.access_token, refreshToken: r.refresh_token ?? t.refreshToken, expiresAt: Date.now() + r.expires_in * 1000 };
-    SecureStore.setItem(TOKENS_KEY, JSON.stringify(next));
+    secureStorage.setItem(TOKENS_KEY, JSON.stringify(next));
     return next.accessToken;
   } catch (e) {
     // A network failure is reported by the caller; only a refusal means the user has to sign in again.
@@ -113,6 +114,6 @@ export async function getAccessToken(): Promise<string | null> {
 
 export async function signOutOfGoogle(): Promise<void> {
   const t = readTokens();
-  SecureStore.deleteItemAsync(TOKENS_KEY).catch(() => {});
+  secureStorage.deleteItem(TOKENS_KEY);
   if (t) fetch(`${DISCOVERY.revocationEndpoint}?token=${encodeURIComponent(t.refreshToken ?? t.accessToken)}`, { method: 'POST' }).catch(() => {});
 }

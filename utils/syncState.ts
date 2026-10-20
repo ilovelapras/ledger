@@ -1,6 +1,6 @@
 // Per-device sync settings. Kept in SecureStore, not the database, so a restore or pull never overwrites them.
 
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from './secureStorage';
 import * as Crypto from 'expo-crypto';
 
 export type StorageMode = 'device' | 'gdrive';
@@ -24,12 +24,12 @@ function fresh(): SyncState {
 }
 
 export function saveSyncState(s: SyncState): void {
-  SecureStore.setItem(KEY, JSON.stringify(s));
+  secureStorage.setItem(KEY, JSON.stringify(s));
 }
 
 export function loadSyncState(): SyncState {
   try {
-    const raw = SecureStore.getItem(KEY);
+    const raw = secureStorage.getItem(KEY);
     if (raw) return { ...fresh(), ...(JSON.parse(raw) as Partial<SyncState>) };
   } catch {
     // fall through to a fresh state

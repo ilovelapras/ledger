@@ -2,6 +2,8 @@ import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 
+export const PHOTOS_SUPPORTED = true;
+
 function receiptsDir(): Directory {
   const dir = new Directory(Paths.document, 'receipts');
   if (!dir.exists) dir.create({ intermediates: true });

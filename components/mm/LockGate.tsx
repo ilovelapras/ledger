@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '../../utils/secureStorage';
 import { Ionicons } from '@expo/vector-icons';
 import { getSetting } from '../../db/settings';
 import { useDb, useSettings } from '../../hooks/useLedger';
@@ -58,7 +58,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
     const next = (pin + d).slice(0, 4);
     setPin(next);
     if (next.length === 4) {
-      const saved = SecureStore.getItem(PIN_KEY);
+      const saved = secureStorage.getItem(PIN_KEY);
       if (saved && saved === next) onUnlock();
       else {
         setError(true);

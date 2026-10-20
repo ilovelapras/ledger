@@ -1,0 +1,4 @@
+# Cloudflare Pages: the SQLite web build needs SharedArrayBuffer, which these headers enable.
+/*
+  Cross-Origin-Embedder-Policy: credentialless
+  Cross-Origin-Opener-Policy: same-origin

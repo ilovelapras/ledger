@@ -10,6 +10,9 @@ import { today } from '../domain/dates';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
 import { updateSyncState } from '../utils/syncState';
+import { setupWeb } from '../utils/webSetup';
+
+setupWeb();
 
 export default function RootLayout() {
   return (

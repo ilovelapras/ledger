@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
+import { secureStorage } from '../../utils/secureStorage';
 import { getSetting, setSetting } from '../../db/settings';
 import { useDb, useMutation, useSettings } from '../../hooks/useLedger';
 import { PinPad, PIN_KEY } from '../../components/mm/LockGate';
@@ -36,7 +36,7 @@ export default function PasscodeSettings() {
       setPin('');
       setStep('confirm');
     } else if (next === first) {
-      SecureStore.setItem(PIN_KEY, next);
+      secureStorage.setItem(PIN_KEY, next);
       mutate((d2) => setSetting(d2, 'passcode_enabled', '1'));
       setStep('idle');
       setPin('');
@@ -53,7 +53,7 @@ export default function PasscodeSettings() {
       setStep('enter');
       setPin('');
     } else {
-      SecureStore.deleteItemAsync(PIN_KEY).catch(() => undefined);
+      secureStorage.deleteItem(PIN_KEY);
       mutate((d) => {
         setSetting(d, 'passcode_enabled', '0');
         setSetting(d, 'biometric_enabled', '0');

@@ -17,6 +17,21 @@ export function nowStamp(): string {
   return new Date().toISOString();
 }
 
+const PAGE = 1000;
+
+/**
+ * getAllSync in pages, for queries that can return a whole table. The web build passes each result through a
+ * 1 MB buffer, which a large backup or export would overflow. `sql` must have a stable ORDER BY.
+ */
+export function getAllPaged<T>(db: Db, sql: string, params: Param[] = []): T[] {
+  const rows: T[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = db.getAllSync<T>(`${sql} LIMIT ? OFFSET ?`, [...params, PAGE, offset]);
+    rows.push(...page);
+    if (page.length < PAGE) return rows;
+  }
+}
+
 const depth = new WeakMap<Db, number>();
 
 /** Run `task` in a transaction, or join the surrounding one: SQLite cannot nest BEGIN, so composite operations wrap their steps in this. */

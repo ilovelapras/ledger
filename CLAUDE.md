@@ -4,7 +4,9 @@
 - **Platform**: iOS app developed on Windows 11 (also tested on Android via Expo Go)
 - **Target**: Personal use only (no App Store submission)
 - **Cost constraint**: Free development and ongoing usage
-- **Distribution**: Expo Dev Client + EAS Build (free tier) + AltStore/Sideloadly on Windows
+- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = installable web app (PWA) on Cloudflare Pages
+  (free, no 7-day re-signing; Safari → Share → Add to Home Screen). `npm run deploy:web` builds + deploys. Code-only Android
+  changes ship with `eas update` (expo-updates); native changes need a new APK
 
 ## User Requirements
 - **What it is**: A personal expense tracker that works like **Money Manager (Realbyte)**
@@ -116,7 +118,7 @@ app/
 - [x] Schema v2 + Money Manager features: categories with icons, account groups, initial balances, card cycle,
       repeat, instalments, favourites, budgets, photos, passcode/Face ID, month/week start
 - [x] Screens: Trans. (5 views + search), Stats (pie/budget/note + drill-down), Accounts, More, entry form
-- [x] 92 tests; `npx tsc --noEmit` clean; Android bundle builds (`expo-doctor` not re-run since adding the auth packages)
+- [x] 93 tests; `npx tsc --noEmit` clean; Android bundle builds (`expo-doctor` not re-run since adding the auth packages)
 - [x] Runs on an Android phone in Expo Go (onboarding, Accounts, Trans., Stats screens checked)
 - [x] Credit Card / Debit Card accounts mapped to a bank (mandatory), Cards dropdown on the Accounts tab, debit cards mirror their bank
 - [x] Storage choice (device / Google Drive) and sync engine; **untested against real Google**, no Google credentials set yet
@@ -151,6 +153,11 @@ primitives, split `EntryForm`/Trans. screen, data-driven account groups, quarant
 - With "On this device" storage the data is only on the phone: back up from More → Backup regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
+- Web build: `expo-sqlite` web is alpha. `patches/expo-sqlite+57.0.3.patch` (applied by `postinstall`) fixes its worker writing the
+  result length into one byte (every result > 255 bytes came back corrupt). Each sync result is capped at 1 MB, so whole-table reads
+  use `getAllPaged` (`db/client.ts`). Re-check the patch whenever expo-sqlite is upgraded.
+- Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (download), `readPicked` (fetch), `photos`
+  (disabled), `webSetup` (Alert → confirm(), `navigator.storage.persist()`). No Face ID or Drive sync on the web.
 - Windows PowerShell 5.1 does not support `&&`; chain with `;`. For commit messages with quotes use `git commit -F file`.
 - Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works. Google sign-in (Drive sync) also needs a dev/EAS build.
 - Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
@@ -163,4 +170,6 @@ cd C:\Users\loois\ledger
 npm test                 # domain + database tests
 npx tsc --noEmit         # type-check
 npx expo start --clear   # scan the QR code with Expo Go (iPhone camera / Android Expo Go app)
+npx eas-cli build -p android --profile preview   # installable APK (free tier: 15 Android builds)
+npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare Pages
 ```
