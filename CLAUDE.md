@@ -4,8 +4,9 @@
 - **Platform**: iOS app developed on Windows 11 (also tested on Android via Expo Go)
 - **Target**: Personal use only (no App Store submission)
 - **Cost constraint**: Free development and ongoing usage
-- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = installable web app (PWA) on Cloudflare Pages
-  (free, no 7-day re-signing; Safari → Share → Add to Home Screen). `npm run deploy:web` builds + deploys. Code-only Android
+- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = installable web app (PWA) on Cloudflare
+  (Workers static assets, `wrangler.jsonc`, SPA fallback) at https://ledger-aerodactyl21.looiskylar.workers.dev (free, no 7-day
+  re-signing; Safari → Share → Add to Home Screen). `npm run deploy:web` builds + deploys. Expo project: @aerodactyl21/ledger. Code-only Android
   changes ship with `eas update` (expo-updates); native changes need a new APK
 
 ## User Requirements
@@ -171,5 +172,5 @@ npm test                 # domain + database tests
 npx tsc --noEmit         # type-check
 npx expo start --clear   # scan the QR code with Expo Go (iPhone camera / Android Expo Go app)
 npx eas-cli build -p android --profile preview   # installable APK (free tier: 15 Android builds)
-npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare Pages
+npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare (wrangler deploy)
 ```

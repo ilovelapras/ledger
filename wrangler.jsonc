@@ -1,0 +1,10 @@
+// Cloudflare hosting for the web build (iPhone home-screen app). Deploy with `npm run deploy:web`.
+{
+  "name": "ledger-aerodactyl21",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths (e.g. /accounts) get index.html; Expo Router picks the screen in the browser.
+    "not_found_handling": "single-page-application"
+  }
+}

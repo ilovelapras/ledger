@@ -58,8 +58,10 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "build:web": "expo export -p web && workbox generateSW workbox-config.js",
-    "deploy:web": "npm run build:web && wrangler pages deploy dist --project-name ledger",
-    "postinstall": "patch-package"
+    "deploy:web": "npm run build:web && wrangler deploy",
+    "postinstall": "patch-package",
+    "deploy": "npm run build:web && wrangler deploy",
+    "preview": "npm run build:web && wrangler dev"
   },
   "private": true,
   "jest": {
