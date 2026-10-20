@@ -4,7 +4,15 @@
 // The web build uses googleAuth.web.ts instead.
 
 import Constants from 'expo-constants';
-import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
+import { TurboModuleRegistry } from 'react-native';
+import type * as GoogleSignInModule from '@react-native-google-signin/google-signin';
+
+// Expo Go and APKs built before this library was added have no native sign-in module, and importing the
+// library there throws at startup. Load it only when the module exists.
+const hasNativeModule = TurboModuleRegistry.get('RNGoogleSignin') != null;
+const lib = (): typeof GoogleSignInModule =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('@react-native-google-signin/google-signin') as typeof GoogleSignInModule;
 
 /** drive.appdata = a hidden folder only this app can see. Sign-in itself provides the email. */
 const SCOPES = ['https://www.googleapis.com/auth/drive.appdata'];
@@ -14,20 +22,22 @@ function webClientId(): string | null {
   return g?.webClientId || null;
 }
 
-export const isGoogleConfigured = (): boolean => webClientId() != null;
+export const isGoogleConfigured = (): boolean => hasNativeModule && webClientId() != null;
 
 let configured = false;
 function configure(): void {
   if (configured) return;
   const id = webClientId();
   if (!id) throw new Error('Google sign-in is not set up yet (add the web client id to app.json).');
-  GoogleSignin.configure({ webClientId: id, scopes: SCOPES });
+  lib().GoogleSignin.configure({ webClientId: id, scopes: SCOPES });
   configured = true;
 }
 
 /** Opens Google's account chooser. Returns the account's email, or null if the user cancelled. */
 export async function signInWithGoogle(): Promise<string | null> {
+  if (!hasNativeModule) throw new Error('Google sign-in needs the installed app (it does not work in Expo Go).');
   configure();
+  const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = lib();
   await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   // Sign out first so the chooser appears and a different account can be picked.
   if (GoogleSignin.hasPreviousSignIn()) await GoogleSignin.signOut();
@@ -44,6 +54,7 @@ export async function signInWithGoogle(): Promise<string | null> {
 export async function getAccessToken(): Promise<string | null> {
   if (!isGoogleConfigured()) return null;
   configure();
+  const { GoogleSignin, isErrorWithCode, statusCodes } = lib();
   if (!GoogleSignin.hasPreviousSignIn()) return null;
   try {
     if (!GoogleSignin.getCurrentUser()) {
@@ -60,12 +71,14 @@ export async function getAccessToken(): Promise<string | null> {
 
 /** Drive rejected the token (expired or revoked): drop it so the next getAccessToken fetches a fresh one. */
 export async function forgetAccessToken(token: string): Promise<void> {
-  await GoogleSignin.clearCachedAccessToken(token).catch(() => undefined);
+  if (!hasNativeModule) return;
+  await lib().GoogleSignin.clearCachedAccessToken(token).catch(() => undefined);
 }
 
 export async function signOutOfGoogle(): Promise<void> {
   if (!isGoogleConfigured()) return;
   configure();
+  const { GoogleSignin } = lib();
   await GoogleSignin.revokeAccess().catch(() => undefined);
   await GoogleSignin.signOut().catch(() => undefined);
 }

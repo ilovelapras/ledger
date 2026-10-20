@@ -119,20 +119,40 @@ app/
 - [x] Schema v2 + Money Manager features: categories with icons, account groups, initial balances, card cycle,
       repeat, instalments, favourites, budgets, photos, passcode/Face ID, month/week start
 - [x] Screens: Trans. (5 views + search), Stats (pie/budget/note + drill-down), Accounts, More, entry form
-- [x] 93 tests; `npx tsc --noEmit` clean; Android bundle builds (`expo-doctor` not re-run since adding the auth packages)
-- [x] Runs on an Android phone in Expo Go (onboarding, Accounts, Trans., Stats screens checked)
 - [x] Credit Card / Debit Card accounts mapped to a bank (mandatory), Cards dropdown on the Accounts tab, debit cards mirror their bank
-- [x] Storage choice (device / Google Drive) and sync engine; **untested against real Google**, no Google credentials set yet
-- [ ] Full manual pass on iPhone (Expo Go), including the new Accounts tab behaviour
+- [x] Storage choice (device / Google Drive) and sync engine; sign-in moved to native Google sign-in. **Untested against real Google**
+- [x] Code-health phases 1–2: atomic multi-step writes (`inTransaction`), sync races/timeouts/signed-out error, safe restore
+      (balance check, old-backup upgrade, newer-DB guard), receipt photos stored by file name, schema v3 indexes, paged whole-table reads
+- [x] Restore from backup fixed (picked files outside the sandbox are read via legacy API / fetch)
+- [x] Android APK (EAS `preview`, build 5fca29e5…, 2026-10-20) — first APK, **without** the Google sign-in native module
+- [x] iPhone web app (PWA) live at https://ledger-aerodactyl21.looiskylar.workers.dev (offline service worker, Add to Home Screen)
+- [x] Repo private on GitHub; `master` = `ledger-app`
+- [x] 93 tests; `npx tsc --noEmit` clean; Android + web bundles export
+- [ ] User testing on Android (APK and/or Expo Go) — **current step**
+- [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-Code-health plan in progress (phases 1–2 done: atomic writes, sync races/timeouts, safe restore, indexes; next: semantic theme + shared UI
-primitives, split `EntryForm`/Trans. screen, data-driven account groups, quarantine unused v1 modules, exact FX math, config clean-up).
-1. Manual test on iPhone; fix anything that looks off
-2. Google Cloud setup + dev/EAS build, then test Drive sync end to end (two devices, conflict, account switch)
-3. Dark mode
-4. Bank statement / CSV import
-5. Receipt OCR (deferred); sync receipt photos and encrypt snapshots (deferred)
+1. **User testing on Android** (now): installed APK and/or Expo Go (`npx expo start`); note anything off and fix it.
+2. **Google Drive sync (code done, setup pending — do these in order):**
+   1. expo.dev → project ledger → Credentials → Android → `com.ilovelapras.ledger` → copy the keystore **SHA-1**.
+   2. console.cloud.google.com: new project "Ledger" → APIs & Services → Library → enable **Google Drive API**.
+   3. Google Auth Platform → Get started: app name Ledger, External, support/contact email; Data Access → add scope
+      `.../auth/drive.appdata` (non-sensitive, no review); Audience → **Publish app** (Testing mode signs out every 7 days).
+   4. Clients → create **Android** client (package `com.ilovelapras.ledger` + SHA-1) and **Web application** client.
+   5. Put the Web client id in `app.json` `expo.extra.google.webClientId`, bump `expo.version` (new native module → new runtime),
+      build a new APK (`npx eas-cli build -p android --profile preview`), install over the old one.
+   6. Test: More → Data storage → Google Drive; two devices, conflict prompt, switching accounts, offline then online.
+3. **iOS** — discuss: keep the PWA (needs a web Drive sign-in flow for sync) vs. paid Apple Developer account ($99/yr, native build
+   with Face ID, photos, native sign-in: add iOS OAuth client + google-signin config plugin with `iosUrlScheme`).
+4. Security fixes from the review: cover the screen on `inactive` (app-switcher snapshot), PIN retry delay, delete the temp backup
+   file after sharing, validate attachment file names on restore, escape `= + - @` in CSV export. Later: encrypted backups/snapshots.
+5. Code-health phases 3–6 (plan in `~/.claude/plans/can-you-read-my-fizzy-lecun.md` history): semantic theme tokens + shared UI
+   primitives (prerequisite for dark mode), split `EntryForm` (667 lines) and `(tabs)/index.tsx`, move form/aggregation rules into
+   `domain/`, data-driven account-group capabilities instead of `'card'`/`'debit_card'` checks, per-table query invalidation,
+   quarantine unused v1 modules (reconcile, payees, reversals, formal reports, lock date), exact integer FX math, ESLint + `@types/node`.
+6. Dark mode (after step 5's theme tokens)
+7. Bank statement / CSV import
+8. Receipt OCR (deferred); sync receipt photos (deferred)
 
 ## Cloud storage (More → Data storage)
 - The user chooses **On this device** (default) or **Google Drive**; Drive can be switched to another Google account.
@@ -150,9 +170,10 @@ primitives, split `EntryForm`/Trans. screen, data-driven account groups, quarant
 - **Not yet verified against real Google.**
 
 ## Free Tier Constraints
-- EAS Build: 30 min/month (~2-3 iOS builds)
-- Apple Free Developer: 7-day cert expiry, 3 apps max, no push/background
-- AltStore: Weekly refresh (auto on same WiFi)
+- EAS Build free plan: up to 15 Android (and 15 iOS) builds, low priority, 45-min timeout. Code-only changes: `eas update`
+  (unlimited) to channel `preview`; runtime = app version, so **bump `expo.version` whenever native code/plugins change**.
+- Cloudflare Workers static assets: free; deployed with `npm run deploy:web` (`wrangler.jsonc`).
+- Apple: no paid account, so no native iOS build (free Apple ID apps expire after 7 days) — iPhone uses the web app.
 - With "On this device" storage the data is only on the phone: back up from More → Backup regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
@@ -162,7 +183,8 @@ primitives, split `EntryForm`/Trans. screen, data-driven account groups, quarant
 - Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (download), `readPicked` (fetch), `photos`
   (disabled), `webSetup` (Alert → confirm(), `navigator.storage.persist()`). No Face ID or Drive sync on the web.
 - Windows PowerShell 5.1 does not support `&&`; chain with `;`. For commit messages with quotes use `git commit -F file`.
-- Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works. Google sign-in (Drive sync) also needs a dev/EAS build.
+- Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works. Google sign-in needs an APK built with
+  `@react-native-google-signin` (`utils/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).
 - Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
 - jest-expo is not used (peer-dep conflict with RN 0.86.x); tests cover `domain/` and `db/` only.
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.
