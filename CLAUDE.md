@@ -59,7 +59,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Favourites (bookmarks) | `favorites.template_json` (entry-form values without date) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
 | Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, `BANK_GROUPS` = Accounts/Joint Account/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards in their own groups and also under each bank in a collapsible "Cards" dropdown (debit cards show no balance there). A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
-| Investments | optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the Accounts tab shows "Matures <date>" between name and amount (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
+| Investments | optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (otherwise nothing) (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
