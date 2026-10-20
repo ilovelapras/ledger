@@ -58,18 +58,22 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
 | Favourites (bookmarks) | `favorites.template_json` (entry-form values without date) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
-| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, `BANK_GROUPS` = Personal Account/Joint Account/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards (and bank-linked investments) in their own groups and also under their bank in a collapsible dropdown ("Cards" / "Investments" / "Linked" when both; debit cards show no balance there). Listing only: a bank's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
-| Investments | optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (otherwise nothing) (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
+| Banks & multi-currency accounts (v5) | `banks` table (name, `logo` key from `domain/banks.ts` `SG_BANKS`, PNGs in `assets/banks/`, rendered by `components/mm/AccountIcon.tsx`). A bank account (group in `BANK_GROUPS` = Personal Account/Joint Account/Savings) is a **header row** (`is_placeholder = 1`, `bank_id`) with one postable **currency row** per currency (`parent_id` = header, same name/grp/bank_id). Entries only ever hit currency rows; `listMoneyAccounts` = postable rows, `listBankAccounts` = headers, `listCurrencyRows`, `postingAccount(id, currency)` resolves a header to a row, `setAccountCurrencies` adds/removes currencies (removing: deleted if unused, hidden if emptied, refused while it holds money). Non-bank groups stay single rows; an existing account can't switch between bank and non-bank groups |
+| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account header (`payment_account_id`; a currency row passed in is normalised to its header). The Accounts tab lists cards **only** under their bank account (collapsible "Cards" / "Investments" / "Linked"; open by default); bank-linked investments also keep their Investments group. Cards without a visible bank fall back to their own group. Listing only: a bank account's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank account's row in the card's currency (else the main one) (`moneyAccountBalances().mirrorOf` = header id), is left out of Assets, and picking it in the entry form posts to that row |
+| Pay card | Card page → round **Pay** button (bottom left) → `card/pay`: transfer bank row → card, with the card's expenses in the viewed period as a tick list; the amount is the ticked total (not an expense: the spending was recorded when charged) |
+| Investments | optional platform (`accounts.brand`, key in `SG_INVESTMENTS`: CDP, Coinhako, Chocolate Finance, GXS, Syfe, StashAway, Endowus, brokers, crypto exchanges…; logo instead of the emoji), optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the initial balance is labelled "Initial balance / Principal amount"; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
+| Household / Personal (v6) | `transactions.scope` on expenses only (`personal` default, `household`); toggle "For" in the expense form; kept by repeats, instalments, copies, favourites; filter All / Household / Personal (`ScopeFilterBar` in `components/mm/Common.tsx`, `ScopeFilter` in `db/stats.ts`) on the Trans. tab and the Stats tab (Stats, Budget, Note; carried into the category drill-down as the `scope` param): filtered views show only those expenses, so income is 0; Budget keeps the budget amounts and counts only that scope's spending; expense rows carry an amber Household / blue Personal tag (`ScopeTag`) under All, in search, the category drill-down and account pages |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
-## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v4)
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v7)
 ```
 settings        key/value: base_currency, onboarded, month_start_day, week_start, passcode_enabled, biometric_enabled,
                 last_money_account, seq_<kind>
+banks           name, logo (catalogue key or null), sort_order
 accounts        code (internal, auto), name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order,
-                statement_day, payment_day, payment_account_id, maturity_date, include_in_totals, notes, is_active
-transactions    date, time, kind, reference, description, memo, status (posted|void), recurrence_id, installment, …
+                statement_day, payment_day, payment_account_id, maturity_date, include_in_totals, notes, is_active, bank_id, brand
+transactions    date, time, kind, reference, description, memo, status (posted|void), recurrence_id, installment, scope, …
 entries         transaction_id, line_no, account_id, debit, credit (INTEGER main-currency cents, one-sided CHECK),
                 currency, fx_amount, fx_rate, memo, cleared
 budgets         account_id, month ('' | 'YYYY-MM'), amount
@@ -78,11 +82,19 @@ favorites       name, kind, template_json, sort_order
 attachments     transaction_id, uri (photo file in documents/receipts)
 payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
 ```
-v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Joint Account / Credit Card / Debit Card
-(the cards linked to Bank Account; Joint Account and Debit Card added 2026-10-20, fresh books only); books with transactions keep their chart.
+v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Joint Account / Debit Card
+(the debit card linked to Bank Account; **no default credit card** since 2026-10-21 — cards are added under a bank); books with transactions keep their chart.
 v3 migration: indexes only (`entries(transaction_id, line_no)` unique, `entries(account_id, transaction_id)`, `transactions(status, date)`, `audit_log(ts)`).
 v4 migration: `accounts.maturity_date`; Utilities, Insurance, Praying as main expense categories (Utilities promoted from
 Household if present; "Other" kept last) — also applied when restoring an older backup (`addMainExpenseCategories`).
+v5 migration: `banks`, `accounts.bank_id`; `groupBankAccounts` turns each single-row bank account into header + currency row
+(keeping the row's id), under a bank recognised from the name (`brandForName`, e.g. "DBS Multiplier" → DBS) or "My Bank";
+same-named accounts in different currencies are merged; card/investment links move to the header. Also run on restoring a < v5 backup.
+v6 migration: `accounts.brand` (existing investments recognised by name), `transactions.scope` (existing expenses → personal,
+`tagExpenses`, also on restoring a < v6 backup).
+v7 migration: `removeUnusedDefaultCard` deletes the old seeded "Credit Card" (code 2010) with its initial balance, unless it has other
+transactions (then it stays). Not run on restore: a backup's card is the user's data. Tests that need a card call `addCreditCard`
+(`db/__tests__/testDb.ts`, re-creates it as code 2010).
 A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
 `attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
 Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
@@ -93,14 +105,17 @@ Unversioned prototype databases are set aside as `legacy_*` tables.
 app/
 ├── _layout.tsx                 SQLiteProvider(onInit: migrate + postDueRecurrences) → LockGate → Stack
 ├── onboarding.tsx              Main currency → Accounts tab
-├── (tabs)/index.tsx            Trans.: month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, search, + button
-├── (tabs)/stats.tsx            Stats: Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
-├── (tabs)/accounts.tsx         Assets / Liabilities / Total, accounts by group, card payable; hold to edit, + to add
+├── (tabs)/index.tsx            Trans.: All / Household / Personal filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, search, + button
+├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
+├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
+│                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
 ├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, backup/restore, CSV, erase
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=
 ├── transaction/[id].tsx        Edit in place, Copy, Delete, photo viewer
-├── account/[id].tsx            Monthly list with running balance; card statement + "Pay card"
-├── account/edit.tsx            Group, name, icon, currency, initial balance (+rate), card days/paid-from, include in totals
+├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button
+├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank
+├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
+├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
 └── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive)
 ```
@@ -128,17 +143,26 @@ app/
 - [x] Code-health phases 1–2: atomic multi-step writes (`inTransaction`), sync races/timeouts/signed-out error, safe restore
       (balance check, old-backup upgrade, newer-DB guard), receipt photos stored by file name, schema v3 indexes, paged whole-table reads
 - [x] Restore from backup fixed (picked files outside the sandbox are read via legacy API / fetch)
-- [x] Android APK (EAS `preview`, build 5fca29e5…, 2026-10-20) — first APK, **without** the Google sign-in native module
+- [x] Android APK 1.0.0 (EAS `preview`, build 5fca29e5…, 2026-10-20) — first APK, without the Google sign-in native module;
+      superseded by 1.1.0 (see Release 1.1.0 below). `eas update` targets the app version (runtime 1.1.0 now)
 - [x] iPhone web app (PWA) live at https://ledger-aerodactyl21.looiskylar.workers.dev (offline service worker, Add to Home Screen)
 - [x] Repo private on GitHub; `master` = `ledger-app`
-- [x] 100 tests; `npx tsc --noEmit` clean; Android + web bundles export
+- [x] `npx tsc --noEmit` clean; Android + web bundles export
 - [x] User-testing round 1 (2026-10-20) fixed: keypad/footer clear the phone's bottom bar (safe-area inset; the hidden bottom row
       held the decimal point), card due date + investment maturity shown mid-row on the Accounts tab, Utilities/Insurance/Praying
       main categories, Joint Account group, investments with optional bank + maturity date, date picker works on the web,
       web DB open retries while a closing page still holds the OPFS files (patch)
 - [x] Round 1b: bank-linked investments listed under their bank, group "Accounts" renamed "Personal Account", default
       Joint Account + Debit Card in fresh books
-- [ ] User testing on Android (APK and/or Expo Go) — **current step**; round 1 fixes not yet published to the APK/web app
+- [x] Round 2 (2026-10-20): Singapore bank logos, banks with multi-currency accounts (schema v5), cards listed only under
+      their bank, + beside every section, Pay button + Pay screen for credit cards
+- [x] Round 3: investment platforms with logos (schema v6), "Initial balance / Principal amount", household/personal
+      expenses + Trans. filter; 110 tests
+- [x] Round 4 (2026-10-21): no default credit card (schema v7 removes an unused one), All / Household / Personal filter on
+      Stats, Budget, Note and the category drill-down; 113 tests
+- [x] Release 1.1.0 (2026-10-21): rounds 1–4 committed and pushed to `master`; new Android APK (app version 1.1.0, includes
+      the Google sign-in native module — Drive stays off until `webClientId` is set); web app redeployed
+- [ ] User testing on Android (APK 1.1.0 / Expo Go) — **current step**
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps

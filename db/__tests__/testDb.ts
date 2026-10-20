@@ -28,3 +28,17 @@ export function createTestDb(opts: { migrate?: boolean } = {}): Db {
   if (opts.migrate !== false) migrate(db);
   return db;
 }
+
+/**
+ * Books no longer start with a credit card. Tests that need one add it here, as a user would (under the default
+ * bank account), with the code the old seed used so they can look it up as '2010'.
+ */
+export function addCreditCard(db: Db): number {
+  // Imported lazily: moneyAccounts pulls in most repositories, which this adapter file shouldn't need otherwise.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createMoneyAccount } = require('../moneyAccounts') as typeof import('../moneyAccounts');
+  const bank = db.getFirstSync<{ id: number }>(`SELECT id FROM accounts WHERE code = '1110'`, [])!.id;
+  const id = createMoneyAccount(db, { name: 'Credit Card', grp: 'card', currency: 'SGD', includeInTotals: true, paymentAccountId: bank });
+  db.runSync(`UPDATE accounts SET code = '2010' WHERE id = ?`, [id]);
+  return id;
+}

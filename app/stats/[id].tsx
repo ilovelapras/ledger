@@ -6,7 +6,7 @@ import { displayDate } from '../../domain/dates';
 import { currencyDecimals } from '../../domain/money';
 import { periodContaining, shiftPeriod } from '../../domain/periods';
 import { getAccount } from '../../db/accounts';
-import { categoryTotals, listTxRows } from '../../db/stats';
+import { categoryTotals, listTxRows, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
 import { BarChart, compact, PercentBadge } from '../../components/mm/Charts';
@@ -14,9 +14,11 @@ import { MM } from '../../components/mm/theme';
 
 /** Category drill-down: subcategories, 6-month trend, transactions. */
 export default function CategoryStats() {
-  const p = useLocalSearchParams<{ id: string; from: string; to: string; type: string }>();
+  const p = useLocalSearchParams<{ id: string; from: string; to: string; type: string; scope?: string }>();
   const id = Number(p.id);
   const type = p.type === 'income' ? 'income' : 'expense';
+  // The Stats tab's All / Household / Personal filter carries through to the drill-down.
+  const scope: ScopeFilter = p.scope === 'household' || p.scope === 'personal' ? p.scope : 'all';
   const prefs = usePeriodPrefs();
   const { baseCurrency } = useSettings();
   const { width } = useWindowDimensions();
@@ -24,7 +26,7 @@ export default function CategoryStats() {
   const data = useLedgerQuery(
     (db) => {
       const cat = getAccount(db, id);
-      const subs = categoryTotals(db, type, p.from, p.to, id);
+      const subs = categoryTotals(db, type, p.from, p.to, id, scope);
       // Six months ending with the selected period's month.
       let m = periodContaining('month', p.to, prefs);
       const months = [];
@@ -35,19 +37,19 @@ export default function CategoryStats() {
       const trend = months.map((mm) => ({
         label: format(parseISO(prefs.monthStartDay > 15 ? mm.to : mm.from), 'MMM'),
         // Only this category's rows, not every category's totals.
-        value: categoryTotals(db, type, mm.from, mm.to, id).reduce((sum, c) => sum + c.amount, 0),
+        value: categoryTotals(db, type, mm.from, mm.to, id, scope).reduce((sum, c) => sum + c.amount, 0),
       }));
-      const rows = listTxRows(db, { from: p.from, to: p.to, categoryId: id });
+      const rows = listTxRows(db, { from: p.from, to: p.to, categoryId: id, scope });
       return { cat, subs, trend, rows };
     },
-    [id, p.from, p.to, type]
+    [id, p.from, p.to, type, scope]
   );
   const total = data.subs.reduce((s, r) => s + r.amount, 0);
   const color = type === 'income' ? MM.income : MM.expense;
 
   return (
     <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
-      <Stack.Screen options={{ title: data.cat ? `${data.cat.icon ?? ''} ${data.cat.name}` : 'Category' }} />
+      <Stack.Screen options={{ title: `${data.cat ? `${data.cat.icon ?? ''} ${data.cat.name}` : 'Category'}${scope === 'all' ? '' : scope === 'household' ? ' · Household' : ' · Personal'}` }} />
       <View className="bg-white px-4 py-3">
         <Text className="text-xs text-gray-500">{`${displayDate(p.from)} – ${displayDate(p.to)}`}</Text>
         <Amount value={total} currency={baseCurrency} tone={type} className="mt-1 text-2xl font-bold" />
@@ -77,7 +79,7 @@ export default function CategoryStats() {
 
       <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Transactions</Text>
       {data.rows.map((r) => (
-        <TxListItem key={r.id} row={r} baseCurrency={baseCurrency} onPress={() => router.push(`/transaction/${r.id}`)} />
+        <TxListItem key={r.id} row={r} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${r.id}`)} />
       ))}
       {data.rows.length === 0 ? (
         <Pressable onPress={() => router.back()}>

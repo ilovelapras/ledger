@@ -1,7 +1,7 @@
 import { budgetSummary, type BudgetSummary } from '../domain/budget';
 import { LedgerError, type Db } from './client';
 import { listCategories } from './categories';
-import { categoryTotals } from './stats';
+import { categoryTotals, type ScopeFilter } from './stats';
 
 export interface BudgetRow {
   account_id: number;
@@ -43,11 +43,12 @@ export function listBudgets(db: Db): BudgetRow[] {
 
 /**
  * Budget vs spending for a period. `budgetMonth` (YYYY-MM) picks which month's budgets apply —
- * the month the period is named after.
+ * the month the period is named after. With a Household/Personal `scope`, the budgets stay the same and only
+ * that scope's spending counts against them.
  */
-export function getBudgetSummary(db: Db, from: string, to: string, budgetMonth: string): BudgetSummary {
+export function getBudgetSummary(db: Db, from: string, to: string, budgetMonth: string, scope?: ScopeFilter): BudgetSummary {
   const cats = listCategories(db, 'expense').map((g) => g.category);
-  const totals = categoryTotals(db, 'expense', from, to);
+  const totals = categoryTotals(db, 'expense', from, to, undefined, scope);
   const spent = new Map(totals.map((c) => [c.id, c.amount]));
   // Spending in hidden or system categories still counts towards the total.
   const known = new Set(cats.map((c) => c.id));

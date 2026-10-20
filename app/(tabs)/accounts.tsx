@@ -6,11 +6,22 @@ import { format, parseISO } from 'date-fns';
 import { dayBefore, displayDate, today } from '../../domain/dates';
 import { paymentDueAfter } from '../../domain/card';
 import { formatMoney } from '../../domain/money';
-import { getCardStatus, moneyAccountBalances, type MoneyAccountBalance } from '../../db/moneyAccounts';
+import { listBanks, type Bank } from '../../db/banks';
+import { getCardStatus, isBankGroup, listBankAccounts, moneyAccountBalances, type MoneyAccount, type MoneyAccountBalance } from '../../db/moneyAccounts';
 import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount } from '../../components/mm/Common';
+import { AccountIcon, BankLogo } from '../../components/mm/AccountIcon';
+import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
+
+/** A bank account with its currencies (each a balance row). */
+interface BankAccountView {
+  header: MoneyAccount;
+  rows: MoneyAccountBalance[];
+  /** Sum of the currencies in the main currency. */
+  base: number;
+}
 
 export default function Accounts() {
   const { baseCurrency } = useSettings();
@@ -19,17 +30,18 @@ export default function Accounts() {
     (db) => {
       const balances = moneyAccountBalances(db, t);
       const cards = new Map(balances.filter((b) => b.account.grp === 'card').map((b) => [b.account.id, getCardStatus(db, b.account.id, t)]));
-      return { balances, cards };
+      return { balances, cards, headers: listBankAccounts(db), banks: listBanks(db) };
     },
     [t]
   );
 
-  const { groups, assets, liabilities, linked } = useMemo(() => {
+  const view = useMemo(() => {
     let assets = 0;
     let liabilities = 0;
-    const ids = new Set(data.balances.map((b) => b.account.id));
-    // Cards and bank-linked investments also appear in their own groups below; here they are indexed by bank for the
-    // dropdown under it. They are listed only: the bank's own balance never includes a card's bill or an investment.
+    const headerIds = new Set(data.headers.map((h) => h.id));
+    const rowsOf = new Map<number, MoneyAccountBalance[]>();
+    // Cards and bank-linked investments, listed under their bank account. Listing only: the bank account's own
+    // balance never includes a card's bill or an investment.
     const linked = new Map<number, MoneyAccountBalance[]>();
     const byGroup = new Map<string, MoneyAccountBalance[]>();
     for (const b of data.balances) {
@@ -38,26 +50,64 @@ export default function Accounts() {
         if (b.account.type === 'asset') assets += b.base;
         else liabilities += b.base;
       }
+      const parent = b.account.parent_id;
+      if (parent != null && headerIds.has(parent)) {
+        rowsOf.set(parent, [...(rowsOf.get(parent) ?? []), b]);
+        continue;
+      }
       const grp = b.account.grp ?? '';
-      const bank = BANK_LINKED_GROUPS.includes(grp) || OPTIONAL_BANK_GROUPS.includes(grp) ? b.account.payment_account_id : null;
-      if (bank != null && ids.has(bank)) linked.set(bank, [...(linked.get(bank) ?? []), b]);
+      const link = BANK_LINKED_GROUPS.includes(grp) || OPTIONAL_BANK_GROUPS.includes(grp) ? b.account.payment_account_id : null;
+      if (link != null && headerIds.has(link)) {
+        linked.set(link, [...(linked.get(link) ?? []), b]);
+        // Cards always belong to a bank, so they are only listed there; investments also keep their own group.
+        if (BANK_LINKED_GROUPS.includes(grp)) continue;
+      }
       const key = groupInfo(b.account.grp).key;
       byGroup.set(key, [...(byGroup.get(key) ?? []), b]);
     }
+    const accountView = (h: MoneyAccount): BankAccountView => {
+      const rows = rowsOf.get(h.id) ?? [];
+      return { header: h, rows, base: rows.reduce((s, r) => s + r.base, 0) };
+    };
+    const banks = data.banks.map((bank) => {
+      const accounts = data.headers.filter((h) => h.bank_id === bank.id).map(accountView);
+      return { bank, accounts, base: accounts.reduce((s, a) => s + a.base, 0) };
+    });
     const groups = ACCOUNT_GROUPS.filter((g) => byGroup.has(g.key)).map((g) => ({ group: g, items: byGroup.get(g.key)! }));
-    return { groups, assets, liabilities, linked };
-  }, [data.balances]);
+    // Groups with nothing in them yet, offered at the bottom (bank groups and cards are added under a bank).
+    const empty = ACCOUNT_GROUPS.filter((g) => !byGroup.has(g.key) && !isBankGroup(g.key) && !BANK_LINKED_GROUPS.includes(g.key));
+    return { assets, liabilities, linked, banks, groups, empty };
+  }, [data]);
 
-  const [open, setOpen] = useState<Set<number>>(new Set());
+  const [closed, setClosed] = useState<Set<number>>(new Set());
   const toggle = (id: number) =>
-    setOpen((cur) => {
+    setClosed((cur) => {
       const next = new Set(cur);
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  const [addTo, setAddTo] = useState<{ bank: Bank; first: number | null } | null>(null);
 
-  const row = (b: MoneyAccountBalance, icon: string, nested: boolean) => {
-    const under = nested ? [] : linked.get(b.account.id) ?? [];
+  const addAccount = (params: Record<string, string>) => router.push({ pathname: '/account/edit', params });
+
+  const linkedChip = (id: number, name: string) => {
+    const under = view.linked.get(id) ?? [];
+    if (!under.length) return null;
+    return (
+      <Pressable
+        onPress={() => toggle(id)}
+        hitSlop={8}
+        className="mr-3 flex-row items-center rounded-full bg-gray-100 px-2.5 py-1"
+        accessibilityLabel={`${linkedLabel(under)} under ${name}`}
+      >
+        <Text className="mr-1 text-xs text-gray-600">{`${linkedLabel(under)} (${under.length})`}</Text>
+        <Ionicons name={closed.has(id) ? 'chevron-down' : 'chevron-up'} size={14} color="#6b7280" />
+      </Pressable>
+    );
+  };
+
+  /** Cash, card, loan, investment…: one account, one currency. */
+  const row = (b: MoneyAccountBalance, nested: boolean) => {
     // A debit card's money is the bank's, so its balance is never shown next to the card.
     const hideAmount = b.account.grp === 'debit_card';
     const card = data.cards.get(b.account.id);
@@ -71,31 +121,23 @@ export default function Accounts() {
         key={b.account.id}
         onPress={() => router.push(`/account/${b.mirrorOf ?? b.account.id}`)}
         onLongPress={() => router.push({ pathname: '/account/edit', params: { id: String(b.account.id) } })}
-        className={`flex-row items-center border-b border-gray-100 bg-white py-3 pr-4 active:bg-gray-50 ${nested ? 'pl-10' : 'pl-4'}`}
+        className={`flex-row items-center border-b border-gray-100 bg-white py-3 pr-4 active:bg-gray-50 ${nested ? 'pl-12' : 'pl-4'}`}
       >
-        <Text className="mr-3 text-xl">{b.account.icon ?? icon}</Text>
+        <View className="mr-3">
+          <AccountIcon account={b.account} size={nested ? 22 : 26} />
+        </View>
         <View className="flex-1">
           <Text className="text-[15px] text-gray-900">{b.account.name}</Text>
           {card ? (
-            <Text className="text-xs text-gray-500">
-              {`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}
-            </Text>
+            <Text className="text-xs text-gray-500">{`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}</Text>
+          ) : hideAmount ? (
+            <Text className="text-xs text-gray-400">Debit card</Text>
           ) : !b.account.include_in_totals ? (
             <Text className="text-xs text-gray-400">Not in totals</Text>
           ) : null}
         </View>
         {middle ? <Text className="mx-3 text-xs text-gray-500">{middle}</Text> : null}
-        {under.length ? (
-          <Pressable
-            onPress={() => toggle(b.account.id)}
-            hitSlop={8}
-            className="mr-3 flex-row items-center rounded-full bg-gray-100 px-2.5 py-1"
-            accessibilityLabel={`${linkedLabel(under)} under ${b.account.name}`}
-          >
-            <Text className="mr-1 text-xs text-gray-600">{`${linkedLabel(under)} (${under.length})`}</Text>
-            <Ionicons name={open.has(b.account.id) ? 'chevron-up' : 'chevron-down'} size={14} color="#6b7280" />
-          </Pressable>
-        ) : null}
+        {nested ? null : linkedChip(b.account.id, b.account.name)}
         {hideAmount ? null : (
           <View className="items-end">
             <Amount value={shown} currency={b.account.currency} tone={shown < 0 ? 'expense' : 'income'} className="text-[15px]" />
@@ -103,6 +145,91 @@ export default function Accounts() {
           </View>
         )}
       </Pressable>
+    );
+  };
+
+  /** A bank account: its name, then each currency it holds when there is more than one. */
+  const bankAccountRow = (a: BankAccountView) => {
+    const h = a.header;
+    const single = a.rows.length === 1 ? a.rows[0] : null;
+    const singleForeign = single && single.account.currency !== baseCurrency;
+    const open = (cur?: string) => router.push({ pathname: '/account/[id]', params: { id: String(h.id), ...(cur ? { cur } : {}) } });
+    return (
+      <React.Fragment key={h.id}>
+        <Pressable
+          onPress={() => open()}
+          onLongPress={() => router.push({ pathname: '/account/edit', params: { id: String(h.id) } })}
+          className="flex-row items-center border-b border-gray-100 bg-white py-3 pl-4 pr-4 active:bg-gray-50"
+        >
+          <View className="mr-3">
+            <AccountIcon account={h} size={26} />
+          </View>
+          <View className="flex-1">
+            <Text className="text-[15px] text-gray-900">{h.name}</Text>
+            <Text className="text-xs text-gray-400">
+              {`${groupInfo(h.grp).label}${a.rows.length > 1 ? ` · ${a.rows.length} currencies` : ''}${h.include_in_totals ? '' : ' · Not in totals'}`}
+            </Text>
+          </View>
+          {linkedChip(h.id, h.name)}
+          <View className="items-end">
+            {single ? (
+              <Amount value={single.native} currency={single.account.currency} tone={single.native < 0 ? 'expense' : 'income'} className="text-[15px]" />
+            ) : (
+              <Amount value={a.base} currency={baseCurrency} tone={a.base < 0 ? 'expense' : 'income'} className="text-[15px]" />
+            )}
+            {singleForeign ? (
+              <Text className="text-[11px] text-gray-400">{`${single!.account.currency} · ${formatMoney(single!.base, baseCurrency, { parens: false })}`}</Text>
+            ) : null}
+          </View>
+        </Pressable>
+        {a.rows.length > 1
+          ? a.rows.map((r) => (
+              <Pressable
+                key={r.account.id}
+                onPress={() => open(r.account.currency)}
+                className="flex-row items-center border-b border-gray-100 bg-white py-2 pl-14 pr-4 active:bg-gray-50"
+                accessibilityLabel={`${h.name} ${r.account.currency}`}
+              >
+                <Text className="flex-1 text-sm font-medium text-gray-600">{r.account.currency}</Text>
+                <View className="items-end">
+                  <Text className="text-sm" style={{ color: r.native < 0 ? MM.expense : MM.income, fontVariant: ['tabular-nums'] }}>
+                    {formatMoney(r.native, r.account.currency, { code: false, parens: false })}
+                  </Text>
+                  {r.account.currency !== baseCurrency ? (
+                    <Text className="text-[11px] text-gray-400" style={{ fontVariant: ['tabular-nums'] }}>
+                      {`≈ ${formatMoney(r.base, baseCurrency, { parens: false })}`}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            ))
+          : null}
+        {closed.has(h.id) ? null : (view.linked.get(h.id) ?? []).map((c) => row(c, true))}
+      </React.Fragment>
+    );
+  };
+
+  const cash = view.groups.filter((g) => g.group.key === 'cash');
+  const others = view.groups.filter((g) => g.group.key !== 'cash');
+  const groupSection = ({ group, items }: (typeof view.groups)[number]) => {
+    const sum = items.reduce((s, b) => s + (b.mirrorOf == null ? b.base : 0), 0);
+    return (
+      <View key={group.key} className="mt-2">
+        <SectionHead
+          title={group.label}
+          sum={group.key === 'debit_card' ? null : group.type === 'liability' ? -sum : sum}
+          color={group.type === 'liability' ? MM.expense : MM.income}
+          currency={baseCurrency}
+          onAdd={() => addAccount({ grp: group.key })}
+          addLabel={`Add ${group.label}`}
+        />
+        {items.map((b) => (
+          <React.Fragment key={b.account.id}>
+            {row(b, false)}
+            {closed.has(b.account.id) ? null : (view.linked.get(b.account.id) ?? []).map((c) => row(c, true))}
+          </React.Fragment>
+        ))}
+      </View>
     );
   };
 
@@ -118,44 +245,119 @@ export default function Accounts() {
         }}
       />
       <View className="flex-row border-b border-gray-200 bg-white py-3">
-        <Head label="Assets" value={assets} color={MM.income} currency={baseCurrency} />
-        <Head label="Liabilities" value={liabilities} color={MM.expense} currency={baseCurrency} />
-        <Head label="Total" value={assets - liabilities} color="#111827" currency={baseCurrency} />
+        <Head label="Assets" value={view.assets} color={MM.income} currency={baseCurrency} />
+        <Head label="Liabilities" value={view.liabilities} color={MM.expense} currency={baseCurrency} />
+        <Head label="Total" value={view.assets - view.liabilities} color="#111827" currency={baseCurrency} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        {groups.map(({ group, items }) => {
-          const sum = items.reduce((s, b) => s + b.base, 0);
-          return (
-            <View key={group.key} className="mt-2">
-              <View className="flex-row items-center justify-between px-4 py-2">
-                <Text className="text-sm font-semibold text-gray-600">{group.label}</Text>
-                {group.key === 'debit_card' ? null : (
-                  <Text className="text-sm" style={{ color: group.type === 'liability' ? MM.expense : MM.income, fontVariant: ['tabular-nums'] }}>
-                    {formatMoney(group.type === 'liability' ? -sum : sum, baseCurrency, { code: false, parens: false })}
-                  </Text>
-                )}
-              </View>
-              {items.map((b) => (
-                <React.Fragment key={b.account.id}>
-                  {row(b, group.icon, false)}
-                  {open.has(b.account.id) ? (linked.get(b.account.id) ?? []).map((c) => row(c, groupInfo(c.account.grp).icon, true)) : null}
-                </React.Fragment>
-              ))}
-            </View>
-          );
-        })}
-        {groups.length === 0 ? <Text className="py-12 text-center text-sm text-gray-500">No accounts yet. Tap + to add one.</Text> : null}
-        <Text className="px-4 pt-4 text-center text-xs text-gray-400">Hold an account to edit it</Text>
+        {cash.map(groupSection)}
+        {view.banks.map(({ bank, accounts, base }) => (
+          <View key={`bank-${bank.id}`} className="mt-2">
+            <SectionHead
+              title={bank.name}
+              logo={bank.logo}
+              sum={base}
+              color={MM.income}
+              currency={baseCurrency}
+              onPressTitle={() => router.push({ pathname: '/bank/edit', params: { id: String(bank.id) } })}
+              onAdd={() => setAddTo({ bank, first: accounts[0]?.header.id ?? null })}
+              addLabel={`Add to ${bank.name}`}
+            />
+            {accounts.map(bankAccountRow)}
+            {accounts.length === 0 ? (
+              <Pressable onPress={() => addAccount({ bankId: String(bank.id) })} className="bg-white px-4 py-3 active:bg-gray-50">
+                <Text className="text-sm" style={{ color: MM.accent }}>{`+ Add an account at ${bank.name}`}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+        {others.map(groupSection)}
+
+        <View className="mt-4 flex-row flex-wrap gap-2 px-4">
+          <AddChip label="Bank" icon="🏦" onPress={() => router.push('/bank/edit')} />
+          {view.empty.map((g) => (
+            <AddChip key={g.key} label={g.label} icon={g.icon} onPress={() => addAccount({ grp: g.key })} />
+          ))}
+        </View>
+        <Text className="px-4 pt-4 text-center text-xs text-gray-400">Hold an account to edit it · tap a bank to edit it</Text>
       </ScrollView>
+
+      <ChoiceSheet
+        visible={!!addTo}
+        title={addTo ? `Add to ${addTo.bank.name}` : ''}
+        value={null}
+        options={[
+          { value: 'accounts', label: '🏦  Bank account', sub: 'Personal, joint or savings; one or more currencies' },
+          { value: 'card', label: '💳  Credit card' },
+          { value: 'debit_card', label: '💳  Debit card' },
+        ]}
+        onClose={() => setAddTo(null)}
+        onPick={(kind) => {
+          const a = addTo!;
+          setAddTo(null);
+          if (kind === 'accounts') addAccount({ bankId: String(a.bank.id) });
+          else addAccount({ grp: kind, ...(a.first != null ? { linkTo: String(a.first) } : {}) });
+        }}
+      />
     </View>
   );
 }
 
-/** Dropdown label for what is linked to a bank: "Cards", "Investments", or "Linked" when both. */
+/** Dropdown label for what is linked to a bank account: "Cards", "Investments", or "Linked" when both. */
 function linkedLabel(items: MoneyAccountBalance[]): string {
   const investments = items.filter((b) => OPTIONAL_BANK_GROUPS.includes(b.account.grp ?? '')).length;
   if (investments === 0) return 'Cards';
   return investments === items.length ? 'Investments' : 'Linked';
+}
+
+function SectionHead({
+  title,
+  logo,
+  sum,
+  color,
+  currency,
+  onPressTitle,
+  onAdd,
+  addLabel,
+}: {
+  title: string;
+  logo?: string | null;
+  sum: number | null;
+  color: string;
+  currency: string;
+  onPressTitle?: () => void;
+  onAdd: () => void;
+  addLabel: string;
+}) {
+  return (
+    <View className="flex-row items-center px-4 py-1.5">
+      <Pressable onPress={onPressTitle} disabled={!onPressTitle} className="flex-1 flex-row items-center" hitSlop={6}>
+        {logo !== undefined ? (
+          <View className="mr-2">
+            <BankLogo logo={logo} size={20} />
+          </View>
+        ) : null}
+        <Text className="text-sm font-semibold text-gray-600">{title}</Text>
+      </Pressable>
+      {sum != null ? (
+        <Text className="text-sm" style={{ color, fontVariant: ['tabular-nums'] }}>
+          {formatMoney(sum, currency, { code: false, parens: false })}
+        </Text>
+      ) : null}
+      <Pressable onPress={onAdd} hitSlop={8} className="ml-3 h-7 w-7 items-center justify-center rounded-full bg-white" accessibilityLabel={addLabel}>
+        <Ionicons name="add" size={18} color={MM.accent} />
+      </Pressable>
+    </View>
+  );
+}
+
+function AddChip({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} className="flex-row items-center rounded-full border border-gray-200 bg-white px-3 py-1.5 active:bg-gray-50" accessibilityLabel={`Add ${label}`}>
+      <Ionicons name="add" size={14} color={MM.accent} />
+      <Text className="ml-1 text-sm text-gray-700">{`${icon} ${label}`}</Text>
+    </Pressable>
+  );
 }
 
 function Head({ label, value, color, currency }: { label: string; value: number; color: string; currency: string }) {

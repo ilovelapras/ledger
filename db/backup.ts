@@ -1,7 +1,8 @@
 import { toDecimalString } from '../domain/money';
 import type { AccountSubtype, AccountType } from '../domain/types';
 import { getAllPaged, LedgerError, type Db } from './client';
-import { addMainExpenseCategories, SCHEMA_VERSION } from './schema';
+import { groupBankAccounts } from './banks';
+import { addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
 import { groupForSubtype } from './seed';
 import { getSettings } from './settings';
 
@@ -9,6 +10,7 @@ import { getSettings } from './settings';
 // so the order only matters for readability: parents before children.
 export const TABLES = [
   'settings',
+  'banks',
   'accounts',
   'payees',
   'recurrences',
@@ -69,6 +71,8 @@ export function restoreBackup(db: Db, data: unknown): void {
         for (const r of rows) db.runSync('UPDATE accounts SET grp = ? WHERE id = ?', [groupForSubtype(r.type, r.subtype), r.id]);
       }
       if (b.schemaVersion < 4) addMainExpenseCategories(db);
+      if (b.schemaVersion < 5) groupBankAccounts(db);
+      if (b.schemaVersion < 6) tagExpenses(db);
       const bad = db.getAllSync<Record<string, unknown>>('PRAGMA foreign_key_check', []);
       if (bad.length) throw new LedgerError('Backup failed integrity checks; nothing was changed.');
       const unbalanced = db.getFirstSync(

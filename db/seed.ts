@@ -124,7 +124,6 @@ export const MM_CHART: MMSeed[] = [
   { code: '1010', name: 'Cash', type: 'asset', icon: '💵', group: 'cash' },
   { code: '1110', name: 'Bank Account', type: 'asset', icon: '🏦', group: 'accounts' },
   { code: '1150', name: 'Joint Account', type: 'asset', icon: '👫', group: 'joint' },
-  { code: '2010', name: 'Credit Card', type: 'liability', icon: '💳', group: 'card' },
   { code: '1160', name: 'Debit Card', type: 'asset', icon: '💳', group: 'debit_card' },
 
   { code: '4010', name: 'Salary', type: 'income', icon: '💰' },
@@ -192,8 +191,8 @@ export function seedMoneyManagerChart(db: Db, baseCurrency: string): void {
     );
     idByCode.set(a.code, res.lastInsertRowId);
   });
-  // The default credit and debit cards belong to the default bank account.
-  db.runSync(`UPDATE accounts SET payment_account_id = ? WHERE code IN ('2010', '1160')`, [idByCode.get('1110') ?? null]);
+  // The default debit card belongs to the default bank account. (No default credit card: cards are added under a bank.)
+  db.runSync(`UPDATE accounts SET payment_account_id = ? WHERE code = '1160'`, [idByCode.get('1110') ?? null]);
 }
 
 /** Accounts the app relies on by code. They never appear as categories or in the Accounts tab. */

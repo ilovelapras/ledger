@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import type { Account } from '../../domain/types';
+import { SG_BANKS, type BankBrand } from '../../domain/banks';
+import { listBanks } from '../../db/banks';
 import { listCategories, type CategoryType } from '../../db/categories';
-import { listMoneyAccounts } from '../../db/moneyAccounts';
+import { listMoneyAccounts, type MoneyAccount } from '../../db/moneyAccounts';
 import { groupInfo } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
+import { AccountIcon, BankLogo } from './AccountIcon';
 import { MM } from './theme';
 
 export function BottomSheet({
@@ -135,7 +137,7 @@ export function AccountSheet({
   visible: boolean;
   title?: string;
   onClose: () => void;
-  onPick: (a: Account) => void;
+  onPick: (a: MoneyAccount) => void;
   exclude?: number | null;
 }) {
   const accounts = useLedgerQuery((db) => listMoneyAccounts(db), []);
@@ -150,19 +152,103 @@ export function AccountSheet({
             onPress={() => onPick(a)}
             className="w-1/3 items-center border-b border-r border-gray-100 px-1 py-3 active:bg-gray-50"
           >
-            <Text className="text-2xl">{a.icon ?? groupInfo(a.grp).icon}</Text>
+            <AccountIcon account={a} size={30} />
             <Text numberOfLines={1} className="mt-1 text-[13px] text-gray-800">
               {a.name}
             </Text>
             <Text className="text-[10px] text-gray-400">
-              {groupInfo(a.grp).label}
-              {a.currency !== baseCurrency ? ` · ${a.currency}` : ''}
+              {a.currency !== baseCurrency ? a.currency : groupInfo(a.grp).label}
             </Text>
           </Pressable>
         ))}
         {rows.length === 0 ? <Text className="w-full p-6 text-center text-gray-500">Add an account in the Accounts tab first.</Text> : null}
       </ScrollView>
     </BottomSheet>
+  );
+}
+
+export type BankPick = { kind: 'bank'; id: number } | { kind: 'brand'; key: string } | { kind: 'other' };
+
+/** Your banks, then the Singapore banks not added yet, then "Other bank". */
+export function BankSheet({
+  visible,
+  value,
+  onClose,
+  onPick,
+}: {
+  visible: boolean;
+  value: number | null;
+  onClose: () => void;
+  onPick: (p: BankPick) => void;
+}) {
+  const banks = useLedgerQuery(listBanks, []);
+  const fresh = SG_BANKS.filter((b) => !banks.some((x) => x.logo === b.key));
+  return (
+    <BottomSheet visible={visible} title="Bank" onClose={onClose}>
+      <ScrollView>
+        {banks.length ? <Text className="px-4 pb-1 pt-3 text-xs font-semibold uppercase text-gray-500">Your banks</Text> : null}
+        <View className="flex-row flex-wrap">
+          {banks.map((b) => (
+            <BankTile key={b.id} logo={b.logo} label={b.name} on={b.id === value} onPress={() => onPick({ kind: 'bank', id: b.id })} />
+          ))}
+        </View>
+        <Text className="px-4 pb-1 pt-3 text-xs font-semibold uppercase text-gray-500">Add a bank</Text>
+        <View className="flex-row flex-wrap">
+          {fresh.map((b) => (
+            <BankTile key={b.key} logo={b.key} label={b.name} onPress={() => onPick({ kind: 'brand', key: b.key })} />
+          ))}
+          <BankTile logo={null} label="Other bank" onPress={() => onPick({ kind: 'other' })} />
+        </View>
+      </ScrollView>
+    </BottomSheet>
+  );
+}
+
+/** Pick a brand (logo) from a catalogue, or none. */
+export function BrandSheet({
+  visible,
+  title,
+  brands,
+  value,
+  noneLabel,
+  onClose,
+  onPick,
+}: {
+  visible: boolean;
+  title: string;
+  brands: readonly BankBrand[];
+  value: string | null;
+  noneLabel: string;
+  onClose: () => void;
+  onPick: (key: string | null) => void;
+}) {
+  return (
+    <BottomSheet visible={visible} title={title} onClose={onClose}>
+      <ScrollView>
+        <View className="flex-row flex-wrap">
+          {brands.map((b) => (
+            <BankTile key={b.key + b.name} logo={b.key} label={b.name} on={b.key === value} onPress={() => onPick(b.key)} />
+          ))}
+          <BankTile logo={null} emoji="📈" label={noneLabel} on={value == null} onPress={() => onPick(null)} />
+        </View>
+      </ScrollView>
+    </BottomSheet>
+  );
+}
+
+function BankTile({ logo, label, on, emoji, onPress }: { logo: string | null; label: string; on?: boolean; emoji?: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className="w-1/3 items-center border-b border-r border-gray-100 px-1 py-3 active:bg-gray-50"
+      style={on ? { backgroundColor: `${MM.accent}12` } : undefined}
+      accessibilityState={{ selected: !!on }}
+    >
+      {emoji ? <Text style={{ fontSize: 26, lineHeight: 34 }}>{emoji}</Text> : <BankLogo logo={logo} size={34} />}
+      <Text numberOfLines={1} className="mt-1 text-[13px] text-gray-800">
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 

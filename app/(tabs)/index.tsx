@@ -16,9 +16,9 @@ import {
 } from '../../domain/periods';
 import { journalCsv } from '../../db/backup';
 import { getBudgetSummary } from '../../db/budgets';
-import { dailyTotals, listTxRows, spendingByAccount, sumTotals, type DayTotals, type TxRow } from '../../db/stats';
+import { dailyTotals, listTxRows, spendingByAccount, sumTotals, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
 import { useDb, useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, Fab, PeriodHeader, SubTabs, TotalsBar, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
+import { Amount, Fab, PeriodHeader, ScopeFilterBar, SubTabs, TotalsBar, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
 import { shareTextFile } from '../../utils/share';
 
@@ -38,11 +38,12 @@ export default function Trans() {
   const [anchor, setAnchor] = useState(today());
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<ScopeFilter>('all');
 
   const period = periodContaining(view === 'monthly' ? 'year' : 'month', anchor, prefs);
   const shift = (n: number) => setAnchor(shiftPeriod(period, n, prefs).from);
 
-  const days = useLedgerQuery((db) => dailyTotals(db, period.from, period.to), [period.from, period.to]);
+  const days = useLedgerQuery((db) => dailyTotals(db, period.from, period.to, scope), [period.from, period.to, scope]);
   const totals = sumTotals(days, period.from, period.to);
 
   return (
@@ -60,11 +61,12 @@ export default function Trans() {
         <SearchView query={query} setQuery={setQuery} baseCurrency={baseCurrency} />
       ) : (
         <>
+          <ScopeFilterBar value={scope} onChange={setScope} />
           <PeriodHeader period={period} onShift={shift} />
           <SubTabs tabs={TABS} value={view} onChange={setView} />
           <TotalsBar income={totals.income} expense={totals.expense} currency={baseCurrency} />
-          {view === 'daily' ? <DailyView period={period} days={days} /> : null}
-          {view === 'calendar' ? <CalendarView period={period} days={days} /> : null}
+          {view === 'daily' ? <DailyView period={period} days={days} scope={scope} /> : null}
+          {view === 'calendar' ? <CalendarView period={period} days={days} scope={scope} /> : null}
           {view === 'weekly' ? <WeeklyView period={period} days={days} /> : null}
           {view === 'monthly' ? (
             <MonthlyView
@@ -76,7 +78,7 @@ export default function Trans() {
               }}
             />
           ) : null}
-          {view === 'summary' ? <SummaryView period={period} income={totals.income} expense={totals.expense} /> : null}
+          {view === 'summary' ? <SummaryView period={period} income={totals.income} expense={totals.expense} scope={scope} /> : null}
         </>
       )}
       {!searching ? <Fab onPress={() => router.push('/transaction/new')} /> : null}
@@ -84,8 +86,8 @@ export default function Trans() {
   );
 }
 
-function useRows(period: Period) {
-  return useLedgerQuery((db) => listTxRows(db, { from: period.from, to: period.to }), [period.from, period.to]);
+function useRows(period: Period, scope: ScopeFilter) {
+  return useLedgerQuery((db) => listTxRows(db, { from: period.from, to: period.to, scope }), [period.from, period.to, scope]);
 }
 
 function DayHeader({ date, totals, currency }: { date: string; totals?: DayTotals; currency: string }) {
@@ -117,9 +119,9 @@ function groupByDay(rows: TxRow[]) {
   return [...map.entries()].map(([title, data]) => ({ title, data }));
 }
 
-function DailyView({ period, days }: { period: Period; days: DayTotals[] }) {
+function DailyView({ period, days, scope }: { period: Period; days: DayTotals[]; scope: ScopeFilter }) {
   const { baseCurrency } = useSettings();
-  const rows = useRows(period);
+  const rows = useRows(period, scope);
   const byDay = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
   const sections = useMemo(() => groupByDay(rows), [rows]);
   return (
@@ -128,14 +130,16 @@ function DailyView({ period, days }: { period: Period; days: DayTotals[] }) {
       keyExtractor={(r) => String(r.id)}
       stickySectionHeadersEnabled={false}
       renderSectionHeader={({ section }) => <DayHeader date={section.title} totals={byDay.get(section.title)} currency={baseCurrency} />}
-      renderItem={({ item }) => <TxListItem row={item} baseCurrency={baseCurrency} onPress={() => router.push(`/transaction/${item.id}`)} />}
+      renderItem={({ item }) => (
+        <TxListItem row={item} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${item.id}`)} />
+      )}
       ListEmptyComponent={<Empty text="No transactions this month." />}
       contentContainerStyle={{ paddingBottom: 96 }}
     />
   );
 }
 
-function CalendarView({ period, days }: { period: Period; days: DayTotals[] }) {
+function CalendarView({ period, days, scope }: { period: Period; days: DayTotals[]; scope: ScopeFilter }) {
   const prefs = usePeriodPrefs();
   const { baseCurrency } = useSettings();
   const [selected, setSelected] = useState<string | null>(null);
@@ -143,8 +147,8 @@ function CalendarView({ period, days }: { period: Period; days: DayTotals[] }) {
   const grid = calendarGrid(period, prefs);
   const t = today();
   const dayRows = useLedgerQuery(
-    (db) => (selected ? listTxRows(db, { from: selected, to: selected }) : []),
-    [selected]
+    (db) => (selected ? listTxRows(db, { from: selected, to: selected, scope }) : []),
+    [selected, scope]
   );
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
@@ -185,7 +189,7 @@ function CalendarView({ period, days }: { period: Period; days: DayTotals[] }) {
         <View className="mt-2">
           <DayHeader date={selected} totals={byDay.get(selected)} currency={baseCurrency} />
           {dayRows.map((r) => (
-            <TxListItem key={r.id} row={r} baseCurrency={baseCurrency} onPress={() => router.push(`/transaction/${r.id}`)} />
+            <TxListItem key={r.id} row={r} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${r.id}`)} />
           ))}
           <Pressable
             onPress={() => router.push({ pathname: '/transaction/new', params: { date: selected } })}
@@ -294,16 +298,16 @@ function MonthlyView({ year, days, onOpen }: { year: Period; days: DayTotals[]; 
   );
 }
 
-function SummaryView({ period, income, expense }: { period: Period; income: number; expense: number }) {
+function SummaryView({ period, income, expense, scope }: { period: Period; income: number; expense: number; scope: ScopeFilter }) {
   const db = useDb();
   const { baseCurrency } = useSettings();
   const month = format(parseISO(period.to), 'yyyy-MM');
   const data = useLedgerQuery(
     (d) => ({
-      byAccount: spendingByAccount(d, period.from, period.to),
+      byAccount: spendingByAccount(d, period.from, period.to, scope),
       budget: getBudgetSummary(d, period.from, period.to, month),
     }),
-    [period.from, period.to, month]
+    [period.from, period.to, month, scope]
   );
   const b = data.budget;
   return (
@@ -396,7 +400,7 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
         sections={sections}
         keyExtractor={(r) => String(r.id)}
         renderSectionHeader={({ section }) => <DayHeader date={section.title} currency={baseCurrency} />}
-        renderItem={({ item }) => <TxListItem row={item} baseCurrency={baseCurrency} onPress={() => router.push(`/transaction/${item.id}`)} />}
+        renderItem={({ item }) => <TxListItem row={item} baseCurrency={baseCurrency} showScope onPress={() => router.push(`/transaction/${item.id}`)} />}
         ListEmptyComponent={<Empty text={query.trim().length >= 2 ? 'Nothing found.' : 'Type at least 2 letters.'} />}
         contentContainerStyle={{ paddingBottom: 48 }}
       />

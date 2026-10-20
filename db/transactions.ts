@@ -1,6 +1,6 @@
 import { parseMoney } from '../domain/money';
 import { buildReversal, validateEntries } from '../domain/posting';
-import type { Account, Entry, EntryInput, Transaction, TransactionInput, TxKind, TxStatus } from '../domain/types';
+import type { Account, Entry, EntryInput, ExpenseScope, Transaction, TransactionInput, TxKind, TxStatus } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db, type Param } from './client';
 import { writeAudit } from './audit';
 import { setPayeeDefaultAccount } from './payees';
@@ -105,6 +105,11 @@ export function listTransactions(db: Db, f: TransactionFilters = {}): Transactio
   );
 }
 
+/** Expenses are personal unless marked household; nothing else has a scope. */
+function scopeOf(input: Pick<TransactionInput, 'kind' | 'scope'>): ExpenseScope | null {
+  return input.kind === 'payment' ? (input.scope === 'household' ? 'household' : 'personal') : null;
+}
+
 function assertUnlocked(db: Db, date: string): void {
   const { lockDate } = getSettings(db);
   if (lockDate && date <= lockDate)
@@ -150,8 +155,8 @@ export function createTransaction(db: Db, input: TransactionInput, opts: { rever
     const reference = input.reference?.trim() || consumeReference(db, input.kind);
     id = db.runSync(
       `INSERT INTO transactions (date, time, kind, reference, payee_id, description, memo, status, reverses_id,
-         recurrence_id, installment, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?, ?)`,
+         recurrence_id, installment, scope, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?, ?, ?)`,
       [
         input.date,
         input.time || null,
@@ -163,6 +168,7 @@ export function createTransaction(db: Db, input: TransactionInput, opts: { rever
         opts.reversesId ?? null,
         input.recurrence_id ?? null,
         input.installment ?? null,
+        scopeOf(input),
         now,
         now,
       ]
@@ -188,7 +194,7 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
   assertValid(db, input);
   inTransaction(db, () => {
     db.runSync(
-      `UPDATE transactions SET date = ?, time = ?, reference = ?, payee_id = ?, description = ?, memo = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE transactions SET date = ?, time = ?, reference = ?, payee_id = ?, description = ?, memo = ?, scope = ?, updated_at = ? WHERE id = ?`,
       [
         input.date,
         input.time || null,
@@ -196,6 +202,8 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
         input.payee_id ?? null,
         input.description.trim(),
         input.memo?.trim() || null,
+        // An update that doesn't say keeps the expense's current scope.
+        scopeOf({ kind: before.kind, scope: input.scope === undefined ? before.scope : input.scope }),
         nowStamp(),
         id,
       ]
@@ -265,6 +273,7 @@ export function toInput(tx: TransactionDetail): TransactionInput {
     payee_id: tx.payee_id,
     description: tx.description,
     memo: tx.memo,
+    scope: tx.scope,
     entries: tx.entries.map((e) => ({
       account_id: e.account_id,
       debit: e.debit,

@@ -18,10 +18,11 @@ import {
   voidTransaction,
   toInput,
 } from '../transactions';
-import { createTestDb } from './testDb';
+import { addCreditCard, createTestDb } from './testDb';
 
 function setup() {
   const db = createTestDb();
+  addCreditCard(db);
   const a = (code: string) => getAccountByCode(db, code)!;
   return { db, a };
 }

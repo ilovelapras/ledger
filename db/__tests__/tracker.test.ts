@@ -1,32 +1,40 @@
 // Money Manager-style features on a real (in-memory) SQLite database.
 import { emptyForm, formToEntries, type TxFormValues } from '../../domain/txForm';
 import { buildFormContext } from '../formContext';
-import { buildPayment } from '../../domain/posting';
-import { getAccountByCode, listAccounts } from '../accounts';
+import { buildPayment, buildReceipt } from '../../domain/posting';
+import type { Account } from '../../domain/types';
+import { getAccount, getAccountByCode, listAccounts } from '../accounts';
 import { getBudgetSummary, setBudget } from '../budgets';
 import { createCategory, listCategories, moveCategory, removeCategory } from '../categories';
 import { exportBackup, restoreBackup, TABLES } from '../backup';
+import { createBank, listBanks, removeBank } from '../banks';
 import { deleteFavorite, listFavorites, saveFavorite } from '../favorites';
 import {
   createMoneyAccount,
   getCardStatus,
+  listBankAccounts,
+  listCurrencyRows,
+  postingAccount,
+  setAccountCurrencies,
   getInitialBalance,
   listMoneyAccounts,
   moneyAccountBalances,
   removeMoneyAccount,
   setInitialBalance,
+  updateMoneyAccount,
 } from '../moneyAccounts';
 import { createInstallments, createRepeating, listRecurrences, postDueRecurrences, stopRecurrence } from '../recurrences';
 import { getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { getSetting, setSetting } from '../settings';
 import { applySnapshot, buildSnapshot, hasLocalData } from '../sync';
-import { categoryTotals, dailyTotals, listTxRows, noteTotals, sumTotals } from '../stats';
-import { createTransaction, voidTransaction } from '../transactions';
-import { createTestDb } from './testDb';
+import { categoryTotals, dailyTotals, listTxRows, noteTotals, spendingByAccount, sumTotals } from '../stats';
+import { createTransaction, getTransaction, toInput, updateTransaction, voidTransaction } from '../transactions';
+import { addCreditCard, createTestDb } from './testDb';
 
 function setup() {
   const db = createTestDb();
+  addCreditCard(db);
   const a = (code: string) => getAccountByCode(db, code)!;
   return { db, a };
 }
@@ -41,9 +49,10 @@ function expense(a: (c: string) => { id: number }, money: string, category: stri
 }
 
 describe('Money Manager chart (schema v2)', () => {
-  it('fresh books get Money Manager categories and accounts', () => {
-    const { db } = setup();
-    expect(listMoneyAccounts(db).map((x) => x.name)).toEqual(['Cash', 'Bank Account', 'Joint Account', 'Credit Card', 'Debit Card']);
+  it('fresh books get Money Manager categories and accounts (and no credit card)', () => {
+    const db = createTestDb(); // not setup(): that adds a card
+    expect(listMoneyAccounts(db).map((x) => x.name)).toEqual(['Cash', 'Bank Account', 'Joint Account', 'Debit Card']);
+    expect(listMoneyAccounts(db).some((x) => x.grp === 'card')).toBe(false);
     const exp = listCategories(db, 'expense');
     expect(exp.map((g) => g.category.name)).toContain('Social Life');
     expect(exp.find((g) => g.category.name === 'Food')!.subcategories.map((s) => s.name)).toEqual(['Groceries', 'Eating Out', 'Drinks']);
@@ -67,10 +76,14 @@ describe('Money Manager chart (schema v2)', () => {
       `INSERT INTO entries (transaction_id, line_no, account_id, debit, credit, currency, fx_amount) VALUES (?, 1, ?, 0, 500, 'SGD', 500), (?, 2, ?, 500, 0, 'SGD', 500)`,
       [txId, bank.id, txId, getAccountByCode(db, '5110')!.id]
     );
-    migrate(db);
+    migrate(db, 6);
     expect(getAccountByCode(db, '5110')!.name).toBe('Groceries'); // v1 chart kept
     expect(getAccountByCode(db, '1100')!.grp).toBe('accounts');
     expect(getAccountByCode(db, card.code)!.grp).toBe('card');
+    expect(listTxRows(db, { from: '2026-01-01', to: '2026-12-31' })).toHaveLength(1);
+    // v7: the seeded card was never used, so it goes; everything else stays.
+    migrate(db);
+    expect(getAccountByCode(db, card.code)).toBeNull();
     expect(listTxRows(db, { from: '2026-01-01', to: '2026-12-31' })).toHaveLength(1);
   });
 });
@@ -115,13 +128,14 @@ describe('accounts', () => {
     expect(() => createMoneyAccount(db, { ...base, grp: 'debit_card' })).toThrow();
     expect(() => createMoneyAccount(db, { ...base, grp: 'debit_card', paymentAccountId: a('1010').id })).toThrow(); // cash is not a bank
     const debit = createMoneyAccount(db, { ...base, name: 'Debit', grp: 'debit_card', paymentAccountId: a('1110').id });
-    expect(listMoneyAccounts(db).find((x) => x.id === debit)?.payment_account_id).toBe(a('1110').id);
+    // Linked to the bank account as a whole, not to one of its currencies.
+    expect(listMoneyAccounts(db).find((x) => x.id === debit)?.payment_account_id).toBe(a('1110').parent_id);
     setInitialBalance(db, a('1110').id, 5000);
     const bal = moneyAccountBalances(db, '2026-12-31');
     const bank = bal.find((x) => x.account.id === a('1110').id)!;
     const mirror = bal.find((x) => x.account.id === debit)!;
     expect(bank.native).toBe(5000);
-    expect(mirror).toMatchObject({ native: bank.native, base: bank.base, mirrorOf: bank.account.id });
+    expect(mirror).toMatchObject({ native: bank.native, base: bank.base, mirrorOf: bank.account.parent_id });
   });
 
   it('credit card statement: payable vs outstanding', () => {
@@ -200,11 +214,40 @@ describe('user-testing feedback (schema v4)', () => {
     expect(topExpense(db)).toEqual(expect.arrayContaining(['Insurance', 'Praying']));
   });
 
+  it('upgrading keeps a seeded credit card that was used', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 6);
+    const card = db.runSync(
+      `INSERT INTO accounts (code, name, type, subtype, currency, grp, created_at) VALUES ('2010', 'Credit Card', 'liability', 'credit_card', 'SGD', 'card', 'x')`,
+      []
+    ).lastInsertRowId;
+    const tx = db.runSync(`INSERT INTO transactions (date, kind, reference, description, created_at, updated_at) VALUES ('2026-10-01', 'payment', 'P1', 'Dinner', 'x', 'x')`, []).lastInsertRowId;
+    db.runSync(
+      `INSERT INTO entries (transaction_id, line_no, account_id, debit, credit, currency, fx_amount) VALUES (?, 1, ?, 0, 4550, 'SGD', 4550), (?, 2, ?, 4550, 0, 'SGD', 4550)`,
+      [tx, card, tx, getAccountByCode(db, '5012')!.id]
+    );
+    migrate(db);
+    expect(getAccountByCode(db, '2010')!.id).toBe(card);
+  });
+
+  it('upgrading removes an unused seeded credit card along with its initial balance', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 6);
+    const card = db.runSync(
+      `INSERT INTO accounts (code, name, type, subtype, currency, grp, created_at) VALUES ('2010', 'Credit Card', 'liability', 'credit_card', 'SGD', 'card', 'x')`,
+      []
+    ).lastInsertRowId;
+    setInitialBalance(db, card, 120_00);
+    migrate(db);
+    expect(getAccountByCode(db, '2010')).toBeNull();
+    expect(db.getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE kind = 'opening'`, [])!.n).toBe(0);
+  });
+
   it('fresh books include a Joint Account and a Debit Card linked to the bank', () => {
     const { db, a } = setup();
     const accts = listMoneyAccounts(db);
     const debit = accts.find((x) => x.name === 'Debit Card')!;
-    expect([debit.grp, debit.payment_account_id]).toEqual(['debit_card', a('1110').id]);
+    expect([debit.grp, debit.payment_account_id]).toEqual(['debit_card', a('1110').parent_id]);
     expect(accts.find((x) => x.name === 'Joint Account')!.grp).toBe('joint');
   });
 
@@ -222,7 +265,8 @@ describe('user-testing feedback (schema v4)', () => {
 
   it('a credit card can be paid from a joint account', () => {
     const { db } = setup();
-    const joint = createMoneyAccount(db, { name: 'Joint', grp: 'joint', currency: 'SGD', includeInTotals: true });
+    const bankId = createBank(db, { name: 'OCBC', logo: 'ocbc' });
+    const joint = createMoneyAccount(db, { name: 'Joint', grp: 'joint', currency: 'SGD', includeInTotals: true, bankId });
     expect(() =>
       createMoneyAccount(db, { name: 'Card', grp: 'card', currency: 'SGD', includeInTotals: true, paymentAccountId: joint })
     ).not.toThrow();
@@ -237,13 +281,250 @@ describe('user-testing feedback (schema v4)', () => {
       name: 'Fixed deposit', grp: 'investments', currency: 'SGD', includeInTotals: true, paymentAccountId: bank, maturityDate: '2027-03-12',
     });
     const saved = listMoneyAccounts(db).find((x) => x.id === fd)!;
-    expect([saved.payment_account_id, saved.maturity_date]).toEqual([bank, '2027-03-12']);
+    expect([saved.payment_account_id, saved.maturity_date]).toEqual([a('1110').parent_id, '2027-03-12']);
     expect(() =>
       createMoneyAccount(db, { name: 'Bad', grp: 'investments', currency: 'SGD', includeInTotals: true, paymentAccountId: a('2010').id })
     ).toThrow(/bank account/);
     const cash = createMoneyAccount(db, { name: 'Wallet', grp: 'cash', currency: 'SGD', includeInTotals: true, paymentAccountId: bank, maturityDate: '2027-01-01' });
     const c = listMoneyAccounts(db).find((x) => x.id === cash)!;
     expect([c.payment_account_id, c.maturity_date]).toEqual([null, null]);
+  });
+});
+
+describe('banks and multi-currency bank accounts (schema v5)', () => {
+  // Written with raw SQL: the books are at an older schema version than the repositories expect.
+  const opening = (db: ReturnType<typeof createTestDb>, id: number, cents: number) => {
+    const tx = db.runSync(
+      `INSERT INTO transactions (date, kind, reference, description, created_at, updated_at) VALUES ('2026-01-01', 'opening', 'OB-1', 'Opening', 'x', 'x')`,
+      []
+    ).lastInsertRowId;
+    db.runSync(`INSERT INTO entries (transaction_id, line_no, account_id, debit, credit, currency, fx_amount) VALUES (?, 1, ?, ?, 0, 'SGD', ?)`, [tx, id, cents, cents]);
+    db.runSync(`INSERT INTO entries (transaction_id, line_no, account_id, debit, credit, currency, fx_amount) VALUES (?, 2, ?, 0, ?, 'SGD', ?)`, [
+      tx,
+      getAccountByCode(db, '3000')!.id,
+      cents,
+      cents,
+    ]);
+  };
+
+  it('fresh books put the default bank accounts under one bank, each holding the main currency', () => {
+    const { db, a } = setup();
+    expect(listBanks(db).map((b) => [b.name, b.logo])).toEqual([['My Bank', null]]);
+    const headers = listBankAccounts(db);
+    expect(headers.map((h) => [h.name, h.grp, h.is_placeholder])).toEqual([['Bank Account', 'accounts', 1], ['Joint Account', 'joint', 1]]);
+    expect(listCurrencyRows(db, headers[0].id).map((r) => [r.id, r.currency])).toEqual([[a('1110').id, 'SGD']]);
+    // Headers are never posted to and never listed as postable accounts.
+    expect(listMoneyAccounts(db).some((x) => x.is_placeholder)).toBe(false);
+    expect(a('2010').payment_account_id).toBe(headers[0].id);
+  });
+
+  it('upgrading recognises the bank from the name and merges same-named accounts in different currencies', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 4);
+    const add = (code: string, name: string, grp: string, currency: string) =>
+      db.runSync(
+        `INSERT INTO accounts (code, name, type, subtype, currency, grp, created_at) VALUES (?, ?, 'asset', 'bank', ?, ?, 'x')`,
+        [code, name, currency, grp]
+      ).lastInsertRowId;
+    const sgd = add('1201', 'DBS Multiplier', 'accounts', 'SGD');
+    const usd = add('1202', 'DBS Multiplier', 'accounts', 'USD');
+    add('1203', 'OCBC 360', 'savings', 'SGD');
+    // A card as the old seed made it, linked to the USD row.
+    db.runSync(
+      `INSERT INTO accounts (code, name, type, subtype, currency, grp, payment_account_id, created_at)
+       VALUES ('2010', 'Credit Card', 'liability', 'credit_card', 'SGD', 'card', ?, 'x')`,
+      [usd]
+    );
+    opening(db, sgd, 1000_00);
+    migrate(db, 6); // v7 would remove the unused card this test links
+
+    // "My Bank" holds the default accounts.
+    expect(listBanks(db).map((b) => b.logo ?? '').sort()).toEqual(['', 'dbs', 'ocbc']);
+    const dbs = listBankAccounts(db).find((h) => h.name === 'DBS Multiplier')!;
+    expect(dbs.bank_logo).toBe('dbs');
+    // Same ids, so history, repeats and favourites still point at them.
+    expect(listCurrencyRows(db, dbs.id).map((r) => [r.id, r.currency])).toEqual([[sgd, 'SGD'], [usd, 'USD']]);
+    expect(getAccountByCode(db, '1203')!.parent_id).toBe(listBankAccounts(db).find((h) => h.name === 'OCBC 360')!.id);
+    expect(getAccountByCode(db, '2010')!.payment_account_id).toBe(dbs.id);
+    expect(moneyAccountBalances(db, '2026-10-20').find((b) => b.account.id === sgd)!.native).toBe(1000_00);
+  });
+
+  it('a bank account can hold several currencies, each with its own initial balance', () => {
+    const { db } = setup();
+    const bankId = createBank(db, { name: 'DBS', logo: 'dbs' });
+    const acct = createMoneyAccount(db, { name: 'Multiplier', grp: 'accounts', currency: 'SGD', includeInTotals: true, bankId });
+    setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 2000_00 }, { currency: 'USD', initial: 100_00, rate: '1.35' }], '2026-10-20');
+    const rows = listCurrencyRows(db, acct);
+    expect(rows.map((r) => [r.name, r.currency, r.bank_id])).toEqual([['Multiplier', 'SGD', bankId], ['Multiplier', 'USD', bankId]]);
+    const bal = moneyAccountBalances(db, '2026-10-20');
+    expect(bal.find((b) => b.account.id === rows[1].id)).toMatchObject({ native: 100_00, base: 135_00 });
+    expect(postingAccount(db, acct, 'USD')!.id).toBe(rows[1].id);
+    expect(postingAccount(db, acct, 'EUR')!.id).toBe(rows[0].id); // falls back to the main currency
+    expect(postingAccount(db, rows[1].id)!.id).toBe(rows[1].id);
+
+    // Removing a currency that still holds money is refused; once emptied (with history) it is hidden.
+    const spend = (cents: number) =>
+      createTransaction(db, {
+        date: '2026-10-02',
+        kind: 'payment',
+        description: '',
+        entries: buildPayment({ baseCurrency: 'SGD', money: rows[1], rate: '1.35', lines: [{ account: getAccountByCode(db, '5190')!, amount: cents }] }),
+      });
+    spend(40_00);
+    expect(() => setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 2000_00 }], '2026-10-20')).toThrow(/still holds/);
+    spend(60_00);
+    setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 2000_00 }], '2026-10-20');
+    expect(listCurrencyRows(db, acct).map((r) => r.currency)).toEqual(['SGD']);
+    expect(listCurrencyRows(db, acct, true).map((r) => [r.currency, r.is_active])).toEqual([['SGD', 1], ['USD', 0]]);
+    // A currency with only an initial balance is deleted, like an unused account.
+    setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 2000_00 }, { currency: 'EUR', initial: 5_00, rate: '1.5' }], '2026-10-20');
+    setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 2000_00 }], '2026-10-20');
+    expect(listCurrencyRows(db, acct, true).map((r) => r.currency)).toEqual(['SGD', 'USD']);
+  });
+
+  it('renaming or regrouping a bank account updates its currencies; it cannot become a non-bank account', () => {
+    const { db } = setup();
+    const bankId = createBank(db, { name: 'UOB', logo: 'uob' });
+    const acct = createMoneyAccount(db, { name: 'One', grp: 'accounts', currency: 'SGD', includeInTotals: true, bankId });
+    updateMoneyAccount(db, acct, { name: 'One Account', grp: 'savings', currency: 'SGD', includeInTotals: false, bankId });
+    expect(listCurrencyRows(db, acct).map((r) => [r.name, r.grp, r.include_in_totals])).toEqual([['One Account', 'savings', 0]]);
+    expect(() => updateMoneyAccount(db, acct, { name: 'One', grp: 'cash', currency: 'SGD', includeInTotals: true })).toThrow(/bank group/);
+    expect(() => createMoneyAccount(db, { name: 'No bank', grp: 'accounts', currency: 'SGD', includeInTotals: true })).toThrow(/bank/);
+  });
+
+  it('a debit card mirrors its bank account in the card currency; a bank with accounts cannot be removed', () => {
+    const { db } = setup();
+    const bankId = createBank(db, { name: 'DBS', logo: 'dbs' });
+    const acct = createMoneyAccount(db, { name: 'Multi', grp: 'accounts', currency: 'SGD', includeInTotals: true, bankId });
+    setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 500_00 }, { currency: 'USD', initial: 20_00, rate: '1.3' }], '2026-10-20');
+    const debit = createMoneyAccount(db, { name: 'Visa Debit', grp: 'debit_card', currency: 'USD', includeInTotals: true, paymentAccountId: acct });
+    expect(moneyAccountBalances(db, '2026-10-20').find((b) => b.account.id === debit)).toMatchObject({ native: 20_00, mirrorOf: acct });
+    expect(() => removeBank(db, bankId)).toThrow(/accounts under this bank/);
+    expect(removeMoneyAccount(db, debit)).toBe('deleted');
+    expect(removeMoneyAccount(db, acct)).toBe('deleted');
+    expect(listCurrencyRows(db, acct, true)).toEqual([]);
+    removeBank(db, bankId);
+    expect(listBanks(db).map((b) => b.name)).toEqual(['My Bank']);
+  });
+
+  it('restoring a backup from before banks groups its bank accounts', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 4);
+    // exportBackup needs the current schema, so build the v4 file by hand.
+    const tables: Record<string, unknown[]> = {};
+    for (const t of TABLES.filter((x) => x !== 'banks')) tables[t] = db.getAllSync(`SELECT * FROM ${t}`, []);
+    const b = { app: 'ledger', schemaVersion: 4, exportedAt: '', tables };
+    const copy = createTestDb();
+    restoreBackup(copy, b);
+    expect(listBankAccounts(copy).map((h) => h.name)).toEqual(['Bank Account', 'Joint Account']);
+    expect(getAccountByCode(copy, '1110')!.parent_id).not.toBeNull();
+  });
+});
+
+describe('household / personal expenses and investment platforms (schema v6)', () => {
+  const pay = (db: ReturnType<typeof createTestDb>, a: (c: string) => Account, cents: number, scope?: 'personal' | 'household') =>
+    createTransaction(db, {
+      date: '2026-10-05',
+      kind: 'payment',
+      description: '',
+      scope,
+      entries: buildPayment({ baseCurrency: 'SGD', money: a('1010'), lines: [{ account: a('5011'), amount: cents }] }),
+    });
+
+  it('Stats, Note and Budget filter by Household / Personal; budget amounts stay the same', () => {
+    const { db, a } = setup();
+    const at = (cents: number, category: string, note: string, scope?: 'household') =>
+      createTransaction(db, {
+        date: '2026-10-05',
+        kind: 'payment',
+        description: note,
+        scope,
+        entries: buildPayment({ baseCurrency: 'SGD', money: a('1010'), lines: [{ account: a(category), amount: cents }] }),
+      });
+    at(10_00, '5011', 'Snacks'); // personal groceries
+    at(40_00, '5011', 'Weekly shop', 'household');
+    at(30_00, '5090', 'Clinic'); // personal health
+    const food = a('5011').parent_id!;
+    const { from, to } = { from: '2026-10-01', to: '2026-10-31' };
+    const totals = (scope?: 'all' | 'household' | 'personal') =>
+      categoryTotals(db, 'expense', from, to, undefined, scope).map((c) => [c.id, c.amount]);
+    expect(totals('all')).toEqual(expect.arrayContaining([[food, 50_00], [a('5090').id, 30_00]]));
+    expect(totals('household')).toEqual([[food, 40_00]]);
+    expect(totals('personal')).toEqual(expect.arrayContaining([[food, 10_00], [a('5090').id, 30_00]]));
+    // Drill-down into Food keeps the filter.
+    expect(categoryTotals(db, 'expense', from, to, food, 'household').map((c) => c.amount)).toEqual([40_00]);
+    expect(noteTotals(db, 'expense', from, to, 'household').map((n) => n.note)).toEqual(['Weekly shop']);
+    expect(noteTotals(db, 'expense', from, to, 'personal').map((n) => n.note).sort()).toEqual(['Clinic', 'Snacks']);
+    // Only expenses have a scope: filtered income is empty.
+    expect(categoryTotals(db, 'income', from, to, undefined, 'household')).toEqual([]);
+
+    setBudget(db, food, '', 100_00);
+    const budget = (scope?: 'all' | 'household' | 'personal') => {
+      const line = getBudgetSummary(db, from, to, '2026-10', scope).lines.find((l) => l.accountId === food)!;
+      return [line.budget, line.spent];
+    };
+    expect(budget('all')).toEqual([100_00, 50_00]);
+    expect(budget('household')).toEqual([100_00, 40_00]);
+    expect(budget('personal')).toEqual([100_00, 10_00]);
+  });
+
+  it('expenses are personal unless marked household; the filters show only those expenses', () => {
+    const { db, a } = setup();
+    pay(db, a, 10_00);
+    const house = pay(db, a, 25_00, 'household');
+    createTransaction(db, {
+      date: '2026-10-05',
+      kind: 'receipt',
+      description: 'Pay',
+      scope: 'household', // ignored: only expenses have a scope
+      entries: buildReceipt({ baseCurrency: 'SGD', money: a('1110'), lines: [{ account: a('4010'), amount: 500_00 }] }),
+    });
+    const range = { from: '2026-10-01', to: '2026-10-31' };
+    expect(listTxRows(db, range).map((r) => [r.kind, r.scope])).toEqual(
+      expect.arrayContaining([['payment', 'personal'], ['payment', 'household'], ['receipt', null]])
+    );
+    expect(listTxRows(db, { ...range, scope: 'household' }).map((r) => r.id)).toEqual([house]);
+    expect(listTxRows(db, { ...range, scope: 'personal' })).toHaveLength(1);
+    expect(sumTotals(dailyTotals(db, range.from, range.to), range.from, range.to)).toEqual({ income: 500_00, expense: 35_00 });
+    expect(sumTotals(dailyTotals(db, range.from, range.to, 'household'), range.from, range.to)).toEqual({ income: 0, expense: 25_00 });
+    expect(spendingByAccount(db, range.from, range.to, 'personal').map((x) => x.amount)).toEqual([10_00]);
+
+    // Editing can move an expense between the two.
+    const tx = getTransaction(db, house)!;
+    updateTransaction(db, house, { ...toInput(tx), scope: 'personal' });
+    expect(listTxRows(db, { ...range, scope: 'household' })).toEqual([]);
+  });
+
+  it('repeats and instalments keep the household tag', () => {
+    const { db, a } = setup();
+    createRepeating(db, { ...expense(a, '1110', '5061', '1500', '2026-09-01', 'Rent'), scope: 'household' }, 'monthly', null);
+    postDueRecurrences(db, '2026-10-15');
+    expect(listTxRows(db, { from: '2026-09-01', to: '2026-10-31', scope: 'household' })).toHaveLength(2);
+  });
+
+  it('upgrading tags existing expenses personal and recognises investment platforms by name', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 5);
+    const syfe = db.runSync(
+      `INSERT INTO accounts (code, name, type, subtype, currency, grp, created_at) VALUES ('1301', 'Syfe Core', 'asset', 'investment', 'SGD', 'investments', 'x')`,
+      []
+    ).lastInsertRowId;
+    const tx = db.runSync(
+      `INSERT INTO transactions (date, kind, reference, description, created_at, updated_at) VALUES ('2026-10-01', 'payment', 'P-1', '', 'x', 'x')`,
+      []
+    ).lastInsertRowId;
+    migrate(db);
+    expect(getAccount(db, syfe)!.brand).toBe('syfe');
+    expect(db.getFirstSync<{ scope: string }>('SELECT scope FROM transactions WHERE id = ?', [tx])!.scope).toBe('personal');
+  });
+
+  it('an investment can have a platform; other groups never keep one', () => {
+    const { db } = setup();
+    const inv = createMoneyAccount(db, { name: 'Robo', grp: 'investments', currency: 'SGD', includeInTotals: true, brand: 'endowus' });
+    expect(getAccount(db, inv)!.brand).toBe('endowus');
+    const cash = createMoneyAccount(db, { name: 'Wallet', grp: 'cash', currency: 'SGD', includeInTotals: true, brand: 'endowus' });
+    expect(getAccount(db, cash)!.brand).toBeNull();
+    expect(() => createMoneyAccount(db, { name: 'X', grp: 'investments', currency: 'SGD', includeInTotals: true, brand: 'nope' })).toThrow(/platform/);
   });
 });
 

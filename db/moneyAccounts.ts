@@ -1,12 +1,17 @@
 // Money Manager "Accounts": cash, bank, cards, loans… (asset/liability accounts with a group).
+// Bank accounts (Personal Account, Joint Account, Savings) sit under a bank and can hold several currencies:
+// the account is a header row (is_placeholder = 1) and each currency a postable row under it (see db/banks.ts).
 
 import { buildOpeningBalance } from '../domain/posting';
+import { investmentBrand } from '../domain/banks';
+import { formatMoney } from '../domain/money';
 import { nativeBalanceOf } from '../domain/reports';
 import { cardStatus, lastStatementClose, type CardStatus } from '../domain/card';
 import type { Account } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getAccount, requireAccountByCode } from './accounts';
 import { writeAudit } from './audit';
+import { getBank } from './banks';
 import { nextFreeCode } from './categories';
 import { accountTotals } from './reports';
 import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
@@ -17,19 +22,63 @@ import { createTransaction, getTransaction, updateTransaction, voidTransaction }
 export const INITIAL_BALANCE_DATE = '1970-01-01';
 const INITIAL_BALANCE_DESC = 'Initial balance';
 
-export function listMoneyAccounts(db: Db, includeHidden = false): Account[] {
+/** A money account with its bank's logo key (bank accounts only). */
+export type MoneyAccount = Account & { bank_logo: string | null };
+
+export const isBankGroup = (grp: string | null | undefined) => BANK_GROUPS.includes(grp ?? '');
+
+const groupOrder = (g: string | null) => {
+  const i = ACCOUNT_GROUPS.findIndex((x) => x.key === g);
+  return i < 0 ? ACCOUNT_GROUPS.length : i;
+};
+
+/** Accounts that can be posted to: cash, cards, loans… and each currency of a bank account. */
+export function listMoneyAccounts(db: Db, includeHidden = false): MoneyAccount[] {
   const rows = db
-    .getAllSync<Account>(
-      `SELECT * FROM accounts WHERE type IN ('asset','liability') AND is_placeholder = 0
-       ${includeHidden ? '' : 'AND is_active = 1'} ORDER BY sort_order, code`,
+    .getAllSync<MoneyAccount>(
+      `SELECT a.*, b.logo AS bank_logo FROM accounts a LEFT JOIN banks b ON b.id = a.bank_id
+       WHERE a.type IN ('asset','liability') AND a.is_placeholder = 0
+       ${includeHidden ? '' : 'AND a.is_active = 1'} ORDER BY a.sort_order, a.code`,
       []
     )
     .filter((a) => !isSystemAccount(a));
-  const order = (g: string | null) => {
-    const i = ACCOUNT_GROUPS.findIndex((x) => x.key === g);
-    return i < 0 ? ACCOUNT_GROUPS.length : i;
-  };
-  return rows.sort((a, b) => order(a.grp) - order(b.grp));
+  return rows.sort((a, b) => groupOrder(a.grp) - groupOrder(b.grp));
+}
+
+/** Bank accounts as the user sees them: the header rows, each holding one or more currencies. */
+export function listBankAccounts(db: Db, includeHidden = false): MoneyAccount[] {
+  return db.getAllSync<MoneyAccount>(
+    `SELECT a.*, b.logo AS bank_logo FROM accounts a LEFT JOIN banks b ON b.id = a.bank_id
+     WHERE a.is_placeholder = 1 AND a.grp IN (${BANK_GROUPS.map(() => '?').join(', ')})
+     ${includeHidden ? '' : 'AND a.is_active = 1'} ORDER BY a.sort_order, a.id`,
+    [...BANK_GROUPS]
+  );
+}
+
+/** The currency rows of a bank account, in the order they were added. */
+export function listCurrencyRows(db: Db, headerId: number, includeHidden = false): Account[] {
+  return db.getAllSync<Account>(
+    `SELECT * FROM accounts WHERE parent_id = ? AND is_placeholder = 0 ${includeHidden ? '' : 'AND is_active = 1'} ORDER BY id`,
+    [headerId]
+  );
+}
+
+/**
+ * The row a transaction posts to. A bank account posts to its row in `currency`, else its main currency;
+ * any other account posts to itself.
+ */
+export function postingAccount(db: Db, id: number, currency?: string): Account | null {
+  const a = getAccount(db, id);
+  if (!a || !a.is_placeholder || !isBankGroup(a.grp)) return a;
+  const rows = listCurrencyRows(db, a.id);
+  return rows.find((r) => r.currency === currency) ?? rows.find((r) => r.currency === a.currency) ?? rows[0] ?? null;
+}
+
+export interface CurrencyInput {
+  currency: string;
+  /** Initial balance in this currency (natural sign). */
+  initial: number;
+  rate?: string;
 }
 
 export interface MoneyAccountInput {
@@ -44,6 +93,10 @@ export interface MoneyAccountInput {
   paymentAccountId?: number | null;
   /** Investments only. */
   maturityDate?: string | null;
+  /** Bank accounts only. */
+  bankId?: number | null;
+  /** Investments only: platform key from SG_INVESTMENTS. */
+  brand?: string | null;
 }
 
 function checkInput(db: Db, input: MoneyAccountInput): void {
@@ -52,15 +105,17 @@ function checkInput(db: Db, input: MoneyAccountInput): void {
   for (const d of [input.statementDay, input.paymentDay]) {
     if (d != null && !(Number.isInteger(d) && d >= 1 && d <= 31)) throw new LedgerError('Days must be between 1 and 31.');
   }
+  if (isBankGroup(input.grp) && (input.bankId == null || !getBank(db, input.bankId))) throw new LedgerError('Choose the bank.');
   if (BANK_LINKED_GROUPS.includes(input.grp)) {
     const bank = input.paymentAccountId != null ? getAccount(db, input.paymentAccountId) : null;
-    if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose the bank account this card belongs to.');
+    if (!bank || !isBankGroup(bank.grp)) throw new LedgerError('Choose the bank account this card belongs to.');
   }
   if (OPTIONAL_BANK_GROUPS.includes(input.grp) && input.paymentAccountId != null) {
     const bank = getAccount(db, input.paymentAccountId);
-    if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose a bank account (Personal Account, Joint Account or Savings).');
+    if (!bank || !isBankGroup(bank.grp)) throw new LedgerError('Choose a bank account (Personal Account, Joint Account or Savings).');
   }
   if (input.maturityDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.maturityDate)) throw new LedgerError('Enter a valid maturity date.');
+  if (input.brand && !investmentBrand(input.brand)) throw new LedgerError('Unknown investment platform.');
 }
 
 /** Which optional fields a group keeps: anything else is cleared, so switching groups leaves no stale data. */
@@ -73,39 +128,64 @@ function groupFields(input: MoneyAccountInput) {
     paymentDay: isCard ? input.paymentDay ?? null : null,
     paymentAccountId: banked ? input.paymentAccountId ?? null : null,
     maturityDate: investment ? input.maturityDate || null : null,
+    bankId: isBankGroup(input.grp) ? input.bankId ?? null : null,
+    brand: investment ? input.brand || null : null,
   };
 }
 
-export function createMoneyAccount(db: Db, input: MoneyAccountInput): number {
-  checkInput(db, input);
+/** Cards and investments link to a bank account as a whole: one of its currency rows stands for the account. */
+function linkTarget(db: Db, id: number | null | undefined): number | null {
+  if (id == null) return null;
+  const a = getAccount(db, id);
+  return a && !a.is_placeholder && a.parent_id != null && isBankGroup(a.grp) ? a.parent_id : id;
+}
+
+function insertAccount(db: Db, input: MoneyAccountInput, extra: { placeholder: boolean; parentId: number | null; icon: string | null }): number {
   const g = groupInfo(input.grp);
   const f = groupFields(input);
   const maxOrder = db.getFirstSync<{ m: number | null }>('SELECT MAX(sort_order) AS m FROM accounts', [])?.m ?? 0;
+  const id = db.runSync(
+    `INSERT INTO accounts (code, name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order, notes,
+       include_in_totals, statement_day, payment_day, payment_account_id, maturity_date, bank_id, brand, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      nextFreeCode(db, g.type),
+      input.name.trim(),
+      g.type,
+      g.subtype,
+      extra.parentId,
+      input.currency,
+      extra.placeholder ? 1 : 0,
+      extra.icon,
+      g.key,
+      maxOrder + 1,
+      input.notes?.trim() || null,
+      input.includeInTotals ? 1 : 0,
+      f.statementDay,
+      f.paymentDay,
+      f.paymentAccountId,
+      f.maturityDate,
+      f.bankId,
+      f.brand,
+      nowStamp(),
+    ]
+  ).lastInsertRowId;
+  writeAudit(db, 'create', 'account', id, null, getAccount(db, id));
+  return id;
+}
+
+/**
+ * Create an account. A bank account starts with one currency (`input.currency`); `setAccountCurrencies` adds more.
+ * Returns the id the user sees (for a bank account, its header row).
+ */
+export function createMoneyAccount(db: Db, input: MoneyAccountInput): number {
+  input = { ...input, paymentAccountId: linkTarget(db, input.paymentAccountId) };
+  checkInput(db, input);
+  const bank = isBankGroup(input.grp);
   let id = 0;
   inTransaction(db, () => {
-    id = db.runSync(
-      `INSERT INTO accounts (code, name, type, subtype, currency, is_placeholder, icon, grp, sort_order, notes,
-         include_in_totals, statement_day, payment_day, payment_account_id, maturity_date, created_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        nextFreeCode(db, g.type),
-        input.name.trim(),
-        g.type,
-        g.subtype,
-        input.currency,
-        input.icon ?? g.icon,
-        g.key,
-        maxOrder + 1,
-        input.notes?.trim() || null,
-        input.includeInTotals ? 1 : 0,
-        f.statementDay,
-        f.paymentDay,
-        f.paymentAccountId,
-        f.maturityDate,
-        nowStamp(),
-      ]
-    ).lastInsertRowId;
-    writeAudit(db, 'create', 'account', id, null, getAccount(db, id));
+    id = insertAccount(db, input, { placeholder: bank, parentId: null, icon: bank ? null : input.icon ?? groupInfo(input.grp).icon });
+    if (bank) insertAccount(db, input, { placeholder: false, parentId: id, icon: null });
   });
   return id;
 }
@@ -114,26 +194,39 @@ function hasEntries(db: Db, id: number): boolean {
   return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM entries WHERE account_id = ?', [id])!.n > 0;
 }
 
+/** The account and, for a bank account, its currency rows. */
+function familyIds(db: Db, id: number): number[] {
+  return [id, ...db.getAllSync<{ id: number }>('SELECT id FROM accounts WHERE parent_id = ? AND is_placeholder = 0', [id]).map((r) => r.id)];
+}
+
 export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput): void {
   const before = getAccount(db, id);
   if (!before) throw new LedgerError('Account not found.');
+  input = { ...input, paymentAccountId: linkTarget(db, input.paymentAccountId) };
   checkInput(db, input);
   const g = groupInfo(input.grp);
-  const used = hasEntries(db, id);
+  const bank = isBankGroup(before.grp) && !!before.is_placeholder;
+  if (bank !== isBankGroup(input.grp))
+    throw new LedgerError(
+      bank
+        ? 'A bank account can only move to another bank group (Personal Account, Joint Account or Savings).'
+        : 'Only a new account can be a bank account: add one under its bank instead.'
+    );
+  const used = familyIds(db, id).some((x) => hasEntries(db, x));
   if (used && g.type !== before.type)
     throw new LedgerError(`This account has transactions, so it can't move between money you have and money you owe.`);
-  if (used && input.currency !== before.currency) throw new LedgerError("Currency can't change once the account has transactions.");
+  if (!bank && used && input.currency !== before.currency) throw new LedgerError("Currency can't change once the account has transactions.");
   const f = groupFields(input);
   inTransaction(db, () => {
     db.runSync(
       `UPDATE accounts SET name = ?, type = ?, subtype = ?, currency = ?, icon = ?, grp = ?, notes = ?, include_in_totals = ?,
-         statement_day = ?, payment_day = ?, payment_account_id = ?, maturity_date = ? WHERE id = ?`,
+         statement_day = ?, payment_day = ?, payment_account_id = ?, maturity_date = ?, bank_id = ?, brand = ? WHERE id = ?`,
       [
         input.name.trim(),
         g.type,
         g.subtype,
-        input.currency,
-        input.icon ?? before.icon ?? g.icon,
+        bank ? before.currency : input.currency,
+        bank ? null : input.icon ?? before.icon ?? g.icon,
         g.key,
         input.notes?.trim() || null,
         input.includeInTotals ? 1 : 0,
@@ -141,42 +234,102 @@ export function updateMoneyAccount(db: Db, id: number, input: MoneyAccountInput)
         f.paymentDay,
         f.paymentAccountId,
         f.maturityDate,
+        f.bankId,
+        f.brand,
         id,
       ]
     );
+    if (bank) {
+      // Currency rows share the account's name, group, bank and totals setting.
+      db.runSync(
+        `UPDATE accounts SET name = ?, type = ?, subtype = ?, grp = ?, include_in_totals = ?, bank_id = ? WHERE parent_id = ? AND is_placeholder = 0`,
+        [input.name.trim(), g.type, g.subtype, g.key, input.includeInTotals ? 1 : 0, f.bankId, id]
+      );
+    }
     writeAudit(db, 'update', 'account', id, before, getAccount(db, id));
+  });
+}
+
+/**
+ * Make a bank account hold exactly `currencies` (the first is its main one), with their initial balances.
+ * A currency taken away is deleted if never used, hidden if it has history, and refused while it still holds money.
+ */
+export function setAccountCurrencies(db: Db, headerId: number, currencies: CurrencyInput[], today: string): void {
+  const header = getAccount(db, headerId);
+  if (!header || !header.is_placeholder || !isBankGroup(header.grp)) throw new LedgerError('Not a bank account.');
+  if (currencies.length === 0) throw new LedgerError('Add at least one currency.');
+  const codes = currencies.map((c) => c.currency);
+  if (new Set(codes).size !== codes.length) throw new LedgerError('Each currency can only be added once.');
+  if (codes.some((c) => !/^[A-Z]{3}$/.test(c))) throw new LedgerError('Choose a currency.');
+  const existing = listCurrencyRows(db, headerId, true);
+  inTransaction(db, () => {
+    for (const row of existing.filter((r) => !codes.includes(r.currency))) {
+      if (!isAccountUsed(db, row.id)) {
+        deleteUnused(db, row);
+        continue;
+      }
+      const left = nativeBalanceOf(row, accountTotals(db, { to: today, accountId: row.id }));
+      if (left !== 0)
+        throw new LedgerError(`${row.currency} still holds ${formatMoney(left, row.currency)}. Move it to another account before removing the currency.`);
+      db.runSync('UPDATE accounts SET is_active = 0 WHERE id = ?', [row.id]);
+    }
+    for (const c of currencies) {
+      let row = existing.find((r) => r.currency === c.currency);
+      if (row) {
+        if (!row.is_active) db.runSync('UPDATE accounts SET is_active = 1 WHERE id = ?', [row.id]);
+      } else {
+        const input: MoneyAccountInput = {
+          name: header.name,
+          grp: header.grp as AccountGroup,
+          currency: c.currency,
+          notes: null,
+          includeInTotals: !!header.include_in_totals,
+          bankId: header.bank_id,
+        };
+        row = getAccount(db, insertAccount(db, input, { placeholder: false, parentId: headerId, icon: null }))!;
+      }
+      setInitialBalance(db, row.id, c.initial, c.rate);
+    }
+    db.runSync('UPDATE accounts SET currency = ? WHERE id = ?', [codes[0], headerId]);
   });
 }
 
 /** Has real activity? An account whose only entry is its initial balance counts as unused (and can be deleted). */
 export function isAccountUsed(db: Db, id: number): boolean {
-  return (
-    db.getFirstSync<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM entries e JOIN transactions t ON t.id = e.transaction_id
-       WHERE e.account_id = ? AND NOT (t.kind = 'opening' AND t.description = ?)`,
-      [id, INITIAL_BALANCE_DESC]
-    )!.n > 0
+  return familyIds(db, id).some(
+    (x) =>
+      db.getFirstSync<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM entries e JOIN transactions t ON t.id = e.transaction_id
+         WHERE e.account_id = ? AND NOT (t.kind = 'opening' AND t.description = ?)`,
+        [x, INITIAL_BALANCE_DESC]
+      )!.n > 0
   );
 }
 
-/** Hide (keeps history) or delete (only if never used). */
+function deleteUnused(db: Db, a: Account): void {
+  const opening = db.getAllSync<{ id: number }>(
+    `SELECT DISTINCT t.id FROM transactions t JOIN entries e ON e.transaction_id = t.id
+     WHERE e.account_id = ? AND t.kind = 'opening' AND t.description = ?`,
+    [a.id, INITIAL_BALANCE_DESC]
+  );
+  for (const t of opening) db.runSync('DELETE FROM transactions WHERE id = ?', [t.id]);
+  db.runSync('UPDATE accounts SET payment_account_id = NULL WHERE payment_account_id = ?', [a.id]);
+  db.runSync('DELETE FROM accounts WHERE id = ?', [a.id]);
+  writeAudit(db, 'delete', 'account', a.id, a, null);
+}
+
+/** Hide (keeps history) or delete (only if never used). A bank account goes with all its currencies. */
 export function removeMoneyAccount(db: Db, id: number): 'deleted' | 'hidden' {
   const a = getAccount(db, id);
   if (!a) return 'deleted';
+  const ids = familyIds(db, id);
   if (isAccountUsed(db, id)) {
-    db.runSync('UPDATE accounts SET is_active = 0 WHERE id = ?', [id]);
+    db.runSync(`UPDATE accounts SET is_active = 0 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
     return 'hidden';
   }
   inTransaction(db, () => {
-    const opening = db.getAllSync<{ id: number }>(
-      `SELECT DISTINCT t.id FROM transactions t JOIN entries e ON e.transaction_id = t.id
-       WHERE e.account_id = ? AND t.kind = 'opening' AND t.description = ?`,
-      [id, INITIAL_BALANCE_DESC]
-    );
-    for (const t of opening) db.runSync('DELETE FROM transactions WHERE id = ?', [t.id]);
-    db.runSync('UPDATE accounts SET payment_account_id = NULL WHERE payment_account_id = ?', [id]);
-    db.runSync('DELETE FROM accounts WHERE id = ?', [id]);
-    writeAudit(db, 'delete', 'account', id, a, null);
+    for (const x of ids.slice(1)) deleteUnused(db, getAccount(db, x)!);
+    deleteUnused(db, a);
   });
   return 'deleted';
 }
@@ -238,12 +391,12 @@ export function setInitialBalance(db: Db, accountId: number, amount: number, rat
 }
 
 export interface MoneyAccountBalance {
-  account: Account;
+  account: MoneyAccount;
   /** Natural sign in the account's currency: positive = you have it (assets) / you owe it (liabilities). */
   native: number;
   /** Same in base currency. */
   base: number;
-  /** Debit cards mirror their bank account: the bank's id, otherwise null. */
+  /** Debit cards mirror their bank account: the bank account's id, otherwise null. */
   mirrorOf: number | null;
 }
 
@@ -259,12 +412,20 @@ export function moneyAccountBalances(db: Db, asOf: string, includeHidden = false
       mirrorOf: null,
     };
   });
-  const byId = new Map(own.map((b) => [b.account.id, b]));
+  const headers = new Map(listBankAccounts(db, true).map((h) => [h.id, h]));
   return own
     .filter((b) => includeHidden || b.account.is_active)
     .map((b) => {
-      const bank = b.account.grp === 'debit_card' && b.account.payment_account_id != null ? byId.get(b.account.payment_account_id) : undefined;
-      return bank ? { ...b, native: bank.native, base: bank.base, mirrorOf: bank.account.id } : b;
+      const bankId = b.account.payment_account_id;
+      if (b.account.grp !== 'debit_card' || bankId == null) return b;
+      // The card's currency at its bank account, else the account's main currency.
+      const rows = own.filter((x) => x.account.parent_id === bankId && x.account.is_active);
+      const bank =
+        rows.find((x) => x.account.currency === b.account.currency) ??
+        rows.find((x) => x.account.currency === headers.get(bankId)?.currency) ??
+        rows[0] ??
+        own.find((x) => x.account.id === bankId);
+      return bank ? { ...b, native: bank.native, base: bank.base, mirrorOf: bankId } : b;
     });
 }
 

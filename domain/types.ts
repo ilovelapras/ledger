@@ -41,9 +41,15 @@ export interface Account {
   /** Investments: optional maturity date (YYYY-MM-DD). */
   maturity_date: string | null;
   include_in_totals: number;
+  /** Bank accounts: the bank they belong to (header and currency rows alike). */
+  bank_id: number | null;
+  /** Investments: the platform (key in SG_INVESTMENTS), shown as its logo. */
+  brand: string | null;
 }
 
 export type TxKind = 'payment' | 'receipt' | 'transfer' | 'journal' | 'opening' | 'reversal';
+/** Whose expense it is. Only expenses (kind payment) have one. */
+export type ExpenseScope = 'personal' | 'household';
 export type TxStatus = 'posted' | 'void';
 export type ClearedStatus = 'uncleared' | 'cleared' | 'reconciled';
 
@@ -65,6 +71,7 @@ export interface Transaction {
   recurrence_id: number | null;
   /** "k/N" for instalment purchases. */
   installment: string | null;
+  scope: ExpenseScope | null;
 }
 
 export interface Entry {
@@ -102,6 +109,8 @@ export interface TransactionInput {
   time?: string | null;
   recurrence_id?: number | null;
   installment?: string | null;
+  /** Expenses only; defaults to personal. */
+  scope?: ExpenseScope | null;
   kind: TxKind;
   reference?: string | null;
   payee_id?: number | null;

@@ -12,9 +12,10 @@ import { FREQ_LABELS, FREQS, type Freq } from '../../domain/recurrence';
 import { emptyLine, formToEntries, MODE_TO_KIND, type FormMode, type TxFormValues } from '../../domain/txForm';
 import { PostingError, validateEntries } from '../../domain/posting';
 import { hasOperator, pressKey } from '../../domain/calc';
-import type { Account } from '../../domain/types';
+import type { Account, ExpenseScope } from '../../domain/types';
 import { addAttachment, listAttachments, removeAttachment } from '../../db/attachments';
 import { buildFormContext } from '../../db/formContext';
+import { postingAccount } from '../../db/moneyAccounts';
 import { listFavorites, saveFavorite } from '../../db/favorites';
 import { bookRate } from '../../db/reports';
 import { createInstallments, createRepeating } from '../../db/recurrences';
@@ -62,9 +63,16 @@ interface Props {
   editId?: number;
   onSaved: (id: number, again: boolean) => void;
   onOpenPhoto?: (uri: string) => void;
+  /** Keep the form in its initial mode (no Income/Expense/Transfer switch, favourites or Continue), e.g. paying a card. */
+  lockMode?: boolean;
+  title?: string;
+  /** Shown above the fields. */
+  header?: React.ReactNode;
+  /** Sets an amount whenever it changes (e.g. the card charges picked on the Pay screen). */
+  externalAmount?: { field: 'amount' | 'sent' | 'received'; text: string };
 }
 
-export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
+export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, title, header, externalAmount }: Props) {
   const bottomInset = useSafeAreaInsets().bottom;
   const db = useDb();
   const mutate = useMutation();
@@ -78,11 +86,14 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
   });
   const v = useWatch({ control }) as EntryValues;
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [keypad, setKeypad] = useState<KeypadField | null>(editId ? null : 'amount');
+  // New entries open on the amount (a transfer's is "sent"); edits and prefilled forms (Pay card) start closed.
+  const [keypad, setKeypad] = useState<KeypadField | null>(editId || lockMode ? null : initial.mode === 'transfer' ? 'sent' : 'amount');
   const [photos, setPhotos] = useState<string[]>([]);
   const [favPrompt, setFavPrompt] = useState(false);
 
   const acc = (id: number | null | undefined): Account | undefined => (id != null ? ctx.accounts.get(id) : undefined);
+  // A bank account can hold several currencies: name the currency unless it is the main one.
+  const accountLabel = (a: Account) => (a.currency !== baseCurrency ? `${a.name} · ${a.currency}` : a.name);
   const money = acc(v.moneyAccountId);
   const category = acc(v.lines?.[0]?.accountId);
   const from = acc(v.fromId);
@@ -100,6 +111,10 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
       if (r) setValue(field, r);
     }
   }, [money?.id, from?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (externalAmount) setAmountText(externalAmount.field, externalAmount.text);
+  }, [externalAmount?.field, externalAmount?.text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const check = useMemo(() => {
     // Friendly prompts first; the posting engine's messages cover the rest (rates, invalid amounts…).
@@ -162,6 +177,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
             kind: MODE_TO_KIND[values.mode],
             description: values.description,
             memo: values.memo,
+            scope: values.scope,
             entries,
           };
           let txId: number;
@@ -235,35 +251,38 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
     <View className="flex-1 bg-white">
       <Stack.Screen
         options={{
-          ...(editId ? {} : { title: MODES.find((m) => m.mode === v.mode)?.label ?? 'New' }),
+          ...(title ? { title } : editId ? {} : { title: MODES.find((m) => m.mode === v.mode)?.label ?? 'New' }),
           headerRight: () =>
-            editId ? null : (
+            editId || lockMode ? null : (
               <Pressable onPress={() => setSheet('favorites')} hitSlop={10} accessibilityLabel="Favourites">
                 <Ionicons name="star-outline" size={22} color="#111827" />
               </Pressable>
             ),
         }}
       />
-      <View className="flex-row gap-2 px-4 pb-2 pt-3">
-        {MODES.map((m) => {
-          const on = v.mode === m.mode;
-          return (
-            <Pressable
-              key={m.mode}
-              disabled={!!editId && !on}
-              onPress={() => setMode(m.mode)}
-              className="flex-1 items-center rounded-lg border py-2"
-              style={{ borderColor: on ? m.color : MM.border, backgroundColor: on ? `${m.color}12` : '#fff', opacity: editId && !on ? 0.4 : 1 }}
-            >
-              <Text className="text-sm font-semibold" style={{ color: on ? m.color : MM.muted }}>
-                {m.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {lockMode ? null : (
+        <View className="flex-row gap-2 px-4 pb-2 pt-3">
+          {MODES.map((m) => {
+            const on = v.mode === m.mode;
+            return (
+              <Pressable
+                key={m.mode}
+                disabled={!!editId && !on}
+                onPress={() => setMode(m.mode)}
+                className="flex-1 items-center rounded-lg border py-2"
+                style={{ borderColor: on ? m.color : MM.border, backgroundColor: on ? `${m.color}12` : '#fff', opacity: editId && !on ? 0.4 : 1 }}
+              >
+                <Text className="text-sm font-semibold" style={{ color: on ? m.color : MM.muted }}>
+                  {m.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+        {header}
         <Row label="Date">
           <View className="flex-1 flex-row items-center justify-end gap-3">
             <PickerField
@@ -286,17 +305,22 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
 
         {isTransfer ? (
           <>
-            <PickRow label="From" value={from?.name} onPress={() => setSheet('from')} />
-            <PickRow label="To" value={to?.name} onPress={() => setSheet('to')} />
+            <PickRow label="From" value={from && accountLabel(from)} onPress={() => setSheet('from')} />
+            <PickRow label="To" value={to && accountLabel(to)} onPress={() => setSheet('to')} />
           </>
         ) : (
           <>
-            <PickRow label="Account" value={money?.name} onPress={() => setSheet('account')} />
+            <PickRow label="Account" value={money && accountLabel(money)} onPress={() => setSheet('account')} />
             <PickRow
               label="Category"
               value={category ? `${category.icon ?? ''} ${parentName(category, ctx.accounts)}${category.name}` : undefined}
               onPress={() => setSheet('category')}
             />
+            {v.mode === 'payment' ? (
+              <Row label="For">
+                <ScopeToggle value={v.scope ?? 'personal'} onChange={(s) => setValue('scope', s)} />
+              </Row>
+            ) : null}
           </>
         )}
 
@@ -462,7 +486,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
           >
             <Text className="text-base font-semibold text-white">Save</Text>
           </Pressable>
-          {!editId ? (
+          {!editId && !lockMode ? (
             <Pressable
               disabled={!!check}
               onPress={() => save(true)}
@@ -491,8 +515,10 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto }: Props) {
         exclude={sheet === 'to' ? v.fromId : sheet === 'from' ? v.toId : null}
         onClose={() => setSheet(null)}
         onPick={(picked) => {
-          // A debit card is just a way to spend from its bank account, so the entry posts to the bank.
-          const a = picked.grp === 'debit_card' ? acc(picked.payment_account_id) ?? picked : picked;
+          // A debit card is just a way to spend from its bank account, so the entry posts to the bank account
+          // (in the card's currency when the account holds it).
+          const bank = picked.grp === 'debit_card' && picked.payment_account_id != null ? postingAccount(db, picked.payment_account_id, picked.currency) : null;
+          const a = bank ?? picked;
           if (sheet === 'account') setValue('moneyAccountId', a.id);
           if (sheet === 'from') setValue('fromId', a.id);
           if (sheet === 'to') setValue('toId', a.id);
@@ -566,6 +592,37 @@ function timeToDate(time: string): Date {
 function parentName(a: Account, accounts: Map<number, Account>): string {
   const p = a.parent_id != null ? accounts.get(a.parent_id) : undefined;
   return p ? `${p.name} › ` : '';
+}
+
+const SCOPES: { value: ExpenseScope; label: string; icon: 'person-outline' | 'home-outline' }[] = [
+  { value: 'personal', label: 'Personal', icon: 'person-outline' },
+  { value: 'household', label: 'Household', icon: 'home-outline' },
+];
+
+/** Personal / Household: the chosen one is filled in. */
+function ScopeToggle({ value, onChange }: { value: ExpenseScope; onChange: (s: ExpenseScope) => void }) {
+  return (
+    <View className="flex-row overflow-hidden rounded-lg border" style={{ borderColor: MM.expense }}>
+      {SCOPES.map((s) => {
+        const on = s.value === value;
+        return (
+          <Pressable
+            key={s.value}
+            onPress={() => onChange(s.value)}
+            className="flex-row items-center px-3 py-1.5"
+            style={{ backgroundColor: on ? MM.expense : '#fff' }}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+          >
+            <Ionicons name={s.icon} size={14} color={on ? '#fff' : MM.expense} />
+            <Text className="ml-1 text-sm font-medium" style={{ color: on ? '#fff' : MM.expense }}>
+              {s.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

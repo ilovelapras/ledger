@@ -10,7 +10,7 @@ import {
   type CategoryLine,
   type JournalLine,
 } from './posting';
-import type { Account, EntryInput, TxKind } from './types';
+import type { Account, EntryInput, ExpenseScope, TxKind } from './types';
 
 export type FormMode = 'payment' | 'receipt' | 'transfer' | 'journal';
 
@@ -29,6 +29,8 @@ export interface TxFormValues {
   payeeName: string;
   description: string;
   memo: string;
+  /** Expenses: personal or household. */
+  scope: ExpenseScope;
   // payment / receipt
   moneyAccountId: number | null;
   rate: string;
@@ -63,6 +65,7 @@ export function emptyForm(mode: FormMode, date: string): TxFormValues {
     payeeName: '',
     description: '',
     memo: '',
+    scope: 'personal',
     moneyAccountId: null,
     rate: '',
     lines: mode === 'journal' ? [emptyLine('dr'), emptyLine('cr')] : [emptyLine()],

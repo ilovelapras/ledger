@@ -1,5 +1,7 @@
 import type { AccountSubtype, AccountType } from '../domain/types';
 import type { Db } from './client';
+import { SG_INVESTMENTS } from '../domain/banks';
+import { groupBankAccounts } from './banks';
 import { groupForSubtype, seedChartOfAccounts, seedMoneyManagerChart } from './seed';
 
 export const DB_NAME = 'ledger.db';
@@ -192,7 +194,76 @@ const MIGRATIONS: ((db: Db) => void)[] = [
     db.execSync('ALTER TABLE accounts ADD COLUMN maturity_date TEXT;');
     addMainExpenseCategories(db);
   },
+  (db) => {
+    // v5: banks; bank accounts become bank › account › one row per currency.
+    db.execSync(V5);
+    groupBankAccounts(db);
+  },
+  (db) => {
+    // v6: investment provider (logo); expenses tagged personal or household.
+    db.execSync(V6);
+    tagExpenses(db);
+    // Recognise the platform of existing investments from their names, e.g. "Syfe Core" → Syfe.
+    const investments = db.getAllSync<{ id: number; name: string }>(`SELECT id, name FROM accounts WHERE grp = 'investments'`, []);
+    for (const a of investments) {
+      const brand = SG_INVESTMENTS.find((b) => b.match.test(a.name));
+      if (brand) db.runSync('UPDATE accounts SET brand = ? WHERE id = ?', [brand.key, a.id]);
+    }
+  },
+  (db) => {
+    // v7: books no longer start with a credit card.
+    removeUnusedDefaultCard(db);
+  },
 ];
+
+/**
+ * Delete the "Credit Card" that books used to be seeded with, unless it was used: a card with any transaction
+ * other than its own initial balance is real data and stays.
+ */
+function removeUnusedDefaultCard(db: Db): void {
+  const card = db.getFirstSync<{ id: number }>(`SELECT id FROM accounts WHERE code = '2010' AND grp = 'card' AND name = 'Credit Card'`, []);
+  if (!card) return;
+  const used = db.getFirstSync(
+    `SELECT 1 FROM entries e JOIN transactions t ON t.id = e.transaction_id
+     WHERE e.account_id = ? AND NOT (t.kind = 'opening' AND t.description = 'Initial balance') LIMIT 1`,
+    [card.id]
+  );
+  if (used) return;
+  const opening = db
+    .getAllSync<{ id: number }>(`SELECT DISTINCT transaction_id AS id FROM entries WHERE account_id = ?`, [card.id])
+    .map((r) => r.id);
+  for (const id of opening) {
+    db.runSync('DELETE FROM attachments WHERE transaction_id = ?', [id]);
+    db.runSync('DELETE FROM entries WHERE transaction_id = ?', [id]);
+    db.runSync('DELETE FROM transactions WHERE id = ?', [id]);
+  }
+  db.runSync('DELETE FROM budgets WHERE account_id = ?', [card.id]);
+  db.runSync('UPDATE accounts SET payment_account_id = NULL WHERE payment_account_id = ?', [card.id]);
+  db.runSync('DELETE FROM accounts WHERE id = ?', [card.id]);
+}
+
+const V6 = `
+ALTER TABLE accounts ADD COLUMN brand TEXT;
+ALTER TABLE transactions ADD COLUMN scope TEXT CHECK (scope IS NULL OR scope IN ('personal','household'));
+CREATE INDEX idx_transactions_scope ON transactions(scope);
+`;
+
+/** Expenses from before tagging count as personal. Also run when restoring an older backup. */
+export function tagExpenses(db: Db): void {
+  db.runSync(`UPDATE transactions SET scope = 'personal' WHERE kind = 'payment' AND scope IS NULL`, []);
+}
+
+const V5 = `
+CREATE TABLE banks (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  logo       TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+ALTER TABLE accounts ADD COLUMN bank_id INTEGER REFERENCES banks(id);
+CREATE INDEX idx_accounts_bank ON accounts(bank_id);
+`;
 
 /** Categories added after v2. Books seeded since then already have them; older books get them here. */
 const ADDED_EXPENSE_CATEGORIES = [

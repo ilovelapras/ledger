@@ -6,9 +6,9 @@ import { format, parseISO } from 'date-fns';
 import { today } from '../../domain/dates';
 import { periodContaining, shiftPeriod, type PeriodKind } from '../../domain/periods';
 import { getBudgetSummary } from '../../db/budgets';
-import { categoryTotals, noteTotals } from '../../db/stats';
+import { categoryTotals, noteTotals, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, PeriodHeader, SubTabs, usePeriodPrefs } from '../../components/mm/Common';
+import { Amount, PeriodHeader, ScopeFilterBar, SubTabs, usePeriodPrefs } from '../../components/mm/Common';
 import { PercentBadge, PieChart } from '../../components/mm/Charts';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
@@ -24,16 +24,18 @@ export default function Stats() {
   const [anchor, setAnchor] = useState(today());
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [kindSheet, setKindSheet] = useState(false);
+  // Same All / Household / Personal filter as the Trans. tab; budgets keep their amounts and count only that spending.
+  const [scope, setScope] = useState<ScopeFilter>('all');
 
   const period = periodContaining(tab === 'budget' ? 'month' : kind, anchor, prefs);
   const data = useLedgerQuery(
     (db) => ({
-      expense: categoryTotals(db, 'expense', period.from, period.to),
-      income: categoryTotals(db, 'income', period.from, period.to),
-      notes: tab === 'note' ? noteTotals(db, type, period.from, period.to) : [],
-      budget: tab === 'budget' ? getBudgetSummary(db, period.from, period.to, format(parseISO(period.to), 'yyyy-MM')) : null,
+      expense: categoryTotals(db, 'expense', period.from, period.to, undefined, scope),
+      income: categoryTotals(db, 'income', period.from, period.to, undefined, scope),
+      notes: tab === 'note' ? noteTotals(db, type, period.from, period.to, scope) : [],
+      budget: tab === 'budget' ? getBudgetSummary(db, period.from, period.to, format(parseISO(period.to), 'yyyy-MM'), scope) : null,
     }),
-    [period.from, period.to, tab, type]
+    [period.from, period.to, tab, type, scope]
   );
   const rows = data[type];
   const total = rows.reduce((s, r) => s + r.amount, 0);
@@ -41,6 +43,7 @@ export default function Stats() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: MM.bg }}>
+      <ScopeFilterBar value={scope} onChange={setScope} />
       <PeriodHeader
         period={period}
         onShift={(n) => setAnchor(shiftPeriod(period, n, prefs).from)}
@@ -91,7 +94,7 @@ export default function Stats() {
             {rows.map((r, i) => (
               <Pressable
                 key={r.id}
-                onPress={() => router.push({ pathname: '/stats/[id]', params: { id: String(r.id), from: period.from, to: period.to, type } })}
+                onPress={() => router.push({ pathname: '/stats/[id]', params: { id: String(r.id), from: period.from, to: period.to, type, scope } })}
                 className="flex-row items-center border-b border-gray-100 bg-white px-4 py-3 active:bg-gray-50"
               >
                 <PercentBadge share={total ? r.amount / total : 0} index={i} />

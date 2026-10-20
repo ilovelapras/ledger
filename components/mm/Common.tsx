@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatMoney } from '../../domain/money';
 import { periodLabel, rangeSubtitle, type Period, type PeriodPrefs } from '../../domain/periods';
-import type { TxRow } from '../../db/stats';
+import type { ScopeFilter, TxRow } from '../../db/stats';
+import type { ExpenseScope } from '../../domain/types';
 import { useSettings } from '../../hooks/useLedger';
 import { kindColor, MM } from './theme';
 
@@ -95,8 +96,25 @@ export function categoryLabel(r: Pick<TxRow, 'kind' | 'category_name' | 'parent_
   return r.parent_category_name ?? r.category_name ?? '—';
 }
 
-/** One transaction in a list: category | note + account | amount. */
-export function TxListItem({ row, baseCurrency, onPress }: { row: TxRow; baseCurrency: string; onPress: () => void }) {
+/** Whose expense it is: amber "Household" or blue "Personal". */
+export function ScopeTag({ scope }: { scope: ExpenseScope | null }) {
+  const household = scope === 'household';
+  const color = household ? '#b45309' : MM.income;
+  return (
+    <View className="flex-row items-center rounded px-1 py-px" style={{ backgroundColor: household ? '#fef3c7' : '#dbeafe' }}>
+      <Ionicons name={household ? 'home-outline' : 'person-outline'} size={10} color={color} />
+      <Text className="ml-0.5 text-[10px] font-medium" style={{ color }}>
+        {household ? 'Household' : 'Personal'}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * One transaction in a list: category | note + account | amount.
+ * `showScope` tags expenses Household / Personal (off when the list is already filtered to one of them).
+ */
+export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxRow; baseCurrency: string; onPress: () => void; showScope?: boolean }) {
   const isTransfer = row.kind === 'transfer';
   const sub = row.parent_category_name ? row.category_name : null;
   const foreign = row.account_currency !== baseCurrency;
@@ -121,6 +139,7 @@ export function TxListItem({ row, baseCurrency, onPress }: { row: TxRow; baseCur
           <Text numberOfLines={1} className="flex-shrink text-xs text-gray-500">
             {isTransfer ? `${row.account_name} → ${row.category_name ?? ''}` : row.account_name}
           </Text>
+          {showScope && row.kind === 'payment' ? <ScopeTag scope={row.scope} /> : null}
           {row.installment ? <Text className="text-xs text-gray-400">{` · ${row.installment}`}</Text> : null}
           {row.recurrence_id ? <Ionicons name="repeat" size={12} color={MM.muted} /> : null}
           {row.photo_count ? <Ionicons name="image-outline" size={12} color={MM.muted} /> : null}
@@ -177,6 +196,39 @@ export function SubTabs<V extends string>({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+const SCOPE_FILTERS: { value: ScopeFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'household', label: 'Household' },
+  { value: 'personal', label: 'Personal' },
+];
+
+/** All / Household / Personal: the active filter is filled in. Household and Personal show only those expenses. */
+export function ScopeFilterBar({ value, onChange }: { value: ScopeFilter; onChange: (s: ScopeFilter) => void }) {
+  return (
+    <View className="bg-white px-4 pb-1 pt-2">
+      <View className="flex-row overflow-hidden rounded-lg border" style={{ borderColor: MM.accent }}>
+        {SCOPE_FILTERS.map((f, i) => {
+          const on = f.value === value;
+          return (
+            <Pressable
+              key={f.value}
+              onPress={() => onChange(f.value)}
+              className="flex-1 items-center py-1.5"
+              style={{ backgroundColor: on ? MM.accent : '#fff', borderLeftWidth: i ? 1 : 0, borderColor: MM.accent }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+            >
+              <Text className="text-sm font-semibold" style={{ color: on ? '#fff' : MM.accent }}>
+                {f.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

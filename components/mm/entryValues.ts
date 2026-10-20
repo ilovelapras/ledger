@@ -35,5 +35,5 @@ export function transactionEntryValues(tx: TransactionDetail, ctx: FormContext):
     ctx
   );
   if (v.mode === 'journal' || (v.mode !== 'transfer' && v.lines.length !== 1)) return null;
-  return { ...v, ...EXTRAS, time: tx.time ?? '' };
+  return { ...v, ...EXTRAS, time: tx.time ?? '', scope: tx.scope ?? 'personal' };
 }

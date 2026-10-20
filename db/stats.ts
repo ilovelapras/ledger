@@ -1,7 +1,7 @@
 // Read models for the Money Manager screens. Income/expense figures come from posted entries on
 // income/expense accounts, so they always agree with the Profit & Loss.
 
-import type { TxKind } from '../domain/types';
+import type { ExpenseScope, TxKind } from '../domain/types';
 import type { Db, Param } from './client';
 
 export interface DayTotals {
@@ -10,8 +10,18 @@ export interface DayTotals {
   expense: number;
 }
 
+/** Trans. tab filter: everything, or only household / personal expenses. */
+export type ScopeFilter = 'all' | ExpenseScope;
+
+/** SQL condition on transactions `t` for a scope filter (with its parameters). */
+function scopeWhere(scope: ScopeFilter | undefined): { sql: string; params: Param[] } {
+  if (!scope || scope === 'all') return { sql: '', params: [] };
+  return { sql: ` AND t.kind = 'payment' AND COALESCE(t.scope, 'personal') = ?`, params: [scope] };
+}
+
 /** Income and expense per day (base currency) for days with activity. */
-export function dailyTotals(db: Db, from: string, to: string): DayTotals[] {
+export function dailyTotals(db: Db, from: string, to: string, scope?: ScopeFilter): DayTotals[] {
+  const s = scopeWhere(scope);
   return db.getAllSync<DayTotals>(
     `SELECT t.date AS date,
             SUM(CASE WHEN a.type = 'income' THEN e.credit - e.debit ELSE 0 END) AS income,
@@ -19,9 +29,9 @@ export function dailyTotals(db: Db, from: string, to: string): DayTotals[] {
      FROM entries e
      JOIN transactions t ON t.id = e.transaction_id
      JOIN accounts a ON a.id = e.account_id
-     WHERE t.status = 'posted' AND a.type IN ('income','expense') AND t.date BETWEEN ? AND ?
+     WHERE t.status = 'posted' AND a.type IN ('income','expense') AND t.date BETWEEN ? AND ?${s.sql}
      GROUP BY t.date ORDER BY t.date`,
-    [from, to]
+    [from, to, ...s.params]
   );
 }
 
@@ -52,7 +62,8 @@ export function categoryTotals(
   type: 'income' | 'expense',
   from: string,
   to: string,
-  parentId?: number
+  parentId?: number,
+  scope?: ScopeFilter
 ): CategoryTotal[] {
   const sign = type === 'expense' ? 'e.debit - e.credit' : 'e.credit - e.debit';
   const params: Param[] = [type, from, to];
@@ -62,6 +73,9 @@ export function categoryTotals(
     filter = 'AND (a.parent_id = ? OR a.id = ?)';
     params.push(parentId, parentId);
   }
+  const s = scopeWhere(scope);
+  filter += s.sql;
+  params.push(...s.params);
   return db.getAllSync<CategoryTotal>(
     `SELECT c.id, c.name, c.icon, x.amount FROM (
        SELECT ${groupCol} AS cid, SUM(${sign}) AS amount
@@ -84,17 +98,18 @@ export interface NoteTotal {
 }
 
 /** Money Manager "Note" tab: totals grouped by the note text. */
-export function noteTotals(db: Db, type: 'income' | 'expense', from: string, to: string): NoteTotal[] {
+export function noteTotals(db: Db, type: 'income' | 'expense', from: string, to: string, scope?: ScopeFilter): NoteTotal[] {
   const sign = type === 'expense' ? 'e.debit - e.credit' : 'e.credit - e.debit';
+  const s = scopeWhere(scope);
   return db.getAllSync<NoteTotal>(
     `SELECT COALESCE(NULLIF(TRIM(t.description), ''), '(no note)') AS note,
             SUM(${sign}) AS amount, COUNT(DISTINCT t.id) AS count
      FROM entries e
      JOIN transactions t ON t.id = e.transaction_id
      JOIN accounts a ON a.id = e.account_id
-     WHERE a.type = ? AND t.status = 'posted' AND t.date BETWEEN ? AND ?
+     WHERE a.type = ? AND t.status = 'posted' AND t.date BETWEEN ? AND ?${s.sql}
      GROUP BY note HAVING amount <> 0 ORDER BY amount DESC`,
-    [type, from, to]
+    [type, from, to, ...s.params]
   );
 }
 
@@ -107,6 +122,7 @@ export interface TxRow {
   memo: string | null;
   installment: string | null;
   recurrence_id: number | null;
+  scope: ExpenseScope | null;
   /** Account money moved from (expense, transfer) or into (income). */
   account_id: number;
   account_name: string;
@@ -134,6 +150,7 @@ export interface TxFilter {
   search?: string;
   /** Cap the number of rows (open-ended searches). */
   limit?: number;
+  scope?: ScopeFilter;
 }
 
 /** Transactions for the Money Manager lists (opening balances and deleted items excluded). */
@@ -151,6 +168,11 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
     );
     params.push(f.categoryId, f.categoryId);
   }
+  const s = scopeWhere(f.scope);
+  if (s.sql) {
+    where.push(s.sql.replace(/^ AND /, ''));
+    params.push(...s.params);
+  }
   const q = f.search?.trim();
   if (q) {
     const like = `%${q.replace(/[%_]/g, '')}%`;
@@ -158,7 +180,7 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
     params.push(like, like, like, like, like);
   }
   return db.getAllSync<TxRow>(
-    `SELECT t.id, t.date, t.time, t.kind, t.description, t.memo, t.installment, t.recurrence_id,
+    `SELECT t.id, t.date, t.time, t.kind, t.description, t.memo, t.installment, t.recurrence_id, t.scope,
             m.account_id, ma.name AS account_name, ma.currency AS account_currency,
             m.fx_amount AS native_amount, m.debit + m.credit AS amount,
             c.account_id AS category_id, ca.name AS category_name, ca.icon AS category_icon,
@@ -177,15 +199,17 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
   );
 }
 
-/** Spending per money account in a period (Summary tab). */
-export function spendingByAccount(db: Db, from: string, to: string): { id: number; name: string; amount: number }[] {
+/** Spending per money account in a period (Summary tab); a bank account's currencies count as one account. */
+export function spendingByAccount(db: Db, from: string, to: string, scope?: ScopeFilter): { id: number; name: string; amount: number }[] {
+  const s = scopeWhere(scope);
   return db.getAllSync(
-    `SELECT ma.id, ma.name, SUM(m.debit + m.credit) AS amount
+    `SELECT COALESCE(h.id, ma.id) AS id, COALESCE(h.name, ma.name) AS name, SUM(m.debit + m.credit) AS amount
      FROM transactions t
      JOIN entries m ON m.transaction_id = t.id AND m.line_no = 1
      JOIN accounts ma ON ma.id = m.account_id
-     WHERE t.status = 'posted' AND t.kind = 'payment' AND t.date BETWEEN ? AND ?
-     GROUP BY ma.id ORDER BY amount DESC`,
-    [from, to]
+     LEFT JOIN accounts h ON h.id = ma.parent_id AND h.is_placeholder = 1 AND h.type IN ('asset', 'liability')
+     WHERE t.status = 'posted' AND t.kind = 'payment' AND t.date BETWEEN ? AND ?${s.sql}
+     GROUP BY COALESCE(h.id, ma.id) ORDER BY amount DESC`,
+    [from, to, ...s.params]
   );
 }

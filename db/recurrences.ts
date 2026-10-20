@@ -45,6 +45,7 @@ function postFromTemplate(
     entries,
     recurrence_id: extra.recurrenceId ?? null,
     installment: extra.installment ?? null,
+    scope: v.scope,
   });
 }
 
