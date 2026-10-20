@@ -74,7 +74,7 @@ export const DEFAULT_CHART: SeedAccount[] = [
 /** Money Manager account groups. Card, overdraft and loan hold what you owe (liabilities). */
 export const ACCOUNT_GROUPS = [
   { key: 'cash', label: 'Cash', type: 'asset', subtype: 'cash', icon: '💵' },
-  { key: 'accounts', label: 'Accounts', type: 'asset', subtype: 'bank', icon: '🏦' },
+  { key: 'accounts', label: 'Personal Account', type: 'asset', subtype: 'bank', icon: '🏦' },
   { key: 'joint', label: 'Joint Account', type: 'asset', subtype: 'bank', icon: '👫' },
   { key: 'card', label: 'Credit Card', type: 'liability', subtype: 'credit_card', icon: '💳' },
   { key: 'debit_card', label: 'Debit Card', type: 'asset', subtype: 'bank', icon: '💳' },
@@ -123,7 +123,9 @@ interface MMSeed {
 export const MM_CHART: MMSeed[] = [
   { code: '1010', name: 'Cash', type: 'asset', icon: '💵', group: 'cash' },
   { code: '1110', name: 'Bank Account', type: 'asset', icon: '🏦', group: 'accounts' },
+  { code: '1150', name: 'Joint Account', type: 'asset', icon: '👫', group: 'joint' },
   { code: '2010', name: 'Credit Card', type: 'liability', icon: '💳', group: 'card' },
+  { code: '1160', name: 'Debit Card', type: 'asset', icon: '💳', group: 'debit_card' },
 
   { code: '4010', name: 'Salary', type: 'income', icon: '💰' },
   { code: '4020', name: 'Bonus', type: 'income', icon: '🎉' },
@@ -190,8 +192,8 @@ export function seedMoneyManagerChart(db: Db, baseCurrency: string): void {
     );
     idByCode.set(a.code, res.lastInsertRowId);
   });
-  // The default credit card is paid from the default bank account.
-  db.runSync('UPDATE accounts SET payment_account_id = ? WHERE code = ?', [idByCode.get('1110') ?? null, '2010']);
+  // The default credit and debit cards belong to the default bank account.
+  db.runSync(`UPDATE accounts SET payment_account_id = ? WHERE code IN ('2010', '1160')`, [idByCode.get('1110') ?? null]);
 }
 
 /** Accounts the app relies on by code. They never appear as categories or in the Accounts tab. */

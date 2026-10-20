@@ -90,7 +90,7 @@ export default function EditAccount() {
         'Bank account',
         payFrom.length
           ? `Choose the bank account this ${debit ? 'debit' : 'credit'} card belongs to.`
-          : `Add a bank account first (group Accounts, Joint Account or Savings), then link this ${debit ? 'debit' : 'credit'} card to it.`
+          : `Add a bank account first (group Personal Account, Joint Account or Savings), then link this ${debit ? 'debit' : 'credit'} card to it.`
       );
     // A debit card has no balance of its own: it mirrors its bank account and uses its currency.
     const currency = debit && bank ? bank.currency : vals.currency;

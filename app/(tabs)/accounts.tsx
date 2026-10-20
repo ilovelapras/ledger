@@ -7,7 +7,7 @@ import { dayBefore, displayDate, today } from '../../domain/dates';
 import { paymentDueAfter } from '../../domain/card';
 import { formatMoney } from '../../domain/money';
 import { getCardStatus, moneyAccountBalances, type MoneyAccountBalance } from '../../db/moneyAccounts';
-import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo } from '../../db/seed';
+import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
@@ -28,7 +28,8 @@ export default function Accounts() {
     let assets = 0;
     let liabilities = 0;
     const ids = new Set(data.balances.map((b) => b.account.id));
-    // Cards also appear in their own group below; here they are indexed by bank for the "Cards" dropdown.
+    // Cards and bank-linked investments also appear in their own groups below; here they are indexed by bank for the
+    // dropdown under it. They are listed only: the bank's own balance never includes a card's bill or an investment.
     const linked = new Map<number, MoneyAccountBalance[]>();
     const byGroup = new Map<string, MoneyAccountBalance[]>();
     for (const b of data.balances) {
@@ -37,7 +38,8 @@ export default function Accounts() {
         if (b.account.type === 'asset') assets += b.base;
         else liabilities += b.base;
       }
-      const bank = BANK_LINKED_GROUPS.includes(b.account.grp ?? '') ? b.account.payment_account_id : null;
+      const grp = b.account.grp ?? '';
+      const bank = BANK_LINKED_GROUPS.includes(grp) || OPTIONAL_BANK_GROUPS.includes(grp) ? b.account.payment_account_id : null;
       if (bank != null && ids.has(bank)) linked.set(bank, [...(linked.get(bank) ?? []), b]);
       const key = groupInfo(b.account.grp).key;
       byGroup.set(key, [...(byGroup.get(key) ?? []), b]);
@@ -55,7 +57,7 @@ export default function Accounts() {
     });
 
   const row = (b: MoneyAccountBalance, icon: string, nested: boolean) => {
-    const cards = nested ? [] : linked.get(b.account.id) ?? [];
+    const under = nested ? [] : linked.get(b.account.id) ?? [];
     // A debit card's money is the bank's, so its balance is never shown next to the card.
     const hideAmount = b.account.grp === 'debit_card';
     const card = data.cards.get(b.account.id);
@@ -83,14 +85,14 @@ export default function Accounts() {
           ) : null}
         </View>
         {middle ? <Text className="mx-3 text-xs text-gray-500">{middle}</Text> : null}
-        {cards.length ? (
+        {under.length ? (
           <Pressable
             onPress={() => toggle(b.account.id)}
             hitSlop={8}
             className="mr-3 flex-row items-center rounded-full bg-gray-100 px-2.5 py-1"
-            accessibilityLabel={`Cards under ${b.account.name}`}
+            accessibilityLabel={`${linkedLabel(under)} under ${b.account.name}`}
           >
-            <Text className="mr-1 text-xs text-gray-600">{`Cards (${cards.length})`}</Text>
+            <Text className="mr-1 text-xs text-gray-600">{`${linkedLabel(under)} (${under.length})`}</Text>
             <Ionicons name={open.has(b.account.id) ? 'chevron-up' : 'chevron-down'} size={14} color="#6b7280" />
           </Pressable>
         ) : null}
@@ -147,6 +149,13 @@ export default function Accounts() {
       </ScrollView>
     </View>
   );
+}
+
+/** Dropdown label for what is linked to a bank: "Cards", "Investments", or "Linked" when both. */
+function linkedLabel(items: MoneyAccountBalance[]): string {
+  const investments = items.filter((b) => OPTIONAL_BANK_GROUPS.includes(b.account.grp ?? '')).length;
+  if (investments === 0) return 'Cards';
+  return investments === items.length ? 'Investments' : 'Linked';
 }
 
 function Head({ label, value, color, currency }: { label: string; value: number; color: string; currency: string }) {

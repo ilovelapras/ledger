@@ -50,7 +50,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 |---|---|
 | Expense / Income / Transfer | transaction `kind` payment / receipt / transfer (builders in `domain/posting.ts`) |
 | Category › subcategory | income/expense accounts, 2 levels, `icon` emoji, `sort_order` |
-| Accounts tab groups (Cash, Accounts, Joint Account, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `card` = "Credit Card", `joint` = "Joint Account"; Credit Card/Overdrafts/Loan are liabilities) |
+| Accounts tab groups (Cash, Personal Account, Joint Account, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `accounts` = "Personal Account", `card` = "Credit Card", `joint` = "Joint Account"; Credit Card/Overdrafts/Loan are liabilities) |
 | Account initial balance | `opening` transaction dated 1970-01-01 vs 3000 Opening Balance Equity (never income) |
 | Note / Description | `transactions.description` / `memo` |
 | Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
@@ -58,7 +58,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
 | Favourites (bookmarks) | `favorites.template_json` (entry-form values without date) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
-| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, `BANK_GROUPS` = Accounts/Joint Account/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards in their own groups and also under each bank in a collapsible "Cards" dropdown (debit cards show no balance there). A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
+| Credit card → bank | Credit Card and Debit Card accounts must be mapped to a bank account (`payment_account_id`, `BANK_GROUPS` = Personal Account/Joint Account/Savings; enforced in `moneyAccounts.ts` and `account/edit.tsx`). The Accounts tab lists cards (and bank-linked investments) in their own groups and also under their bank in a collapsible dropdown ("Cards" / "Investments" / "Linked" when both; debit cards show no balance there). Listing only: a bank's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank (`moneyAccountBalances().mirrorOf`), is left out of Assets, and picking it in the entry form posts to the bank account |
 | Investments | optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (otherwise nothing) (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
@@ -78,7 +78,8 @@ favorites       name, kind, template_json, sort_order
 attachments     transaction_id, uri (photo file in documents/receipts)
 payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
 ```
-v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Card; books with transactions keep their chart.
+v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Joint Account / Credit Card / Debit Card
+(the cards linked to Bank Account; Joint Account and Debit Card added 2026-10-20, fresh books only); books with transactions keep their chart.
 v3 migration: indexes only (`entries(transaction_id, line_no)` unique, `entries(account_id, transaction_id)`, `transactions(status, date)`, `audit_log(ts)`).
 v4 migration: `accounts.maturity_date`; Utilities, Insurance, Praying as main expense categories (Utilities promoted from
 Household if present; "Other" kept last) — also applied when restoring an older backup (`addMainExpenseCategories`).
@@ -135,6 +136,8 @@ app/
       held the decimal point), card due date + investment maturity shown mid-row on the Accounts tab, Utilities/Insurance/Praying
       main categories, Joint Account group, investments with optional bank + maturity date, date picker works on the web,
       web DB open retries while a closing page still holds the OPFS files (patch)
+- [x] Round 1b: bank-linked investments listed under their bank, group "Accounts" renamed "Personal Account", default
+      Joint Account + Debit Card in fresh books
 - [ ] User testing on Android (APK and/or Expo Go) — **current step**; round 1 fixes not yet published to the APK/web app
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
@@ -197,6 +200,10 @@ app/
   `@react-native-google-signin` (`utils/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).
 - Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
 - jest-expo is not used (peer-dep conflict with RN 0.86.x); tests cover `domain/` and `db/` only.
+- Web dev server (`npx expo start` → web) does not send the COOP/COEP headers in SDK 57 (`enhanceMiddleware` in `metro.config.js` is
+  ignored), so SQLite fails there; test the web app with `npm run build:web` + a static server that sends `public/_headers`.
+- This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
+  `exp://<Wi-Fi IP>:8081` in Expo Go) if the phone can't connect.
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.
 
 ## How to Run

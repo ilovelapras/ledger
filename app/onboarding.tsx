@@ -47,7 +47,7 @@ export default function Onboarding() {
       <View className="rounded-xl bg-gray-50 p-4">
         <Text className="text-sm font-semibold text-gray-900">Next</Text>
         <Text className="mt-1 text-sm leading-5 text-gray-600">
-          You'll start with Cash, Bank Account and Credit Card. Tap and hold one to enter its current balance, or tap + to add your own.
+          You'll start with Cash, Bank Account, Joint Account, Credit Card and Debit Card. Tap and hold one to enter its current balance, or tap + to add your own.
         </Text>
       </View>
       <Pressable onPress={finish} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>

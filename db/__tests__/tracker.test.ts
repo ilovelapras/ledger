@@ -43,7 +43,7 @@ function expense(a: (c: string) => { id: number }, money: string, category: stri
 describe('Money Manager chart (schema v2)', () => {
   it('fresh books get Money Manager categories and accounts', () => {
     const { db } = setup();
-    expect(listMoneyAccounts(db).map((x) => x.name)).toEqual(['Cash', 'Bank Account', 'Credit Card']);
+    expect(listMoneyAccounts(db).map((x) => x.name)).toEqual(['Cash', 'Bank Account', 'Joint Account', 'Credit Card', 'Debit Card']);
     const exp = listCategories(db, 'expense');
     expect(exp.map((g) => g.category.name)).toContain('Social Life');
     expect(exp.find((g) => g.category.name === 'Food')!.subcategories.map((s) => s.name)).toEqual(['Groceries', 'Eating Out', 'Drinks']);
@@ -198,6 +198,26 @@ describe('user-testing feedback (schema v4)', () => {
     b.tables.accounts = b.tables.accounts.filter((r: { name: string; parent_id: number | null }) => !(r.parent_id == null && ['Insurance', 'Praying'].includes(r.name)));
     restoreBackup(db, b);
     expect(topExpense(db)).toEqual(expect.arrayContaining(['Insurance', 'Praying']));
+  });
+
+  it('fresh books include a Joint Account and a Debit Card linked to the bank', () => {
+    const { db, a } = setup();
+    const accts = listMoneyAccounts(db);
+    const debit = accts.find((x) => x.name === 'Debit Card')!;
+    expect([debit.grp, debit.payment_account_id]).toEqual(['debit_card', a('1110').id]);
+    expect(accts.find((x) => x.name === 'Joint Account')!.grp).toBe('joint');
+  });
+
+  it("a bank's balance excludes the linked credit card's bill and a linked investment", () => {
+    const { db, a } = setup();
+    const bank = a('1110').id;
+    setInitialBalance(db, bank, 500_00);
+    const inv = createMoneyAccount(db, { name: 'FD', grp: 'investments', currency: 'SGD', includeInTotals: true, paymentAccountId: bank });
+    setInitialBalance(db, inv, 10_000_00);
+    setInitialBalance(db, a('2010').id, 300_00); // card bill owed
+    const bal = (id: number) => moneyAccountBalances(db, '2026-10-20').find((b) => b.account.id === id)!.native;
+    expect(bal(bank)).toBe(500_00);
+    expect(bal(inv)).toBe(10_000_00);
   });
 
   it('a credit card can be paid from a joint account', () => {

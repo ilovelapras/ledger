@@ -58,7 +58,7 @@ function checkInput(db: Db, input: MoneyAccountInput): void {
   }
   if (OPTIONAL_BANK_GROUPS.includes(input.grp) && input.paymentAccountId != null) {
     const bank = getAccount(db, input.paymentAccountId);
-    if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose a bank account (Accounts, Joint Account or Savings).');
+    if (!bank || !BANK_GROUPS.includes(bank.grp ?? '')) throw new LedgerError('Choose a bank account (Personal Account, Joint Account or Savings).');
   }
   if (input.maturityDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.maturityDate)) throw new LedgerError('Enter a valid maturity date.');
 }
