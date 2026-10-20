@@ -131,7 +131,7 @@ app/
 - [x] Android APK (EAS `preview`, build 5fca29e5…, 2026-10-20) — first APK, **without** the Google sign-in native module
 - [x] iPhone web app (PWA) live at https://ledger-aerodactyl21.looiskylar.workers.dev (offline service worker, Add to Home Screen)
 - [x] Repo private on GitHub; `master` = `ledger-app`
-- [x] 93 tests; `npx tsc --noEmit` clean; Android + web bundles export
+- [x] 100 tests; `npx tsc --noEmit` clean; Android + web bundles export
 - [x] User-testing round 1 (2026-10-20) fixed: keypad/footer clear the phone's bottom bar (safe-area inset; the hidden bottom row
       held the decimal point), card due date + investment maturity shown mid-row on the Accounts tab, Utilities/Insurance/Praying
       main categories, Joint Account group, investments with optional bank + maturity date, date picker works on the web,
