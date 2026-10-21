@@ -168,29 +168,50 @@ app/
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-1. **User testing on Android** (now): installed APK and/or Expo Go (`npx expo start`); note anything off and fix it.
-   Publish fixes: `npx eas-cli update --channel preview -m "…"` (APK, JS-only) and `npm run deploy:web` (iPhone web app).
-   Check the keypad bottom row on a real Android phone and iPhone (only verified in code + web).
-2. **Google Drive sync (code done, setup pending — do these in order):**
+> **At the start of the next session: show the user steps 1–4 below (the free plan, decided 2026-10-22) and ask them to
+> verify it before starting any of it.** Then remove this note.
+
+**Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
+paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
+(`webClientId` is `""`, so Data storage shows "not set up"; never tested against real Google) and absent from the web app; the
+manual More → Backup works on both (Android share sheet → Drive app; iPhone download → Files / iCloud Drive). The phone was on
+APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and updates work.
+
+1. **Easy, frequent updates (free):**
+   - `npm run release -- "message"`: `npm test` + `npx tsc --noEmit`, then `npm run deploy:web` (iPhone) and
+     `npx eas-cli update --channel preview --environment preview -m "…" --non-interactive` (Android). JS-only changes need no APK.
+   - More tab: "Version 1.1.0 · update <date>" and a **Check for updates** button (expo-updates `checkForUpdateAsync` /
+     `fetchUpdateAsync` / `reloadAsync`, hidden on the web) so it is always clear what the phone runs.
+   - Optional: GitHub Actions on push to `master` running the same (secrets `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`; free).
+   - Native change (new module/plugin) → bump `expo.version`, new APK (free plan: 15 Android builds/month), install over the old one.
+     The iPhone web app updates on the next open after `deploy:web` (service worker `skipWaiting`).
+2. **Google Drive sync on Android (free) — user does the Google Cloud part, guided:**
    1. expo.dev → project ledger → Credentials → Android → `com.ilovelapras.ledger` → copy the keystore **SHA-1**.
    2. console.cloud.google.com: new project "Ledger" → APIs & Services → Library → enable **Google Drive API**.
    3. Google Auth Platform → Get started: app name Ledger, External, support/contact email; Data Access → add scope
       `.../auth/drive.appdata` (non-sensitive, no review); Audience → **Publish app** (Testing mode signs out every 7 days).
    4. Clients → create **Android** client (package `com.ilovelapras.ledger` + SHA-1) and **Web application** client.
-   5. Put the Web client id in `app.json` `expo.extra.google.webClientId`, bump `expo.version` (new native module → new runtime),
-      build a new APK (`npx eas-cli build -p android --profile preview`), install over the old one.
-   6. Test: More → Data storage → Google Drive; two devices, conflict prompt, switching accounts, offline then online.
-3. **iOS** — discuss: keep the PWA (needs a web Drive sign-in flow for sync) vs. paid Apple Developer account ($99/yr, native build
-   with Face ID, photos, native sign-in: add iOS OAuth client + google-signin config plugin with `iosUrlScheme`).
-4. Security fixes from the review: cover the screen on `inactive` (app-switcher snapshot), PIN retry delay, delete the temp backup
+   5. Put the Web client id in `app.json` `expo.extra.google.webClientId`. APK 1.1.0 already has the native sign-in module and
+      `extra` ships inside OTA updates, so try `eas update` first (no new APK); only if sign-in fails, bump the version + new APK.
+   6. Test: More → Data storage → Google Drive; conflict prompt, switching accounts, offline then online.
+3. **iPhone: Drive sync in the web app (free, instead of a $99/yr native app):** replace the `googleAuth.web.ts` stub with a
+   browser Google sign-in (Google Identity Services token client, `drive.appdata` scope, the same Web client id; add the
+   workers.dev URL as an authorised JavaScript origin). Tokens last ~1 h and are re-requested silently while the Google session
+   lives. Then Android and iPhone share one Drive copy. Face ID, receipt photos and automatic iCloud stay unavailable on the PWA.
+4. **iCloud:** no automatic iCloud on the free plan (needs a native app or CloudKit JS, both need the paid Apple account; Android
+   can't use it anyway). Keep the manual way: More → Backup on the iPhone → save to iCloud Drive in Files. Google Drive is the sync
+   between the two phones. Revisit only if the user later decides to pay for the Apple Developer Program.
+5. Still to do from testing: check the keypad bottom row on a real Android phone and iPhone (only verified in code + web);
+   manual pass of the iPhone web app.
+6. Security fixes from the review: cover the screen on `inactive` (app-switcher snapshot), PIN retry delay, delete the temp backup
    file after sharing, validate attachment file names on restore, escape `= + - @` in CSV export. Later: encrypted backups/snapshots.
-5. Code-health phases 3–6 (plan in `~/.claude/plans/can-you-read-my-fizzy-lecun.md` history): semantic theme tokens + shared UI
+7. Code-health phases 3–6 (plan in `~/.claude/plans/can-you-read-my-fizzy-lecun.md` history): semantic theme tokens + shared UI
    primitives (prerequisite for dark mode), split `EntryForm` (667 lines) and `(tabs)/index.tsx`, move form/aggregation rules into
    `domain/`, data-driven account-group capabilities instead of `'card'`/`'debit_card'` checks, per-table query invalidation,
    quarantine unused v1 modules (reconcile, payees, reversals, formal reports, lock date), exact integer FX math, ESLint + `@types/node`.
-6. Dark mode (after step 5's theme tokens)
-7. Bank statement / CSV import
-8. Receipt OCR (deferred); sync receipt photos (deferred)
+8. Dark mode (after step 7's theme tokens)
+9. Bank statement / CSV import
+10. Receipt OCR (deferred); sync receipt photos (deferred)
 
 ## Cloud storage (More → Data storage)
 - The user chooses **On this device** (default) or **Google Drive**; Drive can be switched to another Google account.
