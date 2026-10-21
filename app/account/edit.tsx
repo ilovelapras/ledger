@@ -66,7 +66,7 @@ interface CurrencyRow {
 
 /**
  * Params: id (edit), grp (preselected group for a new account), bankId (new bank account under that bank),
- * linkTo (bank account a new card belongs to).
+ * linkTo (bank account a new card or loan belongs to).
  */
 export default function EditAccount() {
   const params = useLocalSearchParams<{ id?: string; grp?: string; bankId?: string; linkTo?: string }>();
@@ -132,13 +132,15 @@ export default function EditAccount() {
     if (isBankGroup(vals.grp)) return saveBankAccount(vals);
     const debit = vals.grp === 'debit_card';
     const bankAcct = payFrom.find((a) => a.id === vals.paymentAccountId);
-    if (BANK_LINKED_GROUPS.includes(vals.grp) && !bankAcct)
+    if (BANK_LINKED_GROUPS.includes(vals.grp) && !bankAcct) {
+      const what = vals.grp === 'loan' ? 'loan' : `${debit ? 'debit' : 'credit'} card`;
       return Alert.alert(
         'Bank account',
         payFrom.length
-          ? `Choose the bank account this ${debit ? 'debit' : 'credit'} card belongs to.`
-          : `Add a bank account first (Accounts → + beside a bank), then link this ${debit ? 'debit' : 'credit'} card to it.`
+          ? `Choose the bank account this ${what} ${vals.grp === 'loan' ? 'is with' : 'belongs to'}.`
+          : `Add a bank account first (Accounts → + beside a bank), then link this ${what} to it.`
       );
+    }
     // A debit card has no balance of its own: it mirrors its bank account and uses its main currency.
     const currency = debit && bankAcct ? bankAcct.currency : vals.currency;
     const amount = !debit && vals.initial.trim() ? parseMoney(vals.initial, currency) : 0;
@@ -366,7 +368,7 @@ export default function EditAccount() {
         ) : null}
         {needsBank ? (
           <>
-            {isCard ? null : <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Debit card</Text>}
+            {isCard ? null : <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">{isDebit ? 'Debit card' : 'Loan'}</Text>}
             <Pick label="Bank account" value={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : 'Choose'} onPress={() => setSheet('payfrom')} />
           </>
         ) : null}
@@ -474,7 +476,7 @@ export default function EditAccount() {
         title="Bank account"
         value={v.paymentAccountId ?? -1}
         options={[
-          // Cards must have a bank; for an investment it's optional.
+          // Cards and loans must have a bank; for an investment it's optional.
           ...(mayLinkBank ? [{ value: -1, label: 'None' }] : []),
           ...payFrom.map((a) => ({ value: a.id, label: bankAccountLabel(a.name, a.bank_id, db), sub: groupInfo(a.grp).label })),
         ]}

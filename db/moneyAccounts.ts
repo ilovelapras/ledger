@@ -108,7 +108,8 @@ function checkInput(db: Db, input: MoneyAccountInput): void {
   if (isBankGroup(input.grp) && (input.bankId == null || !getBank(db, input.bankId))) throw new LedgerError('Choose the bank.');
   if (BANK_LINKED_GROUPS.includes(input.grp)) {
     const bank = input.paymentAccountId != null ? getAccount(db, input.paymentAccountId) : null;
-    if (!bank || !isBankGroup(bank.grp)) throw new LedgerError('Choose the bank account this card belongs to.');
+    if (!bank || !isBankGroup(bank.grp))
+      throw new LedgerError(`Choose the bank account this ${input.grp === 'loan' ? 'loan is with' : 'card belongs to'}.`);
   }
   if (OPTIONAL_BANK_GROUPS.includes(input.grp) && input.paymentAccountId != null) {
     const bank = getAccount(db, input.paymentAccountId);
@@ -133,7 +134,7 @@ function groupFields(input: MoneyAccountInput) {
   };
 }
 
-/** Cards and investments link to a bank account as a whole: one of its currency rows stands for the account. */
+/** Cards, loans and investments link to a bank account as a whole: one of its currency rows stands for the account. */
 function linkTarget(db: Db, id: number | null | undefined): number | null {
   if (id == null) return null;
   const a = getAccount(db, id);

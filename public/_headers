@@ -1,4 +1,6 @@
-# Cloudflare Pages: the SQLite web build needs SharedArrayBuffer, which these headers enable.
+# Cloudflare: the SQLite web build needs SharedArrayBuffer, which these headers enable.
+# require-corp, not credentialless: Safari (iPhone) only supports require-corp. Every file is same-origin.
 /*
-  Cross-Origin-Embedder-Policy: credentialless
+  Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin

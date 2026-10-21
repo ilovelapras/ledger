@@ -40,8 +40,8 @@ export default function Accounts() {
     let liabilities = 0;
     const headerIds = new Set(data.headers.map((h) => h.id));
     const rowsOf = new Map<number, MoneyAccountBalance[]>();
-    // Cards and bank-linked investments, listed under their bank account. Listing only: the bank account's own
-    // balance never includes a card's bill or an investment.
+    // Cards, loans and bank-linked investments, listed under their bank account. Listing only: the bank account's own
+    // balance never includes a card's bill, a loan or an investment.
     const linked = new Map<number, MoneyAccountBalance[]>();
     const byGroup = new Map<string, MoneyAccountBalance[]>();
     for (const b of data.balances) {
@@ -59,7 +59,7 @@ export default function Accounts() {
       const link = BANK_LINKED_GROUPS.includes(grp) || OPTIONAL_BANK_GROUPS.includes(grp) ? b.account.payment_account_id : null;
       if (link != null && headerIds.has(link)) {
         linked.set(link, [...(linked.get(link) ?? []), b]);
-        // Cards always belong to a bank, so they are only listed there; investments also keep their own group.
+        // Cards and loans always belong to a bank, so they are only listed there; investments also keep their own group.
         if (BANK_LINKED_GROUPS.includes(grp)) continue;
       }
       const key = groupInfo(b.account.grp).key;
@@ -74,7 +74,7 @@ export default function Accounts() {
       return { bank, accounts, base: accounts.reduce((s, a) => s + a.base, 0) };
     });
     const groups = ACCOUNT_GROUPS.filter((g) => byGroup.has(g.key)).map((g) => ({ group: g, items: byGroup.get(g.key)! }));
-    // Groups with nothing in them yet, offered at the bottom (bank groups and cards are added under a bank).
+    // Groups with nothing in them yet, offered at the bottom (bank groups, cards and loans are added under a bank).
     const empty = ACCOUNT_GROUPS.filter((g) => !byGroup.has(g.key) && !isBankGroup(g.key) && !BANK_LINKED_GROUPS.includes(g.key));
     return { assets, liabilities, linked, banks, groups, empty };
   }, [data]);
@@ -290,6 +290,7 @@ export default function Accounts() {
           { value: 'accounts', label: '🏦  Bank account', sub: 'Personal, joint or savings; one or more currencies' },
           { value: 'card', label: '💳  Credit card' },
           { value: 'debit_card', label: '💳  Debit card' },
+          { value: 'loan', label: '🏛️  Loan' },
         ]}
         onClose={() => setAddTo(null)}
         onPick={(kind) => {
@@ -303,11 +304,12 @@ export default function Accounts() {
   );
 }
 
-/** Dropdown label for what is linked to a bank account: "Cards", "Investments", or "Linked" when both. */
+/** Dropdown label for what is linked to a bank account: "Cards", "Loans", "Investments", or "Linked" when mixed. */
 function linkedLabel(items: MoneyAccountBalance[]): string {
-  const investments = items.filter((b) => OPTIONAL_BANK_GROUPS.includes(b.account.grp ?? '')).length;
-  if (investments === 0) return 'Cards';
-  return investments === items.length ? 'Investments' : 'Linked';
+  const kind = (b: MoneyAccountBalance) =>
+    b.account.grp === 'loan' ? 'Loans' : OPTIONAL_BANK_GROUPS.includes(b.account.grp ?? '') ? 'Investments' : 'Cards';
+  const kinds = new Set(items.map(kind));
+  return kinds.size === 1 ? [...kinds][0] : 'Linked';
 }
 
 function SectionHead({

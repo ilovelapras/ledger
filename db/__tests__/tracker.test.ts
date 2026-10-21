@@ -289,6 +289,20 @@ describe('user-testing feedback (schema v4)', () => {
     const c = listMoneyAccounts(db).find((x) => x.id === cash)!;
     expect([c.payment_account_id, c.maturity_date]).toEqual([null, null]);
   });
+
+  it('a loan must be linked to a bank account and keeps its own amount owed', () => {
+    const { db, a } = setup();
+    expect(() => createMoneyAccount(db, { name: 'Home loan', grp: 'loan', currency: 'SGD', includeInTotals: true })).toThrow(/loan is with/);
+    expect(() =>
+      createMoneyAccount(db, { name: 'Home loan', grp: 'loan', currency: 'SGD', includeInTotals: true, paymentAccountId: a('2010').id })
+    ).toThrow(/bank account/);
+    // Picking a currency row links the loan to the bank account as a whole.
+    const loan = createMoneyAccount(db, { name: 'Home loan', grp: 'loan', currency: 'SGD', includeInTotals: true, paymentAccountId: a('1110').id });
+    setInitialBalance(db, loan, 250_000_00);
+    expect(listMoneyAccounts(db).find((x) => x.id === loan)!.payment_account_id).toBe(a('1110').parent_id);
+    const bal = moneyAccountBalances(db, '2026-10-20').find((b) => b.account.id === loan)!;
+    expect([bal.native, bal.mirrorOf]).toEqual([250_000_00, null]);
+  });
 });
 
 describe('banks and multi-currency bank accounts (schema v5)', () => {

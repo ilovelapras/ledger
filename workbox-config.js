@@ -5,6 +5,8 @@ module.exports = {
   globPatterns: ['**/*.{html,js,css,wasm,json,png,ico,ttf,otf,woff,woff2}'],
   globIgnores: ['_headers', 'sw.js', 'workbox-*.js'],
   swDest: 'dist/sw.js',
+  // New cache name = every file is fetched again with the current headers (v2: COEP require-corp for Safari).
+  cacheId: 'ledger-v2',
   // The SQLite wasm and the JS bundle are large.
   maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
   navigateFallback: '/index.html',

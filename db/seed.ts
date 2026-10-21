@@ -87,9 +87,9 @@ export const ACCOUNT_GROUPS = [
   { key: 'others', label: 'Others', type: 'asset', subtype: 'general', icon: '📁' },
 ] as const satisfies readonly { key: string; label: string; type: AccountType; subtype: AccountSubtype; icon: string }[];
 
-/** Groups that hold a bank balance, and the card groups that must be mapped to one of them. */
+/** Groups that hold a bank balance, and the card and loan groups that must be mapped to one of them. */
 export const BANK_GROUPS: readonly string[] = ['accounts', 'joint', 'savings'];
-export const BANK_LINKED_GROUPS: readonly string[] = ['card', 'debit_card'];
+export const BANK_LINKED_GROUPS: readonly string[] = ['card', 'debit_card', 'loan'];
 /** Groups that may optionally be linked to a bank account (e.g. the account an investment pays out to). */
 export const OPTIONAL_BANK_GROUPS: readonly string[] = ['investments'];
 
