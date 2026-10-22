@@ -6,7 +6,7 @@ import { startEmptyBooks } from '../../db/sync';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
 import { errorMessage, useMutation } from '../../hooks/useLedger';
 import { isGoogleConfigured, signInWithGoogle, signOutOfGoogle } from '../../utils/googleAuth';
-import { cloudHasBooks } from '../../utils/sync';
+import { cloudHasBooks, type Resolution } from '../../utils/sync';
 import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
 import { MM } from '../../components/mm/theme';
 
@@ -40,15 +40,15 @@ export default function StorageSettings() {
         // First connection: this phone's data goes to the account (or the user picks a copy if it has one).
         updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: true });
       } else {
-        // Each account has its own books: load the new account's, or start empty books for a never-used one
-        // (the previous account's books were saved to it above).
+        // Each account has its own books; the previous account's were saved to it above. Ask which books to use.
         updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: false });
         refresh();
-        if (!(await cloudHasBooks())) {
+        const choice = await askSwitch(email, await cloudHasBooks());
+        if (choice === 'empty') {
           if (mutate((d) => (startEmptyBooks(d), true))) router.replace('/onboarding');
           return;
         }
-        await sync('cloud');
+        await sync(choice);
         refresh();
         return;
       }
@@ -131,6 +131,43 @@ export default function StorageSettings() {
       ) : null}
     </ScrollView>
   );
+}
+
+/** Switching to another account: 'empty' = start new books, 'local' = this phone's books go to the account, 'cloud' = load the account's. */
+function askSwitch(email: string, hasBooks: boolean): Promise<'empty' | Resolution> {
+  return new Promise((resolve) => {
+    const ask = () =>
+      hasBooks
+        ? Alert.alert(
+            'Switch Google account',
+            `${email} already has Ledger data.`,
+            [
+              { text: 'Load its data', onPress: () => resolve('cloud') },
+              { text: "Overwrite it with this phone's data", style: 'destructive', onPress: confirmOverwrite },
+            ],
+            { cancelable: false }
+          )
+        : Alert.alert(
+            'Switch Google account',
+            `${email} has no Ledger data yet.`,
+            [
+              { text: 'Start empty', onPress: () => resolve('empty') },
+              { text: "Copy this phone's data", onPress: () => resolve('local') },
+            ],
+            { cancelable: false }
+          );
+    const confirmOverwrite = () =>
+      Alert.alert(
+        'Are you sure?',
+        `The data in ${email} is replaced by this phone's data. This cannot be undone.`,
+        [
+          { text: 'Cancel', style: 'cancel', onPress: ask },
+          { text: 'Overwrite', style: 'destructive', onPress: () => resolve('local') },
+        ],
+        { cancelable: false }
+      );
+    ask();
+  });
 }
 
 function Option({ icon, title, sub, selected, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; selected: boolean; onPress: () => void }) {

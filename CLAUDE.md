@@ -168,8 +168,9 @@ app/
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-> **At the start of the next session: show the user steps 1–4 below (the free plan, decided 2026-10-22) and ask them to
-> verify it before starting any of it.** Then remove this note.
+**Done 2026-10-23:** More tab version line + Check for updates (step 1, `npm run release` and CI still to do); step 2 (Drive
+sync on Android: Google Cloud set up, sign-in works); new app icon (`assets/app-logo.png` master, APK build 93d9db48, 1.1.0).
+Next: finish step 1, test account switching, then step 3.
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
@@ -215,6 +216,10 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 
 ## Cloud storage (More → Data storage)
 - The user chooses **On this device** (default) or **Google Drive**; Drive can be switched to another Google account.
+  Each account has its own books. Switching first pushes unsynced changes to the current account (refused if that fails),
+  then asks: account with data → Load its data / Overwrite it with this phone's data (confirmed); never-used account →
+  Start empty (`startEmptyBooks`, keeps passcode settings, → onboarding) / Copy this phone's data. The first connection from
+  "On this device" uploads, or shows the conflict prompt if the account has data. `decideSync(…, prefer)` applies the choice.
 - Whole-database snapshot (`db/sync.ts`, same data as a backup + version) in the account's hidden `appDataFolder` as `ledger-sync.json`;
   version/device id are in the Drive file's `appProperties`, so checking for changes needs no download.
 - `domain/sync.ts` `decideSync` (tested) → none / push / pull / conflict (both sides changed: user picks a copy).
@@ -226,7 +231,9 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**
   (its id goes in `app.json` `expo.extra.google.webClientId`). For a future native iOS build add an iOS client and the config plugin
   with `iosUrlScheme`. The web build has no Drive sync yet (`utils/googleAuth.web.ts`).
-- **Not yet verified against real Google.**
+- Google Cloud set up 2026-10-23 (project "Ledger", published "In production", brand verification not done and not
+  needed). Web client id is in `app.json`; privacy/terms page `public/privacy.html` for the consent screen.
+  Sign-in verified on Android; account switching not yet tested on a phone.
 
 ## Free Tier Constraints
 - EAS Build free plan: up to 15 Android (and 15 iOS) builds, low priority, 45-min timeout. Code-only changes: `eas update`

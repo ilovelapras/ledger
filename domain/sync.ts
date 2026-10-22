@@ -18,7 +18,15 @@ export interface LocalSyncState {
 
 export type SyncAction = 'none' | 'push' | 'pull' | 'conflict';
 
-export function decideSync(local: LocalSyncState, cloud: CloudHead | null): SyncAction {
+/** `prefer` is the user's choice of copy (conflict prompt, account switch): it wins whenever there is something to do. */
+export function decideSync(local: LocalSyncState, cloud: CloudHead | null, prefer?: 'local' | 'cloud'): SyncAction {
+  const action = decide(local, cloud);
+  if (!prefer || action === 'none') return action;
+  if (prefer === 'local') return 'push';
+  return cloud ? 'pull' : action;
+}
+
+function decide(local: LocalSyncState, cloud: CloudHead | null): SyncAction {
   if (!cloud) return local.hasData || local.dirty ? 'push' : 'none';
   if (cloud.version === local.lastVersion) return local.dirty ? 'push' : 'none';
   // The cloud has changes this device has not seen (or was reset).

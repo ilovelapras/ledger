@@ -56,8 +56,7 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   if (!token) return 'signed-out';
 
   const head = await getCloudHead(token);
-  let action = decideSync({ dirty: state.dirty, lastVersion: state.lastVersion, hasData: hasLocalData(db) }, head);
-  if (action === 'conflict' && resolve) action = resolve === 'local' ? 'push' : 'pull';
+  const action = decideSync({ dirty: state.dirty, lastVersion: state.lastVersion, hasData: hasLocalData(db) }, head, resolve);
 
   if (action === 'conflict') return 'conflict';
   if (action === 'none') {
