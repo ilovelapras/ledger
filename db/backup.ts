@@ -4,7 +4,7 @@ import { getAllPaged, LedgerError, type Db } from './client';
 import { groupBankAccounts } from './banks';
 import { addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
 import { groupForSubtype } from './seed';
-import { getSettings } from './settings';
+import { getSetting, getSettings, setSetting } from './settings';
 
 // Every table of the current schema (a test checks none is missing). Foreign keys are off during restore,
 // so the order only matters for readability: parents before children.
@@ -34,6 +34,38 @@ export function exportBackup(db: Db): Backup {
   const tables = {} as Backup['tables'];
   for (const t of TABLES) tables[t] = getAllPaged<Record<string, unknown>>(db, `SELECT * FROM ${t} ORDER BY rowid`);
   return { app: 'ledger', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables };
+}
+
+/** Settings that belong to one device and survive a restore or pull (the PIN itself lives in SecureStore, not in backups). */
+export const DEVICE_SETTINGS = ['passcode_enabled', 'biometric_enabled'] as const;
+
+/** Runs `replace` (restore, pull, erase) and puts this device's own settings back afterwards. */
+export function keepingDeviceSettings(db: Db, replace: () => void): void {
+  const keep = DEVICE_SETTINGS.map((k) => [k, getSetting(db, k)] as const);
+  replace();
+  for (const [k, v] of keep) {
+    if (v == null) db.runSync('DELETE FROM settings WHERE key = ?', [k]);
+    else setSetting(db, k, v);
+  }
+}
+
+/** Parses the text of a backup file (as saved by Backup, possibly with a byte-order mark added by another app). */
+export function parseBackupFile(text: string): Backup {
+  let data: unknown;
+  try {
+    data = JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    throw new LedgerError('This is not a Ledger backup file.');
+  }
+  const b = data as Backup;
+  if (!b || b.app !== 'ledger' || typeof b.tables !== 'object') throw new LedgerError('This is not a Ledger backup file.');
+  return b;
+}
+
+/** Restore from a backup file: replaces the books but keeps this device's passcode / Face ID settings
+ *  (a backup from a phone with a passcode would otherwise lock out a phone that has no PIN saved). */
+export function restoreBackupOnDevice(db: Db, data: unknown): void {
+  keepingDeviceSettings(db, () => restoreBackup(db, data));
 }
 
 /** Replace everything with the backup's contents, atomically. */

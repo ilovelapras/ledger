@@ -3,18 +3,16 @@ import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import * as DocumentPicker from 'expo-document-picker';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { today } from '../../domain/dates';
 import { CURRENCIES } from '../../domain/money';
-import { exportBackup, journalCsv, resetAll, restoreBackup } from '../../db/backup';
+import { journalCsv, resetAll } from '../../db/backup';
 import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
-import { readPickedText } from '../../utils/readPicked';
 import { shareTextFile } from '../../utils/share';
 import { loadSyncState } from '../../utils/syncState';
 
@@ -53,31 +51,6 @@ export default function More() {
     } finally {
       setChecking(false);
     }
-  };
-
-  const backup = () => shareTextFile(`ledger-backup-${today()}.json`, JSON.stringify(exportBackup(db)), 'json');
-
-  const restore = async () => {
-    const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'public.json', '*/*'], copyToCacheDirectory: true });
-    if (picked.canceled || !picked.assets?.[0]) return;
-    let data: unknown;
-    try {
-      const text = await readPickedText(picked.assets[0].uri);
-      data = JSON.parse(text.replace(/^﻿/, ''));
-    } catch (e) {
-      Alert.alert('Restore failed', `Could not read "${picked.assets[0].name}": ${e instanceof Error ? e.message : String(e)}`);
-      return;
-    }
-    Alert.alert('Replace all data?', 'Everything in the app is replaced by the backup. Photos are not part of backups.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Replace',
-        style: 'destructive',
-        onPress: () => {
-          if (mutate((d) => (restoreBackup(d, data), true), 'Restore failed')) Alert.alert('Restored', 'Your backup has been restored.');
-        },
-      },
-    ]);
   };
 
   const reset = () =>
@@ -129,8 +102,7 @@ export default function More() {
 
       <Section title="Data">
         <Item icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
-        <Item icon="cloud-upload-outline" label="Backup (save to Files / iCloud)" onPress={backup} />
-        <Item icon="cloud-download-outline" label="Restore from backup" onPress={restore} />
+        <Item icon="save-outline" label="Backup & restore" onPress={() => router.push('/settings/backup')} />
         <Item
           icon="document-text-outline"
           label="Export all to CSV (Excel)"

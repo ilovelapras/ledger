@@ -1,13 +1,13 @@
 import { buildOpeningBalance, buildPayment, buildReceipt, buildTransfer } from '../../domain/posting';
 import type { Account } from '../../domain/types';
 import { createAccount, getAccountByCode, listAccounts, requireAccountByCode, deleteAccount } from '../accounts';
-import { exportBackup, journalCsv, resetAll, restoreBackup } from '../backup';
+import { exportBackup, journalCsv, parseBackupFile, resetAll, restoreBackup, restoreBackupOnDevice } from '../backup';
 import type { Db } from '../client';
 import { completeReconciliation, setCleared, unreconciledLines, undoLastReconciliation } from '../reconcile';
 import { bookRate, getAccountLedger, getBalanceSheet, getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { SYSTEM_CODES } from '../seed';
-import { getSettings, setBaseCurrency, setSetting } from '../settings';
+import { getSetting, getSettings, setBaseCurrency, setSetting } from '../settings';
 import { ensurePayee } from '../payees';
 import {
   createTransaction,
@@ -348,5 +348,23 @@ describe('backup', () => {
   it('rejects files that are not backups', () => {
     const { db } = setup();
     expect(() => restoreBackup(db, { hello: 1 })).toThrow(/not a Ledger backup/);
+    expect(() => parseBackupFile('not json')).toThrow(/not a Ledger backup/);
+    expect(() => parseBackupFile('{"app":"other"}')).toThrow(/not a Ledger backup/);
+  });
+
+  it('restores a saved backup file on another phone, keeping that phone’s passcode setting', () => {
+    const { db, a } = setup();
+    seedActivity(db, a);
+    setSetting(db, 'passcode_enabled', '1');
+    // What Backup writes, as it may come back from another app (with a byte-order mark).
+    const file = '﻿' + JSON.stringify(exportBackup(db));
+    const tbBefore = getTrialBalance(db, '2026-12-31');
+
+    const phone = createTestDb();
+    restoreBackupOnDevice(phone, parseBackupFile(file));
+    expect(getTrialBalance(phone, '2026-12-31')).toEqual(tbBefore);
+    expect(listTransactions(phone)).toHaveLength(6);
+    // This phone has no PIN saved: the backup's passcode setting must not lock it.
+    expect(getSetting(phone, 'passcode_enabled')).toBe('0');
   });
 });

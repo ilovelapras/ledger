@@ -52,6 +52,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings/favorites" options={{ title: 'Favourites' }} />
             <Stack.Screen name="settings/passcode" options={{ title: 'Passcode' }} />
             <Stack.Screen name="settings/storage" options={{ title: 'Data storage' }} />
+            <Stack.Screen name="settings/backup" options={{ title: 'Backup & restore' }} />
           </Stack>
         </LockGate>
       </SQLiteProvider>

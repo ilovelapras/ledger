@@ -109,7 +109,8 @@ app/
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
-├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, backup/restore, CSV, erase
+├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, Backup & restore, CSV, erase,
+│                               Check for updates + version line (native only)
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=
 ├── transaction/[id].tsx        Edit in place, Copy, Delete, photo viewer
 ├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button
@@ -117,7 +118,8 @@ app/
 ├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
 ├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
-└── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive)
+└── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive),
+                                backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`)
 ```
 
 ## Code layout
