@@ -109,7 +109,7 @@ app/
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
-├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, Backup & restore, CSV, erase,
+├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=
 ├── transaction/[id].tsx        Edit in place, Copy, Delete, photo viewer
@@ -207,7 +207,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 5. Still to do from testing: check the keypad bottom row on a real Android phone and iPhone (only verified in code + web);
    manual pass of the iPhone web app.
 6. Security fixes from the review: cover the screen on `inactive` (app-switcher snapshot), PIN retry delay, delete the temp backup
-   file after sharing, validate attachment file names on restore, escape `= + - @` in CSV export. Later: encrypted backups/snapshots.
+   file after sharing, validate attachment file names on restore. Later: encrypted backups/snapshots.
 7. Code-health phases 3–6 (plan in `~/.claude/plans/can-you-read-my-fizzy-lecun.md` history): semantic theme tokens + shared UI
    primitives (prerequisite for dark mode), split `EntryForm` (667 lines) and `(tabs)/index.tsx`, move form/aggregation rules into
    `domain/`, data-driven account-group capabilities instead of `'card'`/`'debit_card'` checks, per-table query invalidation,

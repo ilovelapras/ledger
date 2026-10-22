@@ -7,7 +7,8 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { today } from '../../domain/dates';
 import { CURRENCIES } from '../../domain/money';
-import { journalCsv, resetAll } from '../../db/backup';
+import { resetAll } from '../../db/backup';
+import { transactionsCsv } from '../../db/stats';
 import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
@@ -104,9 +105,10 @@ export default function More() {
         <Item icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
         <Item icon="save-outline" label="Backup & restore" onPress={() => router.push('/settings/backup')} />
         <Item
-          icon="document-text-outline"
-          label="Export all to CSV (Excel)"
-          onPress={() => shareTextFile(`ledger-all-${today()}.csv`, journalCsv(db, '1900-01-01', '2999-12-31'), 'csv')}
+          icon="grid-outline"
+          label="Export to spreadsheet"
+          sub="Transactions for Excel or Google Sheets"
+          onPress={() => shareTextFile(`ledger-transactions-${today()}.csv`, transactionsCsv(db), 'csv')}
         />
         <Item icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>
@@ -187,13 +189,16 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Item({ icon, label, value, onPress, danger }: { icon: IconName; label: string; value?: string; onPress: () => void; danger?: boolean }) {
+function Item({ icon, label, sub, value, onPress, danger }: { icon: IconName; label: string; sub?: string; value?: string; onPress: () => void; danger?: boolean }) {
   return (
     <Pressable onPress={onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
       <Ionicons name={icon} size={20} color={danger ? MM.expense : '#374151'} />
-      <Text className="ml-3 flex-1 text-[15px]" style={{ color: danger ? MM.expense : '#111827' }}>
-        {label}
-      </Text>
+      <View className="ml-3 flex-1">
+        <Text className="text-[15px]" style={{ color: danger ? MM.expense : '#111827' }}>
+          {label}
+        </Text>
+        {sub ? <Text className="text-xs text-gray-500">{sub}</Text> : null}
+      </View>
       {value ? <Text className="mr-1 text-sm text-gray-500">{value}</Text> : null}
       <Ionicons name="chevron-forward" size={16} color="#9ca3af" />
     </Pressable>

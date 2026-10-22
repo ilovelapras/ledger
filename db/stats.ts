@@ -1,8 +1,11 @@
 // Read models for the Money Manager screens. Income/expense figures come from posted entries on
 // income/expense accounts, so they always agree with the Profit & Loss.
 
+import { toDecimalString } from '../domain/money';
 import type { ExpenseScope, TxKind } from '../domain/types';
+import { toCsv } from './backup';
 import type { Db, Param } from './client';
+import { getSettings } from './settings';
 
 export interface DayTotals {
   date: string;
@@ -197,6 +200,46 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
      ORDER BY t.date DESC, COALESCE(t.time, '') DESC, t.id DESC${f.limit ? ' LIMIT ?' : ''}`,
     f.limit ? [...params, f.limit] : params
   );
+}
+
+const KIND_LABEL: Partial<Record<TxKind, string>> = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' };
+
+/** "Export to spreadsheet": one row per transaction, like Money Manager's Excel export (oldest first). */
+export function transactionsCsv(db: Db): string {
+  const base = getSettings(db).baseCurrency;
+  const span = db.getFirstSync<{ first: string | null; last: string | null }>(
+    `SELECT MIN(date) AS first, MAX(date) AS last FROM transactions WHERE status = 'posted' AND kind <> 'opening'`,
+    []
+  );
+  const rows: TxRow[] = [];
+  // A year at a time: each query result must stay small on the web build (1 MB per result).
+  if (span?.first && span.last) {
+    for (let y = Number(span.first.slice(0, 4)); y <= Number(span.last.slice(0, 4)); y++) {
+      rows.push(...listTxRows(db, { from: `${y}-01-01`, to: `${y}-12-31` }).reverse());
+    }
+  }
+  return toCsv([
+    ['Date', 'Time', 'Type', 'Account', 'Category', 'Subcategory', 'To account', 'Amount', 'Currency', `Amount (${base})`, 'Note', 'Description', 'For'],
+    ...rows.map((r) => {
+      const transfer = r.kind === 'transfer';
+      const sub = !transfer && r.parent_category_name != null;
+      return [
+        r.date,
+        r.time ?? '',
+        KIND_LABEL[r.kind] ?? r.kind,
+        r.account_name,
+        transfer ? '' : sub ? r.parent_category_name : r.category_name,
+        sub ? r.category_name : '',
+        transfer ? r.category_name : '',
+        toDecimalString(Math.abs(r.native_amount), r.account_currency),
+        r.account_currency,
+        toDecimalString(r.amount, base),
+        r.description,
+        r.memo ?? '',
+        r.kind === 'payment' ? (r.scope === 'household' ? 'Household' : 'Personal') : '',
+      ];
+    }),
+  ]);
 }
 
 /** Spending per money account in a period (Summary tab); a bank account's currencies count as one account. */

@@ -132,7 +132,9 @@ export function resetAll(db: Db): void {
 }
 
 function csvCell(v: unknown): string {
-  const s = v == null ? '' : String(v);
+  let s = v == null ? '' : String(v);
+  // Excel runs text starting with = + - @ as a formula: a note like "=HYPERLINK(...)" must stay text. Numbers are left alone.
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

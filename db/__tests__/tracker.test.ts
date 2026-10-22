@@ -28,7 +28,7 @@ import { getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { getSetting, setSetting } from '../settings';
 import { applySnapshot, buildSnapshot, hasLocalData, startEmptyBooks } from '../sync';
-import { categoryTotals, dailyTotals, listTxRows, noteTotals, spendingByAccount, sumTotals } from '../stats';
+import { categoryTotals, dailyTotals, listTxRows, noteTotals, spendingByAccount, sumTotals, transactionsCsv } from '../stats';
 import { createTransaction, getTransaction, toInput, updateTransaction, voidTransaction } from '../transactions';
 import { addCreditCard, createTestDb } from './testDb';
 
@@ -698,6 +698,20 @@ describe('stats and budgets', () => {
     expect(listTxRows(db, { from: '2026-10-01', to: '2026-10-31' })).toHaveLength(3);
     expect(dailyTotals(db, '2026-10-02', '2026-10-02')[0].expense).toBe(1800);
     expect(getTrialBalance(db, '2026-12-31').balanced).toBe(true);
+  });
+
+  it('Export to spreadsheet: one row per transaction, oldest first, no deleted ones, formulas kept as text', () => {
+    const { db, a } = activity();
+    createRepeatingFree(db, expense(a, '1010', '5011', '3', '2025-12-31', '=HYPERLINK("x")'));
+    const dinner = listTxRows(db, { from: '2026-10-01', to: '2026-10-31' }).find((r) => r.description === 'Dinner')!;
+    voidTransaction(db, dinner.id, 'Deleted');
+
+    const lines = transactionsCsv(db).trimEnd().split('\r\n');
+    expect(lines[0]).toBe('Date,Time,Type,Account,Category,Subcategory,To account,Amount,Currency,Amount (SGD),Note,Description,For');
+    expect(lines).toHaveLength(1 + 4); // no Dinner, no opening balances
+    expect(lines[1]).toBe(`2025-12-31,,Expense,Cash,Food,Groceries,,3.00,SGD,3.00,"'=HYPERLINK(""x"")",,Personal`);
+    expect(lines.some((l) => l.includes('Income') && l.includes('Oct pay') && l.includes('5000.00'))).toBe(true);
+    expect(lines.some((l) => l.includes('Dinner'))).toBe(false);
   });
 
   it('budgets: default, monthly override, over-budget', () => {
