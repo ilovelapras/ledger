@@ -7,7 +7,8 @@
 - **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = installable web app (PWA) on Cloudflare
   (Workers static assets, `wrangler.jsonc`, SPA fallback) at https://ledger-aerodactyl21.looiskylar.workers.dev (free, no 7-day
   re-signing; Safari → Share → Add to Home Screen). `npm run deploy:web` builds + deploys. Expo project: @aerodactyl21/ledger. Code-only Android
-  changes ship with `eas update` (expo-updates); native changes need a new APK
+  changes ship with `eas update` (expo-updates) and the user applies them with More → Check for updates (see Shipping updates);
+  native changes need a new APK
 
 ## User Requirements
 - **What it is**: A personal expense tracker that works like **Money Manager (Realbyte)**
@@ -170,9 +171,10 @@ app/
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-**Done 2026-10-23:** More tab version line + Check for updates (step 1, `npm run release` and CI still to do); step 2 (Drive
-sync on Android: Google Cloud set up, sign-in works); new app icon (`assets/app-logo.png` master, APK build 93d9db48, 1.1.0).
-Next: finish step 1, test account switching, then step 3.
+**Done 2026-10-23:** More tab version line + Check for updates (step 1; updating is now the user pressing Check for updates, see
+Shipping updates; `npm run release` and CI still to do); step 2 (Drive sync on Android: Google Cloud set up, sign-in works);
+new app icon (`assets/app-logo.png` master, APK build 93d9db48, 1.1.0); account switching choices; Backup & restore screen;
+readable Drive errors; Export to spreadsheet. Pushed to `master`. Next: test account switching on the phone, then step 3.
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
@@ -237,12 +239,27 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   needed). Web client id is in `app.json`; privacy/terms page `public/privacy.html` for the consent screen.
   Sign-in verified on Android; account switching not yet tested on a phone.
 
+## Shipping updates (how the user gets changes)
+**The user updates the Android app themselves: More → Check for updates → Restart.** After every code change:
+1. `npm test` + `npx tsc --noEmit`, commit.
+2. Android: `npx eas-cli update --channel preview --environment preview -m "…" --non-interactive` (JS/config only; no APK).
+3. iPhone web app: `npm run deploy:web` (it updates itself on the next open; the home-screen icon only changes after re-adding it).
+4. Tell the user: "Update ready: More → Check for updates → Restart" (and to reopen the iPhone web app).
+- Check for updates (`app/(tabs)/more.tsx`, expo-updates `checkForUpdateAsync` / `fetchUpdateAsync` / `reloadAsync`) says
+  "Up to date" or offers Restart; the line under More shows "Ledger 1.1.0 · update <date>" or "· built-in" (the APK's own code).
+  Without the button an update only applies on the second launch after it was downloaded (force stop → open, twice).
+- Updates only reach an APK with the same runtime (= `expo.version`, now 1.1.0). Native changes (new module/plugin, icon, splash,
+  permissions) → bump `expo.version`, build a new APK (`npx eas-cli build -p android --profile preview`), user installs it **over**
+  the old one (never uninstall: that erases the data). An APK at an older version gets no updates at all.
+- If the user says an update "isn't there": check Settings → Apps → Ledger version / the More footer line, not the features
+  (OTA features look the same on old and new APKs).
+
 ## Free Tier Constraints
 - EAS Build free plan: up to 15 Android (and 15 iOS) builds, low priority, 45-min timeout. Code-only changes: `eas update`
   (unlimited) to channel `preview`; runtime = app version, so **bump `expo.version` whenever native code/plugins change**.
 - Cloudflare Workers static assets: free; deployed with `npm run deploy:web` (`wrangler.jsonc`).
 - Apple: no paid account, so no native iOS build (free Apple ID apps expire after 7 days) — iPhone uses the web app.
-- With "On this device" storage the data is only on the phone: back up from More → Backup regularly (photos are not in backups, nor in Drive sync).
+- With "On this device" storage the data is only on the phone: back up from More → Backup & restore regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
 - Web build: `expo-sqlite` web is alpha. `patches/expo-sqlite+57.0.3.patch` (applied by `postinstall`) fixes its worker writing the
