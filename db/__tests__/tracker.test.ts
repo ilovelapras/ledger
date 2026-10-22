@@ -27,7 +27,7 @@ import { createInstallments, createRepeating, listRecurrences, postDueRecurrence
 import { getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { getSetting, setSetting } from '../settings';
-import { applySnapshot, buildSnapshot, hasLocalData } from '../sync';
+import { applySnapshot, buildSnapshot, hasLocalData, startEmptyBooks } from '../sync';
 import { categoryTotals, dailyTotals, listTxRows, noteTotals, spendingByAccount, sumTotals } from '../stats';
 import { createTransaction, getTransaction, toInput, updateTransaction, voidTransaction } from '../transactions';
 import { addCreditCard, createTestDb } from './testDb';
@@ -781,5 +781,21 @@ describe('cloud sync snapshots', () => {
 
   it('rejects files that are not sync snapshots', () => {
     expect(() => applySnapshot(createTestDb(), { app: 'other' })).toThrow();
+  });
+
+  it('starts empty books for a new account but keeps this device’s lock settings', () => {
+    const { db, a } = setup();
+    createTransaction(db, {
+      date: '2026-10-01',
+      kind: 'payment',
+      description: 'Lunch',
+      entries: buildPayment({ baseCurrency: 'SGD', money: a('1010'), lines: [{ account: a('5012'), amount: 1250 }] }),
+    });
+    setSetting(db, 'passcode_enabled', '1');
+    startEmptyBooks(db);
+    expect(hasLocalData(db)).toBe(false);
+    expect(getSetting(db, 'onboarded')).toBeNull();
+    expect(getSetting(db, 'passcode_enabled')).toBe('1');
+    expect(getAccountByCode(db, '1010')).toBeTruthy();
   });
 });

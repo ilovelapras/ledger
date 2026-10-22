@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { resetAll } from '../../db/backup';
-import { migrate } from '../../db/schema';
+import { startEmptyBooks } from '../../db/sync';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
 import { errorMessage, useMutation } from '../../hooks/useLedger';
 import { isGoogleConfigured, signInWithGoogle, signOutOfGoogle } from '../../utils/googleAuth';
@@ -41,15 +40,13 @@ export default function StorageSettings() {
         // First connection: this phone's data goes to the account (or the user picks a copy if it has one).
         updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: true });
       } else {
-        // Each account has its own books: load the new account's, or ask how to start an empty one.
+        // Each account has its own books: load the new account's, or start empty books for a never-used one
+        // (the previous account's books were saved to it above).
         updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: false });
         refresh();
         if (!(await cloudHasBooks())) {
-          if (await askStartEmpty(email)) {
-            if (mutate((d) => (resetAll(d), migrate(d), true))) router.replace('/onboarding');
-            return;
-          }
-          updateSyncState({ dirty: true });
+          if (mutate((d) => (startEmptyBooks(d), true))) router.replace('/onboarding');
+          return;
         }
         await sync('cloud');
         refresh();
@@ -133,21 +130,6 @@ export default function StorageSettings() {
         </>
       ) : null}
     </ScrollView>
-  );
-}
-
-/** A newly connected account has no books yet: true = start empty, false = copy this phone's data into it. */
-function askStartEmpty(email: string): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(
-      'New Google account',
-      `${email} has no Ledger data yet. Your previous account's data stays in that account's Google Drive.`,
-      [
-        { text: 'Start empty', onPress: () => resolve(true) },
-        { text: "Copy this phone's data", onPress: () => resolve(false) },
-      ],
-      { cancelable: false }
-    )
   );
 }
 

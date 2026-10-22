@@ -1,7 +1,8 @@
 // Snapshots used for cloud sync: the same data as a backup, plus the version it was made at.
 
 import type { Db } from './client';
-import { exportBackup, restoreBackup, type Backup } from './backup';
+import { exportBackup, resetAll, restoreBackup, type Backup } from './backup';
+import { migrate } from './schema';
 import { getSetting, setSetting } from './settings';
 
 /** Settings that belong to one device and must survive a pull (the PIN itself lives in SecureStore). */
@@ -29,6 +30,14 @@ export function applySnapshot(db: Db, snap: unknown): void {
     if (v == null) db.runSync('DELETE FROM settings WHERE key = ?', [k]);
     else setSetting(db, k, v);
   }
+}
+
+/** Erases the books for a Google account that has none yet (the app then shows onboarding). Keeps device settings. */
+export function startEmptyBooks(db: Db): void {
+  const keep = DEVICE_SETTINGS.map((k) => [k, getSetting(db, k)] as const);
+  resetAll(db);
+  migrate(db);
+  for (const [k, v] of keep) if (v != null) setSetting(db, k, v);
 }
 
 export function hasLocalData(db: Db): boolean {
