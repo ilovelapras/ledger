@@ -41,6 +41,13 @@ export function syncNow(db: Db, resolve?: Resolution): Promise<SyncResult> {
   return current;
 }
 
+/** Whether the connected Google account already holds a copy of the books. */
+export async function cloudHasBooks(): Promise<boolean> {
+  const token = await getAccessToken();
+  if (!token) throw new Error('Signed out of Google.');
+  return (await getCloudHead(token)) != null;
+}
+
 async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   const state = loadSyncState();
   if (state.mode !== 'gdrive') return 'off';

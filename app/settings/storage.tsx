@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { resetAll } from '../../db/backup';
+import { migrate } from '../../db/schema';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
-import { errorMessage } from '../../hooks/useLedger';
+import { errorMessage, useMutation } from '../../hooks/useLedger';
 import { isGoogleConfigured, signInWithGoogle, signOutOfGoogle } from '../../utils/googleAuth';
+import { cloudHasBooks } from '../../utils/sync';
 import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
 import { MM } from '../../components/mm/theme';
 
 export default function StorageSettings() {
   const sync = useSync();
+  const mutate = useMutation();
   const { busy, error } = useSyncStatus();
   const [state, setState] = useState(loadSyncState);
   const [signingIn, setSigningIn] = useState(false);
@@ -19,10 +24,37 @@ export default function StorageSettings() {
   const connect = async () => {
     setSigningIn(true);
     try {
+      const switching = state.mode === 'gdrive';
+      // Switching accounts: first save unsynced changes to the current one, so they are not lost or carried over.
+      if (switching && loadSyncState().dirty) {
+        const r = await sync();
+        if (r !== 'pushed' && r !== 'in-sync') {
+          Alert.alert('Not switched', `Your latest changes could not be saved to ${state.email ?? 'Google Drive'} yet. Check the connection and try again.`);
+          return;
+        }
+      }
       const email = await signInWithGoogle();
       if (!email) return;
-      // A different account starts from scratch: nothing has been synced with it yet.
-      updateSyncState({ mode: 'gdrive', email, lastVersion: email === state.email ? state.lastVersion : 0, dirty: email !== state.email });
+      if (email === state.email) {
+        updateSyncState({ mode: 'gdrive' });
+      } else if (!switching) {
+        // First connection: this phone's data goes to the account (or the user picks a copy if it has one).
+        updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: true });
+      } else {
+        // Each account has its own books: load the new account's, or ask how to start an empty one.
+        updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: false });
+        refresh();
+        if (!(await cloudHasBooks())) {
+          if (await askStartEmpty(email)) {
+            if (mutate((d) => (resetAll(d), migrate(d), true))) router.replace('/onboarding');
+            return;
+          }
+          updateSyncState({ dirty: true });
+        }
+        await sync('cloud');
+        refresh();
+        return;
+      }
       refresh();
       await sync();
       refresh();
@@ -101,6 +133,21 @@ export default function StorageSettings() {
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** A newly connected account has no books yet: true = start empty, false = copy this phone's data into it. */
+function askStartEmpty(email: string): Promise<boolean> {
+  return new Promise((resolve) =>
+    Alert.alert(
+      'New Google account',
+      `${email} has no Ledger data yet. Your previous account's data stays in that account's Google Drive.`,
+      [
+        { text: 'Start empty', onPress: () => resolve(true) },
+        { text: "Copy this phone's data", onPress: () => resolve(false) },
+      ],
+      { cancelable: false }
+    )
   );
 }
 
