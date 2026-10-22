@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { today } from '../../domain/dates';
 import { CURRENCIES } from '../../domain/money';
 import { exportBackup, journalCsv, resetAll, restoreBackup } from '../../db/backup';
@@ -27,6 +28,32 @@ export default function More() {
   const storageLabel = sync.mode === 'gdrive' ? sync.email ?? 'Google Drive' : 'This device';
   const locked = useLedgerQuery(hasEntries, []);
   const [sheet, setSheet] = useState<'currency' | 'monthStart' | 'weekStart' | null>(null);
+
+  const [checking, setChecking] = useState(false);
+
+  const checkForUpdate = async () => {
+    if (checking) return;
+    if (!Updates.isEnabled) {
+      Alert.alert('Updates', 'Updates are not available in this build (e.g. Expo Go).');
+      return;
+    }
+    setChecking(true);
+    try {
+      if (!(await Updates.checkForUpdateAsync()).isAvailable) {
+        Alert.alert('Up to date', 'You have the latest version.');
+        return;
+      }
+      await Updates.fetchUpdateAsync();
+      Alert.alert('Update ready', 'Restart Ledger to use it.', [
+        { text: 'Later', style: 'cancel' },
+        { text: 'Restart', onPress: () => void Updates.reloadAsync() },
+      ]);
+    } catch (e) {
+      Alert.alert('Could not check for updates', e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const backup = () => shareTextFile(`ledger-backup-${today()}.json`, JSON.stringify(exportBackup(db)), 'json');
 
@@ -114,7 +141,12 @@ export default function More() {
       <Text className="px-6 pt-2 text-xs text-gray-500">
         Your data stays on this phone. Back up regularly: reinstalling a sideloaded app can erase it.
       </Text>
-      <Text className="mt-6 text-center text-xs text-gray-400">{`Ledger ${Constants.expoConfig?.version ?? ''}`}</Text>
+      {Platform.OS !== 'web' && (
+        <Section title="App">
+          <Item icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
+        </Section>
+      )}
+      <Text className="mt-6 text-center text-xs text-gray-400">{versionLabel()}</Text>
 
       <ChoiceSheet
         visible={sheet === 'currency'}
@@ -158,6 +190,15 @@ export default function More() {
       />
     </ScrollView>
   );
+}
+
+/** "Ledger 1.1.0 · update 23 Oct 2026", or "· built-in" while the APK's own code runs. */
+function versionLabel(): string {
+  const base = `Ledger ${Constants.expoConfig?.version ?? ''}`;
+  if (Platform.OS === 'web' || !Updates.isEnabled) return base;
+  if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${base} · built-in`;
+  const d = Updates.createdAt;
+  return `${base} · update ${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${d.getFullYear()}`;
 }
 
 function ordinal(n: number): string {
