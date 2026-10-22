@@ -12,10 +12,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#5C0C12",
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ilovelapras.ledger",
@@ -57,7 +55,7 @@
     "scheme": "ledger",
     "extra": {
       "google": {
-        "webClientId": ""
+        "webClientId": "231676778977-qut1hmlndgpiugvkt9d7pu8t8k24ekvf.apps.googleusercontent.com"
       },
       "router": {},
       "eas": {
