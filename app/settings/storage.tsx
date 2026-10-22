@@ -27,9 +27,11 @@ export default function StorageSettings() {
       // Switching accounts: first save unsynced changes to the current one, so they are not lost or carried over.
       if (switching && loadSyncState().dirty) {
         const r = await sync();
+        // A conflict shows its own "which copy" prompt: settle that first.
+        if (r === 'conflict') return;
         if (r !== 'pushed' && r !== 'in-sync') {
-          Alert.alert('Not switched', `Your latest changes could not be saved to ${state.email ?? 'Google Drive'} yet. Check the connection and try again.`);
-          return;
+          const why = useSyncStatus.getState().error ?? 'Check your connection.';
+          if (!(await askSwitchUnsaved(state.email ?? 'Google Drive', why))) return;
         }
       }
       const email = await signInWithGoogle();
@@ -130,6 +132,22 @@ export default function StorageSettings() {
         </>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** The latest changes could not be saved to the current account (e.g. its storage is full): switch anyway? */
+function askSwitchUnsaved(email: string, why: string): Promise<boolean> {
+  return new Promise((resolve) =>
+    Alert.alert(
+      `Couldn't save to ${email}`,
+      `${why}\n\nYour latest changes are not in ${email}. You can still switch: to keep them, choose "Copy this phone's data" ` +
+        'for the new account, or make a backup first (More → Backup & restore).',
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Switch anyway', onPress: () => resolve(true) },
+      ],
+      { cancelable: false }
+    )
   );
 }
 

@@ -1,5 +1,6 @@
 // Minimal Google Drive REST client for one JSON file in the app's hidden appDataFolder.
 
+import { driveError } from '../domain/driveErrors';
 import type { CloudHead } from '../domain/sync';
 import type { Snapshot } from '../db/sync';
 import { forgetAccessToken } from './googleAuth';
@@ -29,7 +30,7 @@ async function call(token: string, url: string, init: RequestInit = {}): Promise
   }
   // An expired or revoked token: forget it so the next sync asks Google for a fresh one.
   if (res.status === 401) await forgetAccessToken(token);
-  if (!res.ok) throw new Error(`Google Drive error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw driveError(res.status, await res.text().catch(() => ''));
   return res;
 }
 
