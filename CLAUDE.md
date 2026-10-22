@@ -125,11 +125,14 @@ app/
 
 ## Code layout
 - `domain/` — pure TypeScript, unit-tested: `money`, `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
-  `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision)
+  `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision, `prefer` = user's chosen copy),
+  `driveErrors` (Drive HTTP errors → plain sentences: storage full, busy, signed out, no access, not found, Google down)
 - `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
   `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, plus v1 `reports`/`reconcile`/`payees`/`audit`;
   `schema` (migrations), `seed` (default chart, `ACCOUNT_GROUPS`, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
-  `sync` (snapshot build/apply)
+  `sync` (snapshot build/apply, `startEmptyBooks`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
+  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`DEVICE_SETTINGS` = passcode/Face ID stay per phone), `toCsv`
+  (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
 - `components/mm/` — Money Manager UI: `EntryForm` (Income/Expense/Transfer, keypad, category grid, repeat, instalments,
   favourites, photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
@@ -142,7 +145,7 @@ app/
       repeat, instalments, favourites, budgets, photos, passcode/Face ID, month/week start
 - [x] Screens: Trans. (5 views + search), Stats (pie/budget/note + drill-down), Accounts, More, entry form
 - [x] Credit Card / Debit Card accounts mapped to a bank (mandatory), Cards dropdown on the Accounts tab, debit cards mirror their bank
-- [x] Storage choice (device / Google Drive) and sync engine; sign-in moved to native Google sign-in. **Untested against real Google**
+- [x] Storage choice (device / Google Drive) and sync engine; sign-in moved to native Google sign-in; verified against real Google on Android 2026-10-23
 - [x] Code-health phases 1–2: atomic multi-step writes (`inTransaction`), sync races/timeouts/signed-out error, safe restore
       (balance check, old-backup upgrade, newer-DB guard), receipt photos stored by file name, schema v3 indexes, paged whole-table reads
 - [x] Restore from backup fixed (picked files outside the sandbox are read via legacy API / fetch)
@@ -167,34 +170,40 @@ app/
       the Google sign-in native module — Drive stays off until `webClientId` is set); web app redeployed
 - [x] iPhone web app fix (2026-10-22): COEP `require-corp` (Safari ignores `credentialless`); loans must be linked to a
       bank account and are listed under it with cards and investments; 114 tests
-- [ ] User testing on Android (APK 1.1.0 / Expo Go) — **current step**
+- [x] Round 5 (2026-10-22/23): Google Cloud set up (project "Ledger", in production, Web client id in `app.json`, privacy page
+      `public/privacy.html`), Drive sign-in works on Android; new app icon (`assets/app-logo.png` cropped to the red tile:
+      `assets/icon.png`, adaptive foreground on `#5C0C12`, favicon, `public/icon-*.png`; monochrome icon dropped); APK 1.1.0 rebuilt
+      (build 93d9db48, icon + client id built in, https://expo.dev/artifacts/eas/vikyXRMZptxcfDLlfS0Z1y2Zx16P6lEMQyTu3Twt9wg.apk);
+      More: version line + Check for updates; switching Google accounts (unsynced changes saved first, "Switch anyway" if that
+      fails; then Load its data / Overwrite it, or Start empty / Copy this phone's data); Backup & restore screen (restore keeps
+      this phone's passcode settings: fixed a lock-out); readable Drive errors; Export to spreadsheet (one row per transaction);
+      120 tests; pushed to `master`
+- [ ] User testing on Android (APK 1.1.0 build 93d9db48) — **current step**: account switching, storage-full message,
+      Backup & restore round trip, Export to spreadsheet in Excel
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-**Done 2026-10-23:** More tab version line + Check for updates (step 1; updating is now the user pressing Check for updates, see
-Shipping updates; `npm run release` and CI still to do); step 2 (Drive sync on Android: Google Cloud set up, sign-in works);
-new app icon (`assets/app-logo.png` master, APK build 93d9db48, 1.1.0); account switching choices; Backup & restore screen;
-readable Drive errors; Export to spreadsheet. Pushed to `master`. Next: test account switching on the phone, then step 3.
+**Next:** user tests round 5 on the phone (see Progress), then step 3 (Drive sync in the iPhone web app).
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
 (`webClientId` is `""`, so Data storage shows "not set up"; never tested against real Google) and absent from the web app; the
 manual More → Backup works on both (Android share sheet → Drive app; iPhone download → Files / iCloud Drive). The phone was on
-APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and updates work.
+APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and updates work. (Drive is now on: see Round 5.)
 
-1. **Easy, frequent updates (free):**
-   - `npm run release -- "message"`: `npm test` + `npx tsc --noEmit`, then `npm run deploy:web` (iPhone) and
+1. **Easy, frequent updates (free) — partly done:**
+   - Done: More tab "Ledger 1.1.0 · update <date>" + **Check for updates** (see Shipping updates).
+   - To do: `npm run release -- "message"`: `npm test` + `npx tsc --noEmit`, then `npm run deploy:web` (iPhone) and
      `npx eas-cli update --channel preview --environment preview -m "…" --non-interactive` (Android). JS-only changes need no APK.
-   - More tab: "Version 1.1.0 · update <date>" and a **Check for updates** button (expo-updates `checkForUpdateAsync` /
-     `fetchUpdateAsync` / `reloadAsync`, hidden on the web) so it is always clear what the phone runs.
    - Optional: GitHub Actions on push to `master` running the same (secrets `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`; free).
-   - Native change (new module/plugin) → bump `expo.version`, new APK (free plan: 15 Android builds/month), install over the old one.
-     The iPhone web app updates on the next open after `deploy:web` (service worker `skipWaiting`).
-2. **Google Drive sync on Android (free) — user does the Google Cloud part, guided:**
+2. **Google Drive sync on Android — done 2026-10-23** (steps kept for reference, e.g. a new keystore or a native iOS client):
    1. expo.dev → project ledger → Credentials → Android → `com.ilovelapras.ledger` → copy the keystore **SHA-1**.
+      (Owner account aerodactyl21 = ok559260@gmail.com; SHA-1 `FB:72:BF:D0:E2:56:0E:0E:34:69:02:9C:BC:96:07:E1:B4:4C:1F:09`.)
    2. console.cloud.google.com: new project "Ledger" → APIs & Services → Library → enable **Google Drive API**.
    3. Google Auth Platform → Get started: app name Ledger, External, support/contact email; Data Access → add scope
-      `.../auth/drive.appdata` (non-sensitive, no review); Audience → **Publish app** (Testing mode signs out every 7 days).
+      `.../auth/drive.appdata` manually (non-sensitive, no review); Branding: home page = the workers.dev URL, privacy + terms =
+      `/privacy.html`, authorised domain `looiskylar.workers.dev`; Audience → **Publish app** (Testing mode signs out every 7 days).
+      The "requires verification" banner / brand-verification issues can be ignored (only for sensitive scopes / logo).
    4. Clients → create **Android** client (package `com.ilovelapras.ledger` + SHA-1) and **Web application** client.
    5. Put the Web client id in `app.json` `expo.extra.google.webClientId`. APK 1.1.0 already has the native sign-in module and
       `extra` ships inside OTA updates, so try `eas update` first (no new APK); only if sign-in fails, bump the version + new APK.
@@ -204,7 +213,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
    workers.dev URL as an authorised JavaScript origin). Tokens last ~1 h and are re-requested silently while the Google session
    lives. Then Android and iPhone share one Drive copy. Face ID, receipt photos and automatic iCloud stay unavailable on the PWA.
 4. **iCloud:** no automatic iCloud on the free plan (needs a native app or CloudKit JS, both need the paid Apple account; Android
-   can't use it anyway). Keep the manual way: More → Backup on the iPhone → save to iCloud Drive in Files. Google Drive is the sync
+   can't use it anyway). Keep the manual way: More → Backup & restore → Back up now on the iPhone → save to iCloud Drive in Files. Google Drive is the sync
    between the two phones. Revisit only if the user later decides to pay for the Apple Developer Program.
 5. Still to do from testing: check the keypad bottom row on a real Android phone and iPhone (only verified in code + web);
    manual pass of the iPhone web app.
@@ -280,6 +289,10 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
   `exp://<Wi-Fi IP>:8081` in Expo Go) if the phone can't connect.
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.
+- Android launchers may keep showing the old app icon after a new APK is installed over the old one: remove and re-add the
+  home-screen shortcut, or restart the phone (never uninstall the app: that erases the data).
+- The icon files are generated from `assets/app-logo.png` (crop 170..854 of the 1024 image, the red tile without its grey border);
+  regenerate all of them together if the logo changes (icon change = new APK).
 
 ## How to Run
 ```powershell
