@@ -272,7 +272,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   (unlimited) to channel `preview`; runtime = app version, so **bump `expo.version` whenever native code/plugins change**.
 - Cloudflare Workers static assets: free; deployed with `npm run deploy:web` (`wrangler.jsonc`).
 - Apple: no paid account, so no EAS iOS build/TestFlight. The `.ipa` is built unsigned on GitHub Actions (`macos-26`): private repo
-  free plan = 2,000 min/month with macOS counted ×10 → ~200 macOS min ≈ 8–10 builds/month. Only native changes need a build.
+  free plan = 2,000 min/month with macOS counted ×10 → ~200 macOS min; a build takes ~7 min (first run 2026-10-23, Xcode 26.6, 17 MB .ipa) ≈ 25 builds/month. Only native changes need a build.
 - With "On this device" storage the data is only on the phone: back up from More → Backup & restore regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
