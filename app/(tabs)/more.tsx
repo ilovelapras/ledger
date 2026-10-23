@@ -5,16 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { today } from '../../domain/dates';
 import { CURRENCIES } from '../../domain/money';
 import { resetAll } from '../../db/backup';
-import { transactionsCsv } from '../../db/stats';
 import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
-import { shareTextFile } from '../../utils/share';
 import { loadSyncState } from '../../utils/syncState';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -108,7 +105,7 @@ export default function More() {
           icon="grid-outline"
           label="Export to spreadsheet"
           sub="Transactions for Excel or Google Sheets"
-          onPress={() => shareTextFile(`ledger-transactions-${today()}.csv`, transactionsCsv(db), 'csv')}
+          onPress={() => router.push('/settings/export')}
         />
         <Item icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>

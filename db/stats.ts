@@ -204,18 +204,36 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
 
 const KIND_LABEL: Partial<Record<TxKind, string>> = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' };
 
-/** "Export to spreadsheet": one row per transaction, like Money Manager's Excel export (oldest first). */
-export function transactionsCsv(db: Db): string {
+export interface DateRange {
+  from: string;
+  to: string;
+}
+
+/** Transactions the list screens and the export show in a date range (opening balances and deleted items excluded). */
+export function countTransactions(db: Db, range: DateRange): number {
+  return (
+    db.getFirstSync<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM transactions WHERE status = 'posted' AND kind <> 'opening' AND date BETWEEN ? AND ?`,
+      [range.from, range.to]
+    )?.n ?? 0
+  );
+}
+
+/** "Export to spreadsheet": one row per transaction, like Money Manager's Excel export (oldest first). No range = all time. */
+export function transactionsCsv(db: Db, range?: DateRange): string {
   const base = getSettings(db).baseCurrency;
   const span = db.getFirstSync<{ first: string | null; last: string | null }>(
-    `SELECT MIN(date) AS first, MAX(date) AS last FROM transactions WHERE status = 'posted' AND kind <> 'opening'`,
-    []
+    `SELECT MIN(date) AS first, MAX(date) AS last FROM transactions
+     WHERE status = 'posted' AND kind <> 'opening' AND date BETWEEN ? AND ?`,
+    [range?.from ?? '0000-01-01', range?.to ?? '9999-12-31']
   );
   const rows: TxRow[] = [];
   // A year at a time: each query result must stay small on the web build (1 MB per result).
   if (span?.first && span.last) {
     for (let y = Number(span.first.slice(0, 4)); y <= Number(span.last.slice(0, 4)); y++) {
-      rows.push(...listTxRows(db, { from: `${y}-01-01`, to: `${y}-12-31` }).reverse());
+      const from = `${y}-01-01` < span.first ? span.first : `${y}-01-01`;
+      const to = `${y}-12-31` > span.last ? span.last : `${y}-12-31`;
+      rows.push(...listTxRows(db, { from, to }).reverse());
     }
   }
   return toCsv([

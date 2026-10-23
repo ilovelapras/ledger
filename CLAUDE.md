@@ -110,7 +110,7 @@ app/
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
-├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`transactionsCsv`), erase,
+├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=
 ├── transaction/[id].tsx        Edit in place, Copy, Delete, photo viewer
@@ -120,7 +120,8 @@ app/
 ├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
 └── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive),
-                                backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`)
+                                backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`),
+                                export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
 ```
 
 ## Code layout
@@ -178,12 +179,13 @@ app/
       fails; then Load its data / Overwrite it, or Start empty / Copy this phone's data); Backup & restore screen (restore keeps
       this phone's passcode settings: fixed a lock-out); readable Drive errors; Export to spreadsheet (one row per transaction);
       120 tests; pushed to `master`
-- [ ] User testing on Android (APK 1.1.0 build 93d9db48) — **current step**: account switching, storage-full message,
-      Backup & restore round trip, Export to spreadsheet in Excel
+- [x] Round 5 tested on Android 2026-10-23 (account switching, storage-full message, backup round trip, export all work)
+- [x] Export to spreadsheet asks for a date range (Money Manager style; default All time); 120 tests — user to try it on the phone
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-**Next:** user tests round 5 on the phone (see Progress), then step 3 (Drive sync in the iPhone web app).
+**Next:** user tries the export date range on the phone; `npm run release` script (step 1); security fixes (step 6);
+then step 3 (Drive sync in the iPhone web app).
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**

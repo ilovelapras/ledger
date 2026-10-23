@@ -28,7 +28,7 @@ import { getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { getSetting, setSetting } from '../settings';
 import { applySnapshot, buildSnapshot, hasLocalData, startEmptyBooks } from '../sync';
-import { categoryTotals, dailyTotals, listTxRows, noteTotals, spendingByAccount, sumTotals, transactionsCsv } from '../stats';
+import { categoryTotals, countTransactions, dailyTotals, listTxRows, noteTotals, spendingByAccount, sumTotals, transactionsCsv } from '../stats';
 import { createTransaction, getTransaction, toInput, updateTransaction, voidTransaction } from '../transactions';
 import { addCreditCard, createTestDb } from './testDb';
 
@@ -712,6 +712,13 @@ describe('stats and budgets', () => {
     expect(lines[1]).toBe(`2025-12-31,,Expense,Cash,Food,Groceries,,3.00,SGD,3.00,"'=HYPERLINK(""x"")",,Personal`);
     expect(lines.some((l) => l.includes('Income') && l.includes('Oct pay') && l.includes('5000.00'))).toBe(true);
     expect(lines.some((l) => l.includes('Dinner'))).toBe(false);
+
+    const october = transactionsCsv(db, { from: '2026-10-01', to: '2026-10-31' }).trimEnd().split('\r\n');
+    expect(october).toHaveLength(1 + 3);
+    expect(october.slice(1).every((l) => l.startsWith('2026-10-'))).toBe(true);
+    expect(countTransactions(db, { from: '2026-10-01', to: '2026-10-31' })).toBe(3);
+    expect(countTransactions(db, { from: '2025-01-01', to: '2025-12-31' })).toBe(1);
+    expect(transactionsCsv(db, { from: '2024-01-01', to: '2024-12-31' }).trimEnd().split('\r\n')).toHaveLength(1);
   });
 
   it('budgets: default, monthly override, over-budget', () => {
