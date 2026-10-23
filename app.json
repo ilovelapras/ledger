@@ -7,8 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.ilovelapras.ledger"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.ilovelapras.ledger",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -55,7 +58,8 @@
     "scheme": "ledger",
     "extra": {
       "google": {
-        "webClientId": "231676778977-qut1hmlndgpiugvkt9d7pu8t8k24ekvf.apps.googleusercontent.com"
+        "webClientId": "231676778977-qut1hmlndgpiugvkt9d7pu8t8k24ekvf.apps.googleusercontent.com",
+        "iosClientId": ""
       },
       "router": {},
       "eas": {
@@ -67,7 +71,10 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/0ca74e63-ce4b-465c-9afa-bcb31e242c33"
+      "url": "https://u.expo.dev/0ca74e63-ce4b-465c-9afa-bcb31e242c33",
+      "requestHeaders": {
+        "expo-channel-name": "preview"
+      }
     }
   }
 }

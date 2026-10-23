@@ -1,0 +1,59 @@
+# Builds an unsigned iPhone app (Ledger.ipa) on GitHub's Mac. SideStore signs it with a free Apple ID on the phone.
+# Run it from GitHub → Actions → "iOS build" → Run workflow (only needed after native changes; code changes ship with eas update).
+name: iOS build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode 26 (Expo SDK 57 needs 26.4+)
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages (also applies patches/)
+        run: npm ci
+
+      - name: Generate the iOS project
+        run: npx expo prebuild -p ios --clean --no-install
+
+      - uses: actions/cache@v4
+        with:
+          path: ios/Pods
+          key: pods-${{ hashFiles('ios/Podfile.lock', 'package-lock.json') }}
+
+      - name: Install CocoaPods
+        run: cd ios && pod install
+
+      - name: Build (unsigned, Release)
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Ledger.xcworkspace -scheme Ledger -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -200
+
+      - name: Package Ledger.ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Ledger.app Payload/
+          zip -qry Ledger.ipa Payload
+          ls -lh Ledger.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ledger-ipa
+          path: Ledger.ipa
+          retention-days: 30

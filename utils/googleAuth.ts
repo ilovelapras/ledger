@@ -4,7 +4,7 @@
 // The web build uses googleAuth.web.ts instead.
 
 import Constants from 'expo-constants';
-import { TurboModuleRegistry } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 import type * as GoogleSignInModule from '@react-native-google-signin/google-signin';
 
 // Expo Go and APKs built before this library was added have no native sign-in module, and importing the
@@ -17,19 +17,24 @@ const lib = (): typeof GoogleSignInModule =>
 /** drive.appdata = a hidden folder only this app can see. Sign-in itself provides the email. */
 const SCOPES = ['https://www.googleapis.com/auth/drive.appdata'];
 
-function webClientId(): string | null {
-  const g = (Constants.expoConfig?.extra as { google?: { webClientId?: string } } | undefined)?.google;
-  return g?.webClientId || null;
+function clientIds(): { web: string | null; ios: string | null } {
+  const g = (Constants.expoConfig?.extra as { google?: { webClientId?: string; iosClientId?: string } } | undefined)?.google;
+  return { web: g?.webClientId || null, ios: g?.iosClientId || null };
 }
 
-export const isGoogleConfigured = (): boolean => hasNativeModule && webClientId() != null;
+// iOS also needs an iOS client (and its URL scheme built into the app); without one, sign-in would crash.
+export const isGoogleConfigured = (): boolean => {
+  const ids = clientIds();
+  return hasNativeModule && ids.web != null && (Platform.OS !== 'ios' || ids.ios != null);
+};
 
 let configured = false;
 function configure(): void {
   if (configured) return;
-  const id = webClientId();
-  if (!id) throw new Error('Google sign-in is not set up yet (add the web client id to app.json).');
-  lib().GoogleSignin.configure({ webClientId: id, scopes: SCOPES });
+  const ids = clientIds();
+  if (!ids.web) throw new Error('Google sign-in is not set up yet (add the web client id to app.json).');
+  if (Platform.OS === 'ios' && !ids.ios) throw new Error('Google sign-in is not set up for iPhone yet (add the iOS client id to app.json).');
+  lib().GoogleSignin.configure({ webClientId: ids.web, iosClientId: ids.ios ?? undefined, scopes: SCOPES });
   configured = true;
 }
 

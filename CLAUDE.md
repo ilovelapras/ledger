@@ -4,7 +4,8 @@
 - **Platform**: iOS app developed on Windows 11 (also tested on Android via Expo Go)
 - **Target**: Personal use only (no App Store submission)
 - **Cost constraint**: Free development and ongoing usage
-- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = installable web app (PWA) on Cloudflare
+- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = sideloaded native app (being set up
+  2026-10-23, see "iPhone native app (free)"), with the installable web app (PWA) on Cloudflare kept as a fallback
   (Workers static assets, `wrangler.jsonc`, SPA fallback) at https://ledger-aerodactyl21.looiskylar.workers.dev (free, no 7-day
   re-signing; Safari → Share → Add to Home Screen). `npm run deploy:web` builds + deploys. Expo project: @aerodactyl21/ledger. Code-only Android
   changes ship with `eas update` (expo-updates) and the user applies them with More → Check for updates (see Shipping updates);
@@ -36,7 +37,7 @@
 | Cloud sync | @react-native-google-signin/google-signin (native sign-in), Drive REST via `fetch` (no SDK) |
 | Tests | Jest 29 + Node's built-in `node:sqlite` (real SQL, no device needed) |
 | Build | EAS Build (free tier: 30 min/mo) |
-| Install | AltStore (Windows) - auto-refresh on WiFi |
+| Install | Android: APK; iPhone: unsigned `.ipa` from GitHub Actions, signed + refreshed by SideStore (free Apple ID) |
 
 Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v57.0.0/) before using an Expo API.
 
@@ -184,8 +185,8 @@ app/
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Next Steps
-**Next:** user tries the export date range on the phone; `npm run release` script (step 1); security fixes (step 6);
-then step 3 (Drive sync in the iPhone web app).
+**Next:** native iPhone app (see "iPhone native app (free)"): first `.ipa` build → user installs via SideStore → note the
+bundle id SideStore shows → iOS OAuth client → second build with Drive sync. Then `npm run release` (step 1), security fixes (step 6).
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
@@ -210,7 +211,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
    5. Put the Web client id in `app.json` `expo.extra.google.webClientId`. APK 1.1.0 already has the native sign-in module and
       `extra` ships inside OTA updates, so try `eas update` first (no new APK); only if sign-in fails, bump the version + new APK.
    6. Test: More → Data storage → Google Drive; conflict prompt, switching accounts, offline then online.
-3. **iPhone: Drive sync in the web app (free, instead of a $99/yr native app):** replace the `googleAuth.web.ts` stub with a
+3. **Superseded 2026-10-23 by the native iPhone app (SideStore).** Only if that route stops working: replace the `googleAuth.web.ts` stub with a
    browser Google sign-in (Google Identity Services token client, `drive.appdata` scope, the same Web client id; add the
    workers.dev URL as an authorised JavaScript origin). Tokens last ~1 h and are re-requested silently while the Google session
    lives. Then Android and iPhone share one Drive copy. Face ID, receipt photos and automatic iCloud stay unavailable on the PWA.
@@ -244,8 +245,9 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - Sign-in: `@react-native-google-signin/google-signin` (native Google sign-in; Google blocks browser redirects into Android apps).
   Not in Expo Go. Google Cloud: Drive API enabled; consent screen "In production" (`drive.appdata` is non-sensitive, no review);
   OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**
-  (its id goes in `app.json` `expo.extra.google.webClientId`). For a future native iOS build add an iOS client and the config plugin
-  with `iosUrlScheme`. The web build has no Drive sync yet (`utils/googleAuth.web.ts`).
+  (its id goes in `app.json` `expo.extra.google.webClientId`). iPhone: add an **iOS** client (bundle id as installed by SideStore),
+  put its id in `expo.extra.google.iosClientId` and add the `@react-native-google-signin/google-signin` config plugin with
+  `iosUrlScheme` (= reversed iOS client id), then rebuild the `.ipa`; until then `isGoogleConfigured()` is false on iOS. The web build has no Drive sync yet (`utils/googleAuth.web.ts`).
 - Google Cloud set up 2026-10-23 (project "Ledger", published "In production", brand verification not done and not
   needed). Web client id is in `app.json`; privacy/terms page `public/privacy.html` for the consent screen.
   Sign-in verified on Android; account switching not yet tested on a phone.
@@ -269,7 +271,8 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - EAS Build free plan: up to 15 Android (and 15 iOS) builds, low priority, 45-min timeout. Code-only changes: `eas update`
   (unlimited) to channel `preview`; runtime = app version, so **bump `expo.version` whenever native code/plugins change**.
 - Cloudflare Workers static assets: free; deployed with `npm run deploy:web` (`wrangler.jsonc`).
-- Apple: no paid account, so no native iOS build (free Apple ID apps expire after 7 days) — iPhone uses the web app.
+- Apple: no paid account, so no EAS iOS build/TestFlight. The `.ipa` is built unsigned on GitHub Actions (`macos-26`): private repo
+  free plan = 2,000 min/month with macOS counted ×10 → ~200 macOS min ≈ 8–10 builds/month. Only native changes need a build.
 - With "On this device" storage the data is only on the phone: back up from More → Backup & restore regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
@@ -295,6 +298,18 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   home-screen shortcut, or restart the phone (never uninstall the app: that erases the data).
 - The icon files are generated from `assets/app-logo.png` (crop 170..854 of the 1024 image, the red tile without its grey border);
   regenerate all of them together if the logo changes (icon change = new APK).
+
+## iPhone native app (free)
+- Build: GitHub → Actions → "iOS build" → Run workflow (`.github/workflows/ios-build.yml`: `expo prebuild` → `pod install` →
+  unsigned Release `xcodebuild` → `Ledger.ipa` artifact, kept 30 days). Or `gh workflow run ios-build.yml --ref master`.
+- Install: iPhone Settings → Privacy & Security → Developer Mode on; SideStore set up once from the Windows PC (pairing file, free
+  Apple ID, LocalDevVPN on the phone); open `Ledger.ipa` in SideStore. Install new builds **over** the old one (data kept).
+- 7-day signature: refreshed **on the phone** (can't be done from the PC/GitHub). Shortcuts → Automation → Time of Day (daily) →
+  SideStore "Refresh All" → Run Immediately. After a big iOS update / phone reset SideStore may need its pairing file redone (PC).
+  If the app ever won't open, open SideStore → Refresh; data is kept. Free Apple ID: max 3 sideloaded apps.
+- Updates: `app.json` `updates.requestHeaders.expo-channel-name = preview` (a non-EAS build has no channel), runtime = app version,
+  so the same `eas update` reaches Android and iPhone; More → Check for updates.
+- Move data from the web app: web app More → Backup & restore → Back up now → Files; native app → Restore (or Drive sync).
 
 ## How to Run
 ```powershell
