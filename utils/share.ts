@@ -13,7 +13,8 @@ export async function shareTextFile(fileName: string, content: string, kind: key
     const file = new File(Paths.cache, fileName);
     if (file.exists) file.delete();
     file.create();
-    file.write(content);
+    // Async since SDK 58: without the await, sharing could start on a half-written file.
+    await file.write(content);
     if (!(await Sharing.isAvailableAsync())) {
       Alert.alert('Sharing unavailable', `Saved to ${file.uri}`);
       return;

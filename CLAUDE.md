@@ -25,7 +25,7 @@
 ## Technical Stack
 | Layer | Choice |
 |-------|--------|
-| Framework | Expo + TypeScript (SDK 57) |
+| Framework | Expo + TypeScript (SDK 58, React Native 0.88, React 19.3) |
 | Navigation | Expo Router (file-based); tabs from `expo-router/js-tabs` |
 | Database | expo-sqlite (synchronous API via `SQLiteProvider`) |
 | State | Zustand (`version` counter bumped after writes) |
@@ -39,7 +39,7 @@
 | Build | EAS Build (free tier: 30 min/mo) |
 | Install | Android: APK; iPhone: unsigned `.ipa` from GitHub Actions, signed + refreshed by SideStore (free Apple ID) |
 
-Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v57.0.0/) before using an Expo API.
+Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v58.0.0/) before using an Expo API.
 
 ## Money rules (important)
 - **All amounts are integers in minor units** (cents). Never store or add floats. `domain/money.ts` parses text → cents without floating point.
@@ -304,9 +304,9 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - With "On this device" storage the data is only on the phone: back up from More → Backup & restore regularly (photos are not in backups, nor in Drive sync).
 
 ## Known Issues
-- Web build: `expo-sqlite` web is alpha. `patches/expo-sqlite+57.0.3.patch` (applied by `postinstall`) fixes its worker writing the
-  result length into one byte (every result > 255 bytes came back corrupt) and retries opening the OPFS files while a closing page
-  still holds them. Only one tab/window can have the database open. Each sync result is capped at 1 MB, so whole-table reads
+- Web build: `expo-sqlite` web is alpha. `patches/expo-sqlite+58.0.15.patch` (applied by `postinstall`) retries opening the OPFS
+  files while a closing page still holds them (a reload or quick relaunch otherwise fails to open the database). The SDK 57
+  one-byte result-length bug is fixed upstream in 58. Only one tab/window can have the database open. Each sync result is capped at 1 MB, so whole-table reads
   use `getAllPaged` (`db/client.ts`). Re-check the patch whenever expo-sqlite is upgraded.
 - `public/_headers` must send `Cross-Origin-Embedder-Policy: require-corp` (not `credentialless`: Safari ignores it, so the
   iPhone gets no SharedArrayBuffer and the database never opens). Bump `cacheId` in `workbox-config.js` when headers change.
@@ -316,8 +316,12 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works. Google sign-in needs an APK built with
   `@react-native-google-signin` (`utils/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).
 - Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
-- jest-expo is not used (peer-dep conflict with RN 0.86.x); tests cover `domain/` and `db/` only.
-- Web dev server (`npx expo start` → web) does not send the COOP/COEP headers in SDK 57 (`enhanceMiddleware` in `metro.config.js` is
+- jest-expo is not used (peer-dep conflict with React Native); tests cover `domain/` and `db/` only.
+- `.npmrc` sets `legacy-peer-deps=true`: `@react-native-community/datetimepicker` lists `react-native-windows` (pinned to an older
+  React Native) as an optional peer, which otherwise stops `npm install` and EAS Build.
+- SDK 58 upgrade (2026-11-01, branch `sdk-58`): `File.write()` is async (awaited in `utils/share.ts`); strict React Native types.
+  Native change: needs `expo.version` 1.2.0 + new APK and `.ipa` (the 1.1.0 APK gets no OTA updates built on SDK 58).
+- Web dev server (`npx expo start` → web) does not send the COOP/COEP headers (seen in SDK 57) (`enhanceMiddleware` in `metro.config.js` is
   ignored), so SQLite fails there; test the web app with `npm run build:web` + a static server that sends `public/_headers`.
 - This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
   `exp://<Wi-Fi IP>:8081` in Expo Go) if the phone can't connect.

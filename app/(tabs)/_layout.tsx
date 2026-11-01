@@ -12,8 +12,9 @@ import { MM } from '../../components/mm/theme';
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 function icon(name: IconName, focusedName: IconName) {
+  // The tab bar passes our tint colours (plain strings); its ColorValue type also allows null.
   return ({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) => (
-    <Ionicons name={focused ? focusedName : name} color={color} size={size} />
+    <Ionicons name={focused ? focusedName : name} color={typeof color === 'string' ? color : undefined} size={size} />
   );
 }
 

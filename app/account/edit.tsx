@@ -427,7 +427,7 @@ export default function EditAccount() {
       </ScrollView>
       {/* Clears the Android navigation bar (3-button or gesture) and the iPhone home indicator; 20 pt when there is none. */}
       <View className="border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
-        <Pressable onPress={submit} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>
+        <Pressable onPress={() => void submit()} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>
           <Text className="text-base font-semibold text-white">Save</Text>
         </Pressable>
       </View>

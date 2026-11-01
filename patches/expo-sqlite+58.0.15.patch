@@ -1,22 +1,8 @@
-diff --git a/node_modules/expo-sqlite/web/WorkerChannel.ts b/node_modules/expo-sqlite/web/WorkerChannel.ts
-index 7fba380..405d150 100644
---- a/node_modules/expo-sqlite/web/WorkerChannel.ts
-+++ b/node_modules/expo-sqlite/web/WorkerChannel.ts
-@@ -40,7 +40,8 @@ export function sendWorkerResult({
-     const resultJson = error != null ? serialize({ error }) : serialize({ result });
-     const resultBytes = new TextEncoder().encode(resultJson);
-     const length = resultBytes.length;
--    resultArray.set(new Uint32Array([length]), 0);
-+    // Write the length as a full 32-bit value (setting a Uint32Array into a Uint8Array keeps only its low byte).
-+    new Uint32Array(resultBuffer, 0, 1)[0] = length;
-     resultArray.set(resultBytes, 4);
-     Atomics.store(lock, 0, RESOLVED);
-   } else {
 diff --git a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
-index 046fe6f..fcf8b44 100644
+index 3f9f133..ccce57b 100644
 --- a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
 +++ b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
-@@ -229,7 +229,18 @@ export class AccessHandlePoolVFS extends FacadeVFS {
+@@ -231,7 +231,18 @@ export class AccessHandlePoolVFS extends FacadeVFS {
        }
        this.#directoryHandle = handle;
  
