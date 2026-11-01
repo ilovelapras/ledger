@@ -169,7 +169,7 @@ app/
 - [x] Android APK 1.0.0 (EAS `preview`, build 5fca29e5…, 2026-10-20) — first APK, without the Google sign-in native module;
       superseded by 1.1.0 (see Release 1.1.0 below). `eas update` targets the app version (runtime 1.1.0 now)
 - [x] iPhone web app (PWA) live at https://ledger-aerodactyl21.looiskylar.workers.dev (offline service worker, Add to Home Screen)
-- [x] Repo private on GitHub; `master` = `ledger-app`
+- [x] Repo private on GitHub; default branch `main` (renamed from `master` 2026-11-01); `ledger-app` = working branch
 - [x] `npx tsc --noEmit` clean; Android + web bundles export
 - [x] User-testing round 1 (2026-10-20) fixed: keypad/footer clear the phone's bottom bar (safe-area inset; the hidden bottom row
       held the decimal point), card due date + investment maturity shown mid-row on the Accounts tab, Utilities/Insurance/Praying
@@ -228,7 +228,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
    - Done: More tab "Ledger 1.1.0 · update <date>" + **Check for updates** (see Shipping updates).
    - To do: `npm run release -- "message"`: `npm test` + `npx tsc --noEmit`, then `npm run deploy:web` (iPhone) and
      `npx eas-cli update --channel preview --environment preview -m "…" --non-interactive` (Android). JS-only changes need no APK.
-   - Optional: GitHub Actions on push to `master` running the same (secrets `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`; free).
+   - Optional: GitHub Actions on push to `main` running the same (secrets `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`; free).
 2. **Google Drive sync on Android — done 2026-10-23** (steps kept for reference, e.g. a new keystore or a native iOS client):
    1. expo.dev → project ledger → Credentials → Android → `com.ilovelapras.ledger` → copy the keystore **SHA-1**.
       (Owner account aerodactyl21 = ok559260@gmail.com; SHA-1 `FB:72:BF:D0:E2:56:0E:0E:34:69:02:9C:BC:96:07:E1:B4:4C:1F:09`.)
@@ -335,7 +335,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 
 ## iPhone native app (free)
 - Build: GitHub → Actions → "iOS build" → Run workflow (`.github/workflows/ios-build.yml`: `expo prebuild` → `pod install` →
-  unsigned Release `xcodebuild` → `Ledger.ipa` artifact, kept 30 days). Or `gh workflow run ios-build.yml --ref master`.
+  unsigned Release `xcodebuild` → `Ledger.ipa` artifact, kept 30 days). Or `gh workflow run ios-build.yml --ref main`.
 - Install: iPhone Settings → Privacy & Security → Developer Mode on; SideStore set up once from the Windows PC (pairing file, free
   Apple ID, LocalDevVPN on the phone); open `Ledger.ipa` in SideStore. Install new builds **over** the old one (data kept).
 - 7-day signature: refreshed **on the phone** (can't be done from the PC/GitHub). Shortcuts → Automation → Time of Day (daily) →
