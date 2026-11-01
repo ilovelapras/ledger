@@ -334,7 +334,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - Check for updates (`app/(tabs)/more.tsx`, expo-updates `checkForUpdateAsync` / `fetchUpdateAsync` / `reloadAsync`) says
   "Up to date" or offers Restart; the line under More shows "Ledger 1.1.0 · update <date>" or "· built-in" (the APK's own code).
   Without the button an update only applies on the second launch after it was downloaded (force stop → open, twice).
-- Updates only reach an APK with the same runtime (= `expo.version`: 1.1.0 on the phones; `sdk-58` needs 1.2.0). Native changes (new module/plugin, icon, splash,
+- Updates only reach an APK with the same runtime (= `expo.version`: 1.2.0 since 2026-11-02, SDK 58). Native changes (new module/plugin, icon, splash,
   permissions) → bump `expo.version`, build a new APK (`npx eas-cli build -p android --profile preview`), user installs it **over**
   the old one (never uninstall: that erases the data). An APK at an older version gets no updates at all.
 - If the user says an update "isn't there": check Settings → Apps → Ledger version / the More footer line, not the features
