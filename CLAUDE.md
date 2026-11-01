@@ -220,8 +220,8 @@ app/
 - [x] Session 2026-11-02 (merged into `main`, not shipped): Favourites + picker and ☆ on new entries; search filter chips (Household or
       Personal, Favourites, Repeat, date range via the shared `DateRangePicker`); search totals count refunds/splits like the
       Trans. totals (`rowTotals`); Import transactions moved from More to the Trans. tab (tray icon + one-time hint); 150 tests
-- [ ] Release 1.2.0: SDK 58 + this session's work → bump `expo.version`, new APK + `.ipa`, merge `sdk-58` → `main` (pull first:
-      local `main` was 5 commits behind `origin/main`), deploy web; user to try it on both phones
+- [x] Release 1.2.0 (2026-11-02): `main` pushed; APK build 243ea625 (https://expo.dev/artifacts/eas/wFF1CtZ7SQGYyQsBwDxV7kITnCzZ_07KfJwN5m9_PQc.apk),
+      `.ipa` from GitHub Actions run 41336683467, web deployed. User installs the APK over 1.1.0 (iPhone: via SideStore, still pending)
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
