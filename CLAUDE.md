@@ -52,11 +52,11 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 |---|---|
 | Expense / Income / Transfer | transaction `kind` payment / receipt / transfer (builders in `domain/posting.ts`) |
 | Category › subcategory | income/expense accounts, 2 levels, `icon` emoji, `sort_order` |
-| Accounts tab groups (Cash, Personal Account, Joint Account, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `accounts` = "Personal Account", `card` = "Credit Card", `joint` = "Joint Account"; Credit Card/Overdrafts/Loan are liabilities) |
+| Accounts tab groups (Cash, Personal Account, Joint Account, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, People, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `accounts` = "Personal Account", `card` = "Credit Card", `joint` = "Joint Account"; Credit Card/Overdrafts/Loan are liabilities; `people` = friends, see People / split bills) |
 | Account initial balance | `opening` transaction dated 1970-01-01 vs 3000 Opening Balance Equity (never income) |
 | Note / Description | `transactions.description` / `memo` |
 | Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
-| Repeat | `recurrences` + `postDueRecurrences()` on every launch (catch-up, idempotent) |
+| Repeat | `recurrences` + `postDueRecurrences()` on every launch (catch-up, idempotent); More → Repeat transaction setting → + opens the entry form with `purpose=repeat` (Repeat can't be Off, date = Starts) |
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
 | Favourites | starred past transactions (`transactions.starred`, ☆ on the transaction page, ★ in lists; More → Favourites lists them; `db/favorites.ts`). Not templates: the v2 `favorites` template table is unused (rows kept in backups) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
@@ -64,7 +64,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Credit card / loan → bank | Credit Card, Debit Card and Loan accounts (`BANK_LINKED_GROUPS`) must be mapped to a bank account header (`payment_account_id`; a currency row passed in is normalised to its header). The Accounts tab lists them **only** under their bank account (collapsible "Cards" / "Loans" / "Investments" / "Linked" when mixed; open by default); bank-linked investments also keep their Investments group. A bank's + offers Bank account / Credit card / Debit card / Loan. Cards and loans without a visible bank (e.g. loans saved before loans required a bank) fall back to their own group; editing one then asks for a bank. A loan keeps its own currency and amount owed (unlike a debit card). Listing only: a bank account's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank account's row in the card's currency (else the main one) (`moneyAccountBalances().mirrorOf` = header id), is left out of Assets, and picking it in the entry form posts to that row |
 | Pay card | Card page → round **Pay** button (bottom left) → `card/pay`: transfer bank row → card, with the card's expenses in the viewed period as a tick list; the amount is the ticked total (not an expense: the spending was recorded when charged) |
 | Investments | optional platform (`accounts.brand`, key in `SG_INVESTMENTS`: CDP, Coinhako, Chocolate Finance, GXS, Syfe, StashAway, Endowus, brokers, crypto exchanges…; logo instead of the emoji), optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the initial balance is labelled "Initial balance / Principal amount"; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
-| Household / Personal (v6) | `transactions.scope` on expenses only (`personal` default, `household`); toggle "For" in the expense form; kept by repeats, instalments, copies, favourites; filter All / Household / Personal (`ScopeFilterBar` in `components/mm/Common.tsx`, `ScopeFilter` in `db/stats.ts`) on the Trans. tab and the Stats tab (Stats, Budget, Note; carried into the category drill-down as the `scope` param): filtered views show only those expenses, so income is 0; Budget keeps the budget amounts and counts only that scope's spending; expense rows carry an amber Household / blue Personal tag (`ScopeTag`) under All, in search, the category drill-down and account pages |
+| Household / Personal (v6) | `transactions.scope` on expenses only (`personal` default, `household`); toggle "For" in the expense form (and on refunds); kept by repeats, instalments, copies; filter All / Household / Personal (`ScopeFilterBar` in `components/mm/Common.tsx`, `ScopeFilter` in `db/stats.ts`) on the Trans. tab and the Stats tab (Stats, Budget, Note; carried into the category drill-down as the `scope` param): filtered views show only those expenses, so income is 0; Budget keeps the budget amounts and counts only that scope's spending; expense rows carry an amber Household / blue Personal tag (`ScopeTag`) under All, in search, the category drill-down and account pages |
 | Refund / paid back (Income screen) | Income has three kinds (`IncomeKind`, `domain/split.ts`): **Income** (income category); **Refund** = receipt into an **expense** category (Dr bank / Cr Food: nets that spending, never income; keeps Household/Personal scope, `isRefund` in `db/transactions.ts`, counted by the scope filters); **Paid back** = transfer from a friend's People account into yours (`postingValues`) |
 | People / split bills | account group `people` (asset, subtype receivable; `db/people.ts`, `components/mm/People.tsx`): one account per friend, balance > 0 "owes you", < 0 "you owe". Expense → **Split** sheet (pick/add people, split equally or custom): payment lines = your share → category + each friend's share → their People account, so Stats count only your share (`postingValues`; editing restores the split in `transactionEntryValues`). Paying with a friend's account = they paid for you. Person page → **Settle up** (paid back, or transfer to them). Lists: "Refund" / "Split · bill $X" tags, split rows show your share (`TxRow.category_amount`, `category_type`). Import inbox suggests "paid back" (transfer from the person) when a person's name is in a money-in alert or `import_rules.other_account_id` was learned; Type chip has **Refund** |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
@@ -112,19 +112,26 @@ Unversioned prototype databases are set aside as `legacy_*` tables.
 ## App Structure (Expo Router)
 ```
 app/
-├── _layout.tsx                 SQLiteProvider(onInit: migrate + postDueRecurrences) → LockGate → Stack
-├── onboarding.tsx              Main currency → Accounts tab
-├── (tabs)/index.tsx            Trans.: All / Household / Personal filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, search, + button
+├── _layout.tsx                 SQLiteProvider(onInit: migrate + postDueRecurrences + purgeOldImports) → LockGate → Stack
+├── onboarding.tsx              Main currency → step 2 `setup/import` (only if this phone has import features) → Accounts tab
+├── (tabs)/index.tsx            Trans.: "N transactions to review" bar (only when the import inbox has items), All / Household / Personal
+│                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, search, + button
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
-│                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
-├── (tabs)/more.tsx             Categories, budgets, repeat transactions, favourites (no Accounts row: it's a tab), main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
+│                               (+ each), People ("owes you" / "you owe" / "settled"), "add" chips for empty groups and a new
+│                               bank; hold to edit, tap a bank to edit it
+├── (tabs)/more.tsx             Categories, budgets, Repeat transaction setting, Favourites (no Accounts row: it's a tab), main currency,
+│                               month/week start, passcode, Data storage, Import transactions (Off / N on / N to review), Backup & restore,
+│                               Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
-├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&importId=&choice=&purpose=
-│                               (purpose=repeat: + on Repeat transaction setting)
+├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&income=&fromId=&importId=&choice=&purpose=
+│                               (income=refund|payback + fromId = person: Settle up; purpose=repeat: + on Repeat transaction setting;
+│                               importId + choice: an inbox item, marked added on save)
 ├── transaction/[id].tsx        Edit in place, ☆ favourite toggle (yellow ★ = starred, `setStarred`), Copy, Delete, photo viewer
-├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button
-├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank
+├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button;
+│                               a person: Settle up (they owe you → Paid back; you owe → transfer to them)
+├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank;
+│                               a person's initial balance = "Already owes you (− if you owe)"
 ├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
 ├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
@@ -133,7 +140,8 @@ app/
 ├── import/setup.tsx            More → Import transactions: inbox link, a switch per feature on this phone (guide under it), paste a message
 ├── setup/import.tsx            "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
 │                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
-└── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive),
+└── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first), passcode,
+                                storage (device vs Google Drive),
                                 backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`),
                                 export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
 ```
@@ -141,19 +149,21 @@ app/
 ## Code layout
 - `domain/` — pure TypeScript, unit-tested: `money`, `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
   `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision, `prefer` = user's chosen copy),
-  `driveErrors` (Drive HTTP errors → plain sentences: storage full, busy, signed out, no access, not found, Google down)
+  `driveErrors` (Drive HTTP errors → plain sentences: storage full, busy, signed out, no access, not found, Google down),
+  `split` (`IncomeKind`, `SplitShare`, `equalShare`, `myShare`, `postingValues`: splits → extra lines, payback → transfer)
 - `domain/importing/` — `alerts` (`parseAlert`: any bank's SMS/push/email alert → `Candidate`), `dates` (bank date formats),
   `merchant` (`merchantKey`, `merchantLabel`, `knownCategory`, `looksLikeTransfer`), `match` (fingerprints, ±3-day window)
 - `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
   `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, plus v1 `reports`/`reconcile`/`payees`/`audit`;
   `schema` (migrations), `seed` (default chart, `ACCOUNT_GROUPS`, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
-  `sync` (snapshot build/apply, `startEmptyBooks`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
-  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`DEVICE_SETTINGS` = passcode/Face ID stay per phone), `toCsv`
+  `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `people`
+  (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
+  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`DEVICE_SETTINGS` = passcode/Face ID and `capture_*` stay per phone), `toCsv`
   (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
-- `components/mm/` — Money Manager UI: `EntryForm` (Income/Expense/Transfer, keypad, category grid, repeat, instalments,
-  photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
+- `components/mm/` — Money Manager UI: `EntryForm` (Income [Income / Refund / Paid back] / Expense [Split] / Transfer, keypad,
+  category grid, repeat, instalments, photos), `People` (`SplitSheet`, `PersonSheet`, `owesLabel`), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row with Refund / Split / ★ tags, `STAR`, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
-- `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos),
+- `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
   `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file)
 
 ## Progress So Far
@@ -197,6 +207,12 @@ app/
       120 tests; pushed to `master`
 - [x] Round 5 tested on Android 2026-10-23 (account switching, storage-full message, backup round trip, export all work)
 - [x] Export to spreadsheet asks for a date range (Money Manager style; default All time); 120 tests — user to try it on the phone
+- [x] Session 2026-11-01 (branch `sdk-58`, not shipped; commits dacb515…dc8d86b): import inbox Phase 1 + opt-in at setup; More:
+      Accounts row removed, "Repeat transaction setting" with +; Favourites = starred past transactions (template favourites
+      removed); upgrade to **Expo SDK 58** (RN 0.88, React 19.3); refunds, People (split bills, owes you, Settle up, paid back);
+      `master` renamed `main`; schema v8; 147 tests; web build checked in Chrome (inbox, split → settle up, refund picker)
+- [ ] Release 1.2.0: SDK 58 + this session's work → bump `expo.version`, new APK + `.ipa`, merge `sdk-58` → `main` (pull first:
+      local `main` was 5 commits behind `origin/main`), deploy web; user to try it on both phones
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
@@ -209,14 +225,16 @@ source within ±3 days merged) → inbox → `confirmItems` (form values → `fo
   per-phone `capture_<key>` + `capture_offered` settings (`db/capture.ts`), kept across restore/pull (`DEVICE_SETTING_PREFIX`).
   A new feature added there is offered once (setup screen), then lives in More → Import transactions. Paste needs no opt-in.
 - [x] Phase 1 (JS only): inbox, alert parser (DBS/POSB, OCBC, UOB, Citi, HSBC, SC wording), paste a message, iPhone Shortcuts deep link,
-      Trans. banner + More → Import transactions, opt-in at setup; 140 tests. Alert wording is from typical alerts: check against the user's real ones.
-- [ ] Phase 2 (native 1.2.0): PDF statements (pdf.js; per-bank parsers from the user's real statements in git-ignored
-      `fixtures-private/`, anonymised fixtures committed) + Android notification listener (local Expo module)
+      Trans. banner + More → Import transactions, opt-in at setup, Refund type, friend paybacks; 147 tests (all suites). Alert wording is from typical alerts: check against the user's real ones.
+- [ ] Phase 2 (native; could share the 1.2.0 build): PDF statements (pdf.js; per-bank parsers from the user's real statements in git-ignored
+      `fixtures-private/`, anonymised fixtures committed) + Android notification listener (local Expo module). Waiting on the
+      user's sample statements / alert texts. Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
 - [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
 
 ## Next Steps
-**Next:** native iPhone app (see "iPhone native app (free)"): first `.ipa` build → user installs via SideStore → note the
-bundle id SideStore shows → iOS OAuth client → second build with Drive sync. Then `npm run release` (step 1), security fixes (step 6).
+**Next (2026-11-01):** release 1.2.0 (see Progress), together with automatic capture Phase 2 if the user's samples arrive first.
+Still open from before: native iPhone app (see "iPhone native app (free)"): user installs the `.ipa` via SideStore → note the
+bundle id SideStore shows → iOS OAuth client → build with Drive sync. Then `npm run release` (step 1), security fixes (step 6).
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
@@ -253,11 +271,11 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 6. Security fixes from the review: cover the screen on `inactive` (app-switcher snapshot), PIN retry delay, delete the temp backup
    file after sharing, validate attachment file names on restore. Later: encrypted backups/snapshots.
 7. Code-health phases 3–6 (plan in `~/.claude/plans/can-you-read-my-fizzy-lecun.md` history): semantic theme tokens + shared UI
-   primitives (prerequisite for dark mode), split `EntryForm` (667 lines) and `(tabs)/index.tsx`, move form/aggregation rules into
+   primitives (prerequisite for dark mode), split `EntryForm` (763 lines) and `(tabs)/index.tsx`, move form/aggregation rules into
    `domain/`, data-driven account-group capabilities instead of `'card'`/`'debit_card'` checks, per-table query invalidation,
    quarantine unused v1 modules (reconcile, payees, reversals, formal reports, lock date), exact integer FX math, ESLint + `@types/node`.
 8. Dark mode (after step 7's theme tokens)
-9. Bank statement / CSV import
+9. Bank statement / CSV import → PDF statements are automatic capture Phase 2; CSV still open
 10. Receipt OCR (deferred); sync receipt photos (deferred)
 
 ## Cloud storage (More → Data storage)
@@ -291,7 +309,7 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - Check for updates (`app/(tabs)/more.tsx`, expo-updates `checkForUpdateAsync` / `fetchUpdateAsync` / `reloadAsync`) says
   "Up to date" or offers Restart; the line under More shows "Ledger 1.1.0 · update <date>" or "· built-in" (the APK's own code).
   Without the button an update only applies on the second launch after it was downloaded (force stop → open, twice).
-- Updates only reach an APK with the same runtime (= `expo.version`, now 1.1.0). Native changes (new module/plugin, icon, splash,
+- Updates only reach an APK with the same runtime (= `expo.version`: 1.1.0 on the phones; `sdk-58` needs 1.2.0). Native changes (new module/plugin, icon, splash,
   permissions) → bump `expo.version`, build a new APK (`npx eas-cli build -p android --profile preview`), user installs it **over**
   the old one (never uninstall: that erases the data). An APK at an older version gets no updates at all.
 - If the user says an update "isn't there": check Settings → Apps → Ledger version / the More footer line, not the features
@@ -323,6 +341,10 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   React Native) as an optional peer, which otherwise stops `npm install` and EAS Build.
 - SDK 58 upgrade (2026-11-01, branch `sdk-58`): `File.write()` is async (awaited in `utils/share.ts`); strict React Native types.
   Native change: needs `expo.version` 1.2.0 + new APK and `.ipa` (the 1.1.0 APK gets no OTA updates built on SDK 58).
+  The store Expo Go now only runs SDK 58 projects.
+- The v8 migration was changed during development on 2026-11-01 (before any release): a local test database migrated to v8
+  earlier that day lacks `transactions.starred` / `import_rules.other_account_id` ("no such column: t.starred"). Use a fresh
+  one (another browser origin, e.g. 127.0.0.1 instead of localhost). Once 1.2.0 ships, schema changes need a v9 migration.
 - Web dev server (`npx expo start` → web) does not send the COOP/COEP headers (seen in SDK 57) (`enhanceMiddleware` in `metro.config.js` is
   ignored), so SQLite fails there; test the web app with `npm run build:web` + a static server that sends `public/_headers`.
 - This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
