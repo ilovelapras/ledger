@@ -2,13 +2,16 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { CURRENCIES } from '../domain/money';
+import { unofferedCapture } from '../db/capture';
 import { setBaseCurrency, setSetting } from '../db/settings';
-import { useMutation, useSettings } from '../hooks/useLedger';
+import { useDb, useMutation, useSettings } from '../hooks/useLedger';
+import { availableCapture } from '../utils/capture';
 import { ChoiceSheet } from '../components/mm/Sheets';
 import { MM } from '../components/mm/theme';
 
 export default function Onboarding() {
   const settings = useSettings();
+  const db = useDb();
   const mutate = useMutation();
   const [currency, setCurrency] = useState(settings.baseCurrency);
   const [picking, setPicking] = useState(false);
@@ -20,7 +23,9 @@ export default function Onboarding() {
       return true;
     });
     if (!ok) return;
-    router.replace('/accounts');
+    // Step 2 (optional): the import features this phone can use.
+    if (unofferedCapture(db, availableCapture().map((f) => f.key)).length) router.replace({ pathname: '/setup/import', params: { next: 'accounts' } });
+    else router.replace('/accounts');
   };
 
   const name = CURRENCIES.find((c) => c.code === currency)?.name ?? currency;

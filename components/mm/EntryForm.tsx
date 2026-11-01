@@ -70,9 +70,15 @@ interface Props {
   header?: React.ReactNode;
   /** Sets an amount whenever it changes (e.g. the card charges picked on the Pay screen). */
   externalAmount?: { field: 'amount' | 'sent' | 'received'; text: string };
+  /**
+   * repeat: a new repeating transaction (Repeat can't be Off; the date is when it starts).
+   * favorite: build a favourite instead of a transaction (Save asks for its name; no date, repeat or photos).
+   */
+  purpose?: 'repeat' | 'favorite';
 }
 
-export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, title, header, externalAmount }: Props) {
+export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, title, header, externalAmount, purpose }: Props) {
+  const asFavorite = purpose === 'favorite';
   const bottomInset = useSafeAreaInsets().bottom;
   const db = useDb();
   const mutate = useMutation();
@@ -253,7 +259,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         options={{
           ...(title ? { title } : editId ? {} : { title: MODES.find((m) => m.mode === v.mode)?.label ?? 'New' }),
           headerRight: () =>
-            editId || lockMode ? null : (
+            editId || lockMode || asFavorite ? null : (
               <Pressable onPress={() => setSheet('favorites')} hitSlop={10} accessibilityLabel="Favourites">
                 <Ionicons name="star-outline" size={22} color="#111827" />
               </Pressable>
@@ -283,7 +289,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
         {header}
-        <Row label="Date">
+        {asFavorite ? null : (
+        <Row label={purpose === 'repeat' ? 'Starts' : 'Date'}>
           <View className="flex-1 flex-row items-center justify-end gap-3">
             <PickerField
               mode="date"
@@ -302,6 +309,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             )}
           </View>
         </Row>
+        )}
 
         {isTransfer ? (
           <>
@@ -380,7 +388,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           />
         </Row>
 
-        {!editId ? (
+        {!editId && !asFavorite ? (
           <>
             <PickRow
               label="Repeat"
@@ -436,7 +444,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               />
             )}
           />
-          {PHOTOS_SUPPORTED ? (
+          {PHOTOS_SUPPORTED && !asFavorite ? (
             <View className="mt-2 flex-row flex-wrap items-center gap-3">
               <Pressable onPress={() => addPhoto('camera')} hitSlop={8} accessibilityLabel="Take photo">
                 <Ionicons name="camera-outline" size={24} color={MM.muted} />
@@ -480,13 +488,13 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         <View className="flex-row gap-3 border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(bottomInset, 12) + 8 }}>
           <Pressable
             disabled={!!check}
-            onPress={() => save(false)}
+            onPress={() => (asFavorite ? setFavPrompt(true) : save(false))}
             className="h-12 flex-[2] items-center justify-center rounded-lg"
             style={{ backgroundColor: modeColor, opacity: check ? 0.4 : 1 }}
           >
-            <Text className="text-base font-semibold text-white">Save</Text>
+            <Text className="text-base font-semibold text-white">{asFavorite ? 'Save favourite' : 'Save'}</Text>
           </Pressable>
-          {!editId && !lockMode ? (
+          {!editId && !lockMode && !purpose ? (
             <Pressable
               disabled={!!check}
               onPress={() => save(true)}
@@ -529,7 +537,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         visible={sheet === 'repeat'}
         title="Repeat"
         value={v.repeat}
-        options={[{ value: 'off', label: 'Off' }, ...FREQS.map((f) => ({ value: f, label: FREQ_LABELS[f] }))]}
+        options={[...(purpose === 'repeat' ? [] : [{ value: 'off', label: 'Off' }]), ...FREQS.map((f) => ({ value: f, label: FREQ_LABELS[f] }))]}
         onClose={() => setSheet(null)}
         onPick={(f) => {
           setValue('repeat', f as EntryValues['repeat']);
@@ -576,7 +584,10 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         confirmLabel="Save"
         onCancel={() => setFavPrompt(false)}
         onSubmit={(name) => {
-          if (mutate((d) => saveFavorite(d, name, getValues()))) setFavPrompt(false);
+          const favId = mutate((d) => saveFavorite(d, name, getValues()));
+          if (!favId) return;
+          setFavPrompt(false);
+          if (asFavorite) onSaved(favId, false);
         }}
       />
     </View>

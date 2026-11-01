@@ -16,6 +16,7 @@ import {
 } from '../../domain/periods';
 import { journalCsv } from '../../db/backup';
 import { getBudgetSummary } from '../../db/budgets';
+import { countPending } from '../../db/imports';
 import { dailyTotals, listTxRows, spendingByAccount, sumTotals, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
 import { useDb, useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount, Fab, PeriodHeader, ScopeFilterBar, SubTabs, TotalsBar, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
@@ -45,6 +46,7 @@ export default function Trans() {
 
   const days = useLedgerQuery((db) => dailyTotals(db, period.from, period.to, scope), [period.from, period.to, scope]);
   const totals = sumTotals(days, period.from, period.to);
+  const toReview = useLedgerQuery(countPending, []);
 
   return (
     <View className="flex-1" style={{ backgroundColor: MM.bg }}>
@@ -61,6 +63,15 @@ export default function Trans() {
         <SearchView query={query} setQuery={setQuery} baseCurrency={baseCurrency} />
       ) : (
         <>
+          {toReview ? (
+            <Pressable onPress={() => router.push('/import')} className="flex-row items-center px-4 py-2" style={{ backgroundColor: '#fef2f2' }}>
+              <Ionicons name="file-tray-full-outline" size={18} color={MM.accent} />
+              <Text className="ml-2 flex-1 text-sm font-medium" style={{ color: MM.accent }}>
+                {`${toReview} transaction${toReview === 1 ? '' : 's'} to review`}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={MM.accent} />
+            </Pressable>
+          ) : null}
           <ScopeFilterBar value={scope} onChange={setScope} />
           <PeriodHeader period={period} onShift={shift} />
           <SubTabs tabs={TABS} value={view} onChange={setView} />

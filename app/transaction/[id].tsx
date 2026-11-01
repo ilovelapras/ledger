@@ -5,9 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { KIND_LABELS } from '../../domain/accounting';
 import { displayDate } from '../../domain/dates';
 import { formatMoney } from '../../domain/money';
+import { deleteFavorite, favoriteForTransaction, saveFavorite } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
 import { getTransaction, voidTransaction } from '../../db/transactions';
-import { useDb, useMutation, useSettings } from '../../hooks/useLedger';
+import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
 import { transactionEntryValues } from '../../components/mm/entryValues';
 import { MM } from '../../components/mm/theme';
@@ -19,6 +20,7 @@ export default function TransactionScreen() {
   const mutate = useMutation();
   const { baseCurrency } = useSettings();
   const [photo, setPhoto] = useState<string | null>(null);
+  const starred = useLedgerQuery((d) => favoriteForTransaction(d, txId), [txId]);
 
   // Loaded once: the form owns the values while editing.
   const loaded = useMemo(() => {
@@ -48,12 +50,33 @@ export default function TransactionScreen() {
       },
     ]);
 
+  // One tap: saves the transaction as it is stored (not unsaved edits) as a favourite, named after its note or category.
+  const toggleStar = () => {
+    if (starred != null) {
+      mutate((d) => deleteFavorite(d, starred));
+      return;
+    }
+    if (!values) return;
+    const category = tx.entries.find((e) => e.account_type === 'income' || e.account_type === 'expense');
+    const money = tx.entries.filter((e) => e.account_type === 'asset' || e.account_type === 'liability');
+    const from = money.find((e) => e.credit > 0)?.account_name;
+    const to = money.find((e) => e.debit > 0)?.account_name;
+    const name =
+      values.description.trim() || (values.mode === 'transfer' ? `${from ?? '?'} → ${to ?? '?'}` : category?.account_name ?? 'Favourite');
+    mutate((d) => saveFavorite(d, name, values, txId), 'Could not add to favourites');
+  };
+
   const header = (
     <Stack.Screen
       options={{
         title: values ? (values.mode === 'receipt' ? 'Income' : values.mode === 'payment' ? 'Expense' : 'Transfer') : KIND_LABELS[tx.kind],
         headerRight: () => (
           <View className="flex-row items-center gap-5">
+            {values ? (
+              <Pressable onPress={toggleStar} hitSlop={10} accessibilityLabel={starred != null ? 'Remove from favourites' : 'Add to favourites'}>
+                <Ionicons name={starred != null ? 'star' : 'star-outline'} size={22} color={starred != null ? '#f5b301' : '#111827'} />
+              </Pressable>
+            ) : null}
             {values ? (
               <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { copy: String(txId) } })} hitSlop={10} accessibilityLabel="Copy">
                 <Ionicons name="copy-outline" size={21} color="#111827" />

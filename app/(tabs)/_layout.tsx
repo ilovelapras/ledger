@@ -4,7 +4,9 @@ import type { ColorValue } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { useSettings } from '../../hooks/useLedger';
+import { unofferedCapture } from '../../db/capture';
+import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
+import { availableCapture } from '../../utils/capture';
 import { MM } from '../../components/mm/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -17,7 +19,10 @@ function icon(name: IconName, focusedName: IconName) {
 
 export default function TabsLayout() {
   const settings = useSettings();
+  // Once per phone: offer import features it hasn't been offered (books set up before them, or a new one in an update).
+  const unoffered = useLedgerQuery((db) => unofferedCapture(db, availableCapture().map((f) => f.key)).length, []);
   if (!settings.onboarded) return <Redirect href="/onboarding" />;
+  if (unoffered) return <Redirect href="/setup/import" />;
 
   return (
     <Tabs

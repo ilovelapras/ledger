@@ -68,7 +68,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
-## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v7)
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v8)
 ```
 settings        key/value: base_currency, onboarded, month_start_day, week_start, passcode_enabled, biometric_enabled,
                 last_money_account, seq_<kind>
@@ -80,8 +80,12 @@ entries         transaction_id, line_no, account_id, debit, credit (INTEGER main
                 currency, fx_amount, fx_rate, memo, cleared
 budgets         account_id, month ('' | 'YYYY-MM'), amount
 recurrences     kind, template_json, freq (daily|weekly|biweekly|monthly|month_end|yearly), start_date, end_date, posted_count, active
-favorites       name, kind, template_json, sort_order
+favorites       name, kind, template_json, sort_order, transaction_id (v8: starred from that transaction's page)
 attachments     transaction_id, uri (photo file in documents/receipts)
+import_items    import inbox: source (pdf|notification|email|shortcut), bank, account_hint, date, time, amount (own currency),
+                currency, direction (out|in), description, raw (cleared once handled), fingerprint UNIQUE, status, transaction_id
+import_rules    merchant_key + direction → category_id, scope (learned when an item is added)
+import_links    bank + account_hint → account_id (learned)
 payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
 ```
 v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Joint Account / Debit Card
@@ -97,6 +101,7 @@ v6 migration: `accounts.brand` (existing investments recognised by name), `trans
 v7 migration: `removeUnusedDefaultCard` deletes the old seeded "Credit Card" (code 2010) with its initial balance, unless it has other
 transactions (then it stays). Not run on restore: a backup's card is the user's data. Tests that need a card call `addCreditCard`
 (`db/__tests__/testDb.ts`, re-creates it as code 2010).
+v8 migration: `import_items`, `import_rules`, `import_links` (import inbox, see "Automatic capture"); `favorites.transaction_id`.
 A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
 `attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
 Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
@@ -111,15 +116,21 @@ app/
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
-├── (tabs)/more.tsx             Categories, budgets, repeat, favourites, main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
+├── (tabs)/more.tsx             Categories, budgets, repeat transactions, favourites (no Accounts row: it's a tab), main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
-├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=
-├── transaction/[id].tsx        Edit in place, Copy, Delete, photo viewer
+├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=&note=&importId=&choice=&purpose=
+│                               (purpose=repeat: + on Repeat transaction setting; purpose=favorite: + on Favourites, saves a favourite)
+├── transaction/[id].tsx        Edit in place, ☆ favourite toggle (yellow ★ = starred; `favoriteForTransaction`), Copy, Delete, photo viewer
 ├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button
 ├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank
 ├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
 ├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
+├── import/index.tsx            Import inbox (?text=&sender=&source= deep link ledger://import from iPhone Shortcuts): tick list,
+│                               chips for type/category/account/scope, Add N / Dismiss, "Already in your books?" (Same / Add anyway)
+├── import/setup.tsx            More → Import transactions: inbox link, a switch per feature on this phone (guide under it), paste a message
+├── setup/import.tsx            "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
+│                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
 └── settings/                   budgets, categories, repeat, favorites, passcode, storage (device vs Google Drive),
                                 backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`),
                                 export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
@@ -129,6 +140,8 @@ app/
 - `domain/` — pure TypeScript, unit-tested: `money`, `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
   `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision, `prefer` = user's chosen copy),
   `driveErrors` (Drive HTTP errors → plain sentences: storage full, busy, signed out, no access, not found, Google down)
+- `domain/importing/` — `alerts` (`parseAlert`: any bank's SMS/push/email alert → `Candidate`), `dates` (bank date formats),
+  `merchant` (`merchantKey`, `merchantLabel`, `knownCategory`, `looksLikeTransfer`), `match` (fingerprints, ±3-day window)
 - `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
   `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, plus v1 `reports`/`reconcile`/`payees`/`audit`;
   `schema` (migrations), `seed` (default chart, `ACCOUNT_GROUPS`, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
@@ -183,6 +196,21 @@ app/
 - [x] Round 5 tested on Android 2026-10-23 (account switching, storage-full message, backup round trip, export all work)
 - [x] Export to spreadsheet asks for a date range (Money Manager style; default All time); 120 tests — user to try it on the phone
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
+
+## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
+Every source → `Candidate` → `addCandidates` (`db/imports.ts`; same fingerprint skipped, the same transaction from another
+source within ±3 days merged) → inbox → `confirmItems` (form values → `formToEntries` → `createTransaction`) or the entry form
+(`transaction/new?importId=&choice=`, `markAdded` on save). Nothing is booked without the user. Suggestions: account from
+`import_links`, category from `import_rules`, else `knownCategory`; card "PAYMENT - THANK YOU" → transfer from the card's bank.
+`listPending` flags a posted transaction on the same account/amount within ±3 days (`matchId`). Old handled items purged after 90 days.
+- Opt-in: features live in `utils/capture.ts` `CAPTURE_FEATURES` (key, title, description, needs, `available()`, `enable()`);
+  per-phone `capture_<key>` + `capture_offered` settings (`db/capture.ts`), kept across restore/pull (`DEVICE_SETTING_PREFIX`).
+  A new feature added there is offered once (setup screen), then lives in More → Import transactions. Paste needs no opt-in.
+- [x] Phase 1 (JS only): inbox, alert parser (DBS/POSB, OCBC, UOB, Citi, HSBC, SC wording), paste a message, iPhone Shortcuts deep link,
+      Trans. banner + More → Import transactions, opt-in at setup; 140 tests. Alert wording is from typical alerts: check against the user's real ones.
+- [ ] Phase 2 (native 1.2.0): PDF statements (pdf.js; per-bank parsers from the user's real statements in git-ignored
+      `fixtures-private/`, anonymised fixtures committed) + Android notification listener (local Expo module)
+- [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
 
 ## Next Steps
 **Next:** native iPhone app (see "iPhone native app (free)"): first `.ipa` build → user installs via SideStore → note the

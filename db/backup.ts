@@ -21,6 +21,9 @@ export const TABLES = [
   'favorites',
   'attachments',
   'audit_log',
+  'import_items',
+  'import_rules',
+  'import_links',
 ] as const;
 
 export interface Backup {
@@ -39,14 +42,20 @@ export function exportBackup(db: Db): Backup {
 /** Settings that belong to one device and survive a restore or pull (the PIN itself lives in SecureStore, not in backups). */
 export const DEVICE_SETTINGS = ['passcode_enabled', 'biometric_enabled'] as const;
 
+/** Per-phone import choices (`capture_*`, see utils/capture.ts): notification access and the like belong to one phone. */
+export const DEVICE_SETTING_PREFIX = 'capture_';
+
 /** Runs `replace` (restore, pull, erase) and puts this device's own settings back afterwards. */
 export function keepingDeviceSettings(db: Db, replace: () => void): void {
   const keep = DEVICE_SETTINGS.map((k) => [k, getSetting(db, k)] as const);
+  const prefixed = db.getAllSync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE key LIKE ?`, [`${DEVICE_SETTING_PREFIX}%`]);
   replace();
   for (const [k, v] of keep) {
     if (v == null) db.runSync('DELETE FROM settings WHERE key = ?', [k]);
     else setSetting(db, k, v);
   }
+  db.runSync(`DELETE FROM settings WHERE key LIKE ?`, [`${DEVICE_SETTING_PREFIX}%`]);
+  for (const r of prefixed) setSetting(db, r.key, r.value);
 }
 
 /** Parses the text of a backup file (as saved by Backup, possibly with a byte-order mark added by another app). */

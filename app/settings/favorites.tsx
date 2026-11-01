@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { deleteFavorite, listFavorites, renameFavorite } from '../../db/favorites';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
@@ -16,6 +16,15 @@ export default function Favorites() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: MM.bg }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { purpose: 'favorite' } })} hitSlop={10} className="px-2" accessibilityLabel="Add favourite">
+              <Ionicons name="add" size={26} color="#111827" />
+            </Pressable>
+          ),
+        }}
+      />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {favorites.map((f) => (
           <View key={f.id} className="flex-row items-center border-b border-gray-100 bg-white px-4 py-3">
@@ -45,7 +54,7 @@ export default function Favorites() {
         ))}
         {favorites.length === 0 ? (
           <Text className="px-8 py-12 text-center text-sm text-gray-500">
-            No favourites yet. While adding an entry, tap the ☆ at the top right and choose "Save this entry as a favourite".
+            No favourites yet. Tap + to make one, or while adding an entry tap the ☆ at the top right and choose "Save this entry as a favourite".
           </Text>
         ) : (
           <Text className="px-6 pt-3 text-xs text-gray-500">Tap a favourite to start a new entry from it.</Text>

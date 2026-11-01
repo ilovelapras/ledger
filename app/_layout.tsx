@@ -7,6 +7,7 @@ import { Providers } from '../components/Providers';
 import { LockGate } from '../components/mm/LockGate';
 import { SyncRunner } from '../components/SyncRunner';
 import { today } from '../domain/dates';
+import { purgeOldImports } from '../db/imports';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
 import { updateSyncState } from '../utils/syncState';
@@ -23,6 +24,7 @@ export default function RootLayout() {
           migrate(db);
           // Record repeating transactions that fell due while the app was closed.
           if (postDueRecurrences(db, today()) > 0) updateSyncState({ dirty: true });
+          purgeOldImports(db, today());
         }}
       >
         <StatusBar style="dark" />
@@ -39,6 +41,7 @@ export default function RootLayout() {
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="onboarding" options={{ title: 'Welcome', gestureEnabled: false, headerBackVisible: false }} />
+            <Stack.Screen name="setup/import" options={{ title: 'Import', gestureEnabled: false, headerBackVisible: false }} />
             <Stack.Screen name="transaction/new" options={{ title: 'New', presentation: 'modal' }} />
             <Stack.Screen name="transaction/[id]" options={{ title: 'Transaction' }} />
             <Stack.Screen name="account/[id]" options={{ title: 'Account' }} />
@@ -48,12 +51,14 @@ export default function RootLayout() {
             <Stack.Screen name="stats/[id]" options={{ title: 'Category' }} />
             <Stack.Screen name="settings/budgets" options={{ title: 'Budget setting' }} />
             <Stack.Screen name="settings/categories" options={{ title: 'Categories' }} />
-            <Stack.Screen name="settings/repeat" options={{ title: 'Repeat setting' }} />
+            <Stack.Screen name="settings/repeat" options={{ title: 'Repeat transaction setting' }} />
             <Stack.Screen name="settings/favorites" options={{ title: 'Favourites' }} />
             <Stack.Screen name="settings/passcode" options={{ title: 'Passcode' }} />
             <Stack.Screen name="settings/storage" options={{ title: 'Data storage' }} />
             <Stack.Screen name="settings/backup" options={{ title: 'Backup & restore' }} />
             <Stack.Screen name="settings/export" options={{ title: 'Export to spreadsheet' }} />
+            <Stack.Screen name="import/index" options={{ title: 'Import inbox' }} />
+            <Stack.Screen name="import/setup" options={{ title: 'Import transactions' }} />
           </Stack>
         </LockGate>
       </SQLiteProvider>

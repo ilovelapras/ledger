@@ -214,7 +214,49 @@ const MIGRATIONS: ((db: Db) => void)[] = [
     // v7: books no longer start with a credit card.
     removeUnusedDefaultCard(db);
   },
+  (db) => {
+    // v8: import inbox (bank alerts, emails, statements) and what it learns from confirmations.
+    db.execSync(V8);
+  },
 ];
+
+const V8 = `
+CREATE TABLE import_items (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  source         TEXT NOT NULL CHECK (source IN ('pdf','notification','email','shortcut')),
+  bank           TEXT,
+  account_hint   TEXT,
+  date           TEXT NOT NULL,
+  time           TEXT,
+  amount         INTEGER NOT NULL CHECK (amount > 0),
+  currency       TEXT NOT NULL,
+  direction      TEXT NOT NULL CHECK (direction IN ('out','in')),
+  description    TEXT NOT NULL DEFAULT '',
+  raw            TEXT,
+  fingerprint    TEXT NOT NULL UNIQUE,
+  status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','added','dismissed')),
+  transaction_id INTEGER REFERENCES transactions(id),
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX idx_import_items_status_date ON import_items(status, date);
+-- The transaction a favourite was starred from (its page shows a yellow star). No FK: the favourite outlives it.
+ALTER TABLE favorites ADD COLUMN transaction_id INTEGER;
+CREATE TABLE import_rules (
+  merchant_key TEXT NOT NULL,
+  direction    TEXT NOT NULL CHECK (direction IN ('out','in')),
+  category_id  INTEGER NOT NULL REFERENCES accounts(id),
+  scope        TEXT CHECK (scope IS NULL OR scope IN ('personal','household')),
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (merchant_key, direction)
+);
+CREATE TABLE import_links (
+  bank         TEXT NOT NULL,
+  account_hint TEXT NOT NULL DEFAULT '',
+  account_id   INTEGER NOT NULL REFERENCES accounts(id),
+  updated_at   TEXT NOT NULL,
+  PRIMARY KEY (bank, account_hint)
+);
+`;
 
 /**
  * Delete the "Credit Card" that books used to be seeded with, unless it was used: a card with any transaction

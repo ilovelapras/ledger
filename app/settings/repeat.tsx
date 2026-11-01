@@ -1,5 +1,7 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { router, Stack } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { displayDate } from '../../domain/dates';
 import { FREQ_LABELS } from '../../domain/recurrence';
 import { deleteRecurrence, listRecurrences, stopRecurrence } from '../../db/recurrences';
@@ -21,6 +23,15 @@ export default function RepeatSettings() {
 
   return (
     <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { purpose: 'repeat' } })} hitSlop={10} className="px-2" accessibilityLabel="Add repeat transaction">
+              <Ionicons name="add" size={26} color="#111827" />
+            </Pressable>
+          ),
+        }}
+      />
       {rows.map((r) => {
         const title = r.description || KIND[r.kind];
         return (
@@ -42,7 +53,7 @@ export default function RepeatSettings() {
       })}
       {rows.length === 0 ? (
         <Text className="px-8 py-12 text-center text-sm text-gray-500">
-          No repeating transactions. When adding an entry, set Repeat (e.g. every month) and it will be recorded automatically on each date when you open the app.
+          No repeating transactions. Tap + to add one (e.g. rent every month), or set Repeat when adding an entry. Each one is recorded automatically on its dates when you open the app.
         </Text>
       ) : null}
     </ScrollView>
