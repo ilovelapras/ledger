@@ -22,7 +22,7 @@ export const CAPTURE_FEATURES: CaptureFeature[] = [
     key: 'shortcuts',
     title: 'Bank SMS & alert emails',
     description: 'An iPhone Shortcuts automation passes each bank SMS or alert email to Ledger as it arrives.',
-    needs: 'A one-time automation in the Shortcuts app (steps shown in More → Import transactions).',
+    needs: 'A one-time automation in the Shortcuts app (steps shown under the tray icon on the Trans. tab).',
     available: () => Platform.OS === 'ios',
     enable: async () => true,
   },

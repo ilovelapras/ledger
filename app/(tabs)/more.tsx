@@ -7,9 +7,6 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { CURRENCIES } from '../../domain/money';
 import { resetAll } from '../../db/backup';
-import { isCaptureOn } from '../../db/capture';
-import { countPending } from '../../db/imports';
-import { availableCapture } from '../../utils/capture';
 import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
@@ -26,8 +23,6 @@ export default function More() {
   const sync = loadSyncState();
   const storageLabel = sync.mode === 'gdrive' ? sync.email ?? 'Google Drive' : 'This device';
   const locked = useLedgerQuery(hasEntries, []);
-  const toReview = useLedgerQuery(countPending, []);
-  const captureOn = useLedgerQuery((d) => availableCapture().filter((f) => isCaptureOn(d, f.key)).length, []);
   const [sheet, setSheet] = useState<'currency' | 'monthStart' | 'weekStart' | null>(null);
 
   const [checking, setChecking] = useState(false);
@@ -104,13 +99,6 @@ export default function More() {
 
       <Section title="Data">
         <Item icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
-        <Item
-          icon="file-tray-full-outline"
-          label="Import transactions"
-          sub="Bank alerts and messages, checked by you before they're added"
-          value={toReview ? `${toReview} to review` : captureOn ? `${captureOn} on` : 'Off'}
-          onPress={() => router.push('/import/setup')}
-        />
         <Item icon="save-outline" label="Backup & restore" onPress={() => router.push('/settings/backup')} />
         <Item
           icon="grid-outline"

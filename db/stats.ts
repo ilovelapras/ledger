@@ -155,6 +155,8 @@ export interface TxFilter {
   to: string;
   /** Only starred transactions (Favourites). */
   starred?: boolean;
+  /** Only transactions posted by a repeat schedule. */
+  repeating?: boolean;
   /** Only transactions touching this account. */
   accountId?: number;
   /** Only transactions in this category (or its subcategories). */
@@ -170,6 +172,7 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
   const where = [`t.status = 'posted'`, `t.kind <> 'opening'`, 't.date BETWEEN ? AND ?'];
   const params: Param[] = [f.from, f.to];
   if (f.starred) where.push('t.starred = 1');
+  if (f.repeating) where.push('t.recurrence_id IS NOT NULL');
   if (f.accountId != null) {
     where.push('EXISTS (SELECT 1 FROM entries x WHERE x.transaction_id = t.id AND x.account_id = ?)');
     params.push(f.accountId);
@@ -211,6 +214,22 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
      ORDER BY t.date DESC, COALESCE(t.time, '') DESC, t.id DESC${f.limit ? ' LIMIT ?' : ''}`,
     f.limit ? [...params, f.limit] : params
   );
+}
+
+/** Income and spending of listed rows (search results), counted like the Trans. totals: a refund lowers spending
+ *  instead of being income, and a split bill counts only your share. */
+export function rowTotals(rows: TxRow[]): { income: number; expense: number } {
+  let income = 0;
+  let expense = 0;
+  for (const r of rows) {
+    if (r.kind === 'receipt') {
+      if (r.category_type === 'expense') expense -= r.category_amount ?? r.amount;
+      else income += r.amount;
+    } else if (r.kind === 'payment') {
+      expense += r.category_type === 'expense' && r.category_amount != null ? r.category_amount : r.amount;
+    }
+  }
+  return { income, expense };
 }
 
 const KIND_LABEL: Partial<Record<TxKind, string>> = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' };

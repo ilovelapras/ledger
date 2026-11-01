@@ -7,7 +7,7 @@ import { useDb, useMutation } from '../../hooks/useLedger';
 import { availableCapture } from '../../utils/capture';
 import { MM } from '../../components/mm/theme';
 
-const LATER = 'You can change this anytime in More → Import transactions.';
+const LATER = 'You can change this anytime from the tray icon at the top of the Trans. tab.';
 
 /**
  * "Save typing" opt-in: the import features this phone hasn't been offered yet, each off until switched on.

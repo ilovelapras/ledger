@@ -58,7 +58,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
 | Repeat | `recurrences` + `postDueRecurrences()` on every launch (catch-up, idempotent); More → Repeat transaction setting → + opens the entry form with `purpose=repeat` (Repeat can't be Off, date = Starts) |
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
-| Favourites | starred past transactions (`transactions.starred`, ☆ on the transaction page, ★ in lists; More → Favourites lists them; `db/favorites.ts`). Not templates: the v2 `favorites` template table is unused (rows kept in backups) |
+| Favourites | starred past transactions (`transactions.starred`, ☆ on the transaction page and in the new-entry header (starred on save), ★ in lists; More → Favourites lists them, its + opens `settings/favorites-add` to star past transactions from a searchable list; `db/favorites.ts`). Not templates: the v2 `favorites` template table is unused (rows kept in backups) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
 | Banks & multi-currency accounts (v5) | `banks` table (name, `logo` key from `domain/banks.ts` `SG_BANKS`, PNGs in `assets/banks/`, rendered by `components/mm/AccountIcon.tsx`). A bank account (group in `BANK_GROUPS` = Personal Account/Joint Account/Savings) is a **header row** (`is_placeholder = 1`, `bank_id`) with one postable **currency row** per currency (`parent_id` = header, same name/grp/bank_id). Entries only ever hit currency rows; `listMoneyAccounts` = postable rows, `listBankAccounts` = headers, `listCurrencyRows`, `postingAccount(id, currency)` resolves a header to a row, `setAccountCurrencies` adds/removes currencies (removing: deleted if unused, hidden if emptied, refused while it holds money). Non-bank groups stay single rows; an existing account can't switch between bank and non-bank groups |
 | Credit card / loan → bank | Credit Card, Debit Card and Loan accounts (`BANK_LINKED_GROUPS`) must be mapped to a bank account header (`payment_account_id`; a currency row passed in is normalised to its header). The Accounts tab lists them **only** under their bank account (collapsible "Cards" / "Loans" / "Investments" / "Linked" when mixed; open by default); bank-linked investments also keep their Investments group. A bank's + offers Bank account / Credit card / Debit card / Loan. Cards and loans without a visible bank (e.g. loans saved before loans required a bank) fall back to their own group; editing one then asks for a bank. A loan keeps its own currency and amount owed (unlike a debit card). Listing only: a bank account's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank account's row in the card's currency (else the main one) (`moneyAccountBalances().mirrorOf` = header id), is left out of Assets, and picking it in the entry form posts to that row |
@@ -117,14 +117,17 @@ Unversioned prototype databases are set aside as `legacy_*` tables.
 app/
 ├── _layout.tsx                 SQLiteProvider(onInit: migrate + postDueRecurrences + purgeOldImports) → LockGate → Stack
 ├── onboarding.tsx              Main currency → step 2 `setup/import` (only if this phone has import features) → Accounts tab
-├── (tabs)/index.tsx            Trans.: "N transactions to review" bar (only when the import inbox has items), All / Household / Personal
-│                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, search, + button
+├── (tabs)/index.tsx            Trans.: header tray icon → Import transactions (`import/setup`); "N transactions to review" bar
+│                               (when the inbox has items), else a one-time import hint (× or opening it sets setting `hint_import`), All / Household / Personal
+│                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, + button,
+│                               search (text + filter chips: Household or Personal, Favourites, Repeat (`recurrence_id`), and a date range in a sheet
+│                               (`components/mm/DateRangePicker`, shared with Export); a filter alone lists matches)
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), People ("owes you" / "you owe" / "settled"), "add" chips for empty groups and a new
 │                               bank; hold to edit, tap a bank to edit it
 ├── (tabs)/more.tsx             Categories, budgets, Repeat transaction setting, Favourites (no Accounts row: it's a tab), main currency,
-│                               month/week start, passcode, Data storage, Import transactions (Off / N on / N to review), Backup & restore,
+│                               month/week start, passcode, Data storage, Backup & restore (Import transactions moved to the Trans. tab),
 │                               Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&income=&fromId=&importId=&choice=&purpose=
@@ -140,10 +143,10 @@ app/
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
 ├── import/index.tsx            Import inbox (?text=&sender=&source= deep link ledger://import from iPhone Shortcuts): tick list,
 │                               chips for type/category/account/scope, Add N / Dismiss, "Already in your books?" (Same / Add anyway)
-├── import/setup.tsx            More → Import transactions: inbox link, a switch per feature on this phone (guide under it), paste a message
+├── import/setup.tsx            Import transactions (Trans. tab tray icon): inbox link, a switch per feature on this phone (guide under it), paste a message
 ├── setup/import.tsx            "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
 │                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
-└── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first), passcode,
+└── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first; + → favorites-add picker), passcode,
                                 storage (device vs Google Drive),
                                 backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`),
                                 export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
@@ -214,6 +217,9 @@ app/
       Accounts row removed, "Repeat transaction setting" with +; Favourites = starred past transactions (template favourites
       removed); upgrade to **Expo SDK 58** (RN 0.88, React 19.3); refunds, People (split bills, owes you, Settle up, paid back);
       `master` renamed `main`; schema v8 + v9 repair; 149 tests; web build checked in Chrome (inbox, split → settle up, refund picker)
+- [x] Session 2026-11-02 (merged into `main`, not shipped): Favourites + picker and ☆ on new entries; search filter chips (Household or
+      Personal, Favourites, Repeat, date range via the shared `DateRangePicker`); search totals count refunds/splits like the
+      Trans. totals (`rowTotals`); Import transactions moved from More to the Trans. tab (tray icon + one-time hint); 150 tests
 - [ ] Release 1.2.0: SDK 58 + this session's work → bump `expo.version`, new APK + `.ipa`, merge `sdk-58` → `main` (pull first:
       local `main` was 5 commits behind `origin/main`), deploy web; user to try it on both phones
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
@@ -226,7 +232,7 @@ source within ±3 days merged) → inbox → `confirmItems` (form values → `fo
 `listPending` flags a posted transaction on the same account/amount within ±3 days (`matchId`). Old handled items purged after 90 days.
 - Opt-in: features live in `utils/capture.ts` `CAPTURE_FEATURES` (key, title, description, needs, `available()`, `enable()`);
   per-phone `capture_<key>` + `capture_offered` settings (`db/capture.ts`), kept across restore/pull (`DEVICE_SETTING_PREFIX`).
-  A new feature added there is offered once (setup screen), then lives in More → Import transactions. Paste needs no opt-in.
+  A new feature added there is offered once (setup screen), then lives under the Trans. tab's tray icon (Import transactions). Paste needs no opt-in.
 - [x] Phase 1 (JS only): inbox, alert parser (DBS/POSB, OCBC, UOB, Citi, HSBC, SC wording), paste a message, iPhone Shortcuts deep link,
       Trans. banner + More → Import transactions, opt-in at setup, Refund type, friend paybacks; 147 tests (all suites). Alert wording is from typical alerts: check against the user's real ones.
 - [ ] Phase 2 (native; could share the 1.2.0 build): PDF statements (pdf.js; per-bank parsers from the user's real statements in git-ignored
@@ -234,8 +240,24 @@ source within ±3 days merged) → inbox → `confirmItems` (form values → `fo
       user's sample statements / alert texts. Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
 - [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
 
+## Next: automatic balances from bank / investment app APIs (requested 2026-11-02)
+Goal: accounts linked to a bank or investment platform update their balance automatically, on top of the import
+inbox (which brings in individual transactions). Not started; plan before building. Points to work out:
+- Which providers have an API the user can use for free as an individual: Singapore banks (DBS/POSB, OCBC, UOB… mostly
+  partner-only APIs; SGFinDex is consent-based via Singpass but aimed at licensed institutions), investment platforms
+  (`SG_INVESTMENTS`: e.g. brokers/crypto exchanges with personal read-only API keys such as Coinhako, IBKR, Tiger/Moomoo;
+  robo-advisors usually none). Record per provider: API exists, auth (API key / OAuth), cost, terms for personal use.
+- Link: an account (`accounts.bank_id` / `accounts.brand`) ↔ a provider connection; credentials in SecureStore, never
+  in the database, backups or Drive snapshots.
+- Booking: a fetched balance differs from the books → post the difference as a balancing transaction the user approves
+  (investments: unrealised gain/loss to an income/expense category such as "Investment gain"; banks: send it to the import inbox to
+  explain), never overwrite balances silently; keep double entry.
+- Where it runs: on launch / pull-to-refresh on the phone (no server, stays free); some APIs need CORS-free native fetch (no web).
+- Fallback where no API exists: statement/alert import (Phase 2) or a quick "Update balance" entry on the account page.
+
 ## Next Steps
 **Next (2026-11-01):** release 1.2.0 (see Progress), together with automatic capture Phase 2 if the user's samples arrive first.
+Then: automatic balances from bank / investment app APIs (see "Next: automatic balances…" under Automatic capture).
 Still open from before: native iPhone app (see "iPhone native app (free)"): user installs the `.ipa` via SideStore → note the
 bundle id SideStore shows → iOS OAuth client → build with Drive sync. Then `npm run release` (step 1), security fixes (step 6).
 

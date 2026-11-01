@@ -12,7 +12,7 @@ import { MM } from '../../components/mm/theme';
 
 const SHORTCUT_URL = 'ledger://import?source=shortcut&text=';
 
-/** More → Import transactions: the inbox, this phone's import switches, pasting a message, and setup guides. */
+/** Import transactions (tray icon on the Trans. tab): the inbox, this phone's import switches, pasting a message, and setup guides. */
 export default function ImportSetup() {
   const mutate = useMutation();
   const pending = useLedgerQuery(countPending, []);

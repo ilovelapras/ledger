@@ -3,7 +3,7 @@ import { FlatList, Pressable, ScrollView, SectionList, Text, TextInput, View } f
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { today } from '../../domain/dates';
+import { presetRange, today } from '../../domain/dates';
 import { formatMoney } from '../../domain/money';
 import {
   calendarGrid,
@@ -17,10 +17,13 @@ import {
 import { journalCsv } from '../../db/backup';
 import { getBudgetSummary } from '../../db/budgets';
 import { countPending } from '../../db/imports';
-import { dailyTotals, listTxRows, spendingByAccount, sumTotals, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
-import { useDb, useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, Fab, PeriodHeader, ScopeFilterBar, SubTabs, TotalsBar, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
+import { getSetting, setSetting } from '../../db/settings';
+import { dailyTotals, listTxRows, rowTotals, spendingByAccount, sumTotals, type DateRange, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
+import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
+import { Amount, Fab, PeriodHeader, ScopeFilterBar, STAR, SubTabs, TotalsBar, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
+import { DateRangePicker, rangeLabel, type RangeChoice } from '../../components/mm/DateRangePicker';
+import { BottomSheet } from '../../components/mm/Sheets';
 import { shareTextFile } from '../../utils/share';
 
 type View_ = 'daily' | 'calendar' | 'weekly' | 'monthly' | 'summary';
@@ -47,15 +50,30 @@ export default function Trans() {
   const days = useLedgerQuery((db) => dailyTotals(db, period.from, period.to, scope), [period.from, period.to, scope]);
   const totals = sumTotals(days, period.from, period.to);
   const toReview = useLedgerQuery(countPending, []);
+  // A one-time hint that bank messages can be imported here (the tray icon in the header stays).
+  const importHint = useLedgerQuery((d) => getSetting(d, 'hint_import') == null, []);
+  const mutate = useMutation();
+  const hideImportHint = () => mutate((d) => setSetting(d, 'hint_import', 'seen'));
+  const openImport = () => {
+    if (importHint) hideImportHint();
+    router.push('/import/setup');
+  };
 
   return (
     <View className="flex-1" style={{ backgroundColor: MM.bg }}>
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={() => setSearching((s) => !s)} hitSlop={10} className="px-4" accessibilityLabel="Search">
-              <Ionicons name={searching ? 'close' : 'search'} size={22} color="#111827" />
-            </Pressable>
+            <View className="flex-row items-center gap-5 px-4">
+              {searching ? null : (
+                <Pressable onPress={openImport} hitSlop={10} accessibilityLabel="Import transactions">
+                  <Ionicons name="file-tray-full-outline" size={22} color="#111827" />
+                </Pressable>
+              )}
+              <Pressable onPress={() => setSearching((s) => !s)} hitSlop={10} accessibilityLabel="Search">
+                <Ionicons name={searching ? 'close' : 'search'} size={22} color="#111827" />
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -71,6 +89,19 @@ export default function Trans() {
               </Text>
               <Ionicons name="chevron-forward" size={16} color={MM.accent} />
             </Pressable>
+          ) : importHint ? (
+            <View className="flex-row items-center px-4 py-2" style={{ backgroundColor: '#fef2f2' }}>
+              <Ionicons name="file-tray-full-outline" size={18} color={MM.accent} />
+              <Pressable onPress={openImport} className="ml-2 flex-1">
+                <Text className="text-sm" style={{ color: MM.accent }}>
+                  <Text className="font-semibold">Save typing: </Text>
+                  import transactions from your bank's messages. Tap here, or the tray icon above.
+                </Text>
+              </Pressable>
+              <Pressable onPress={hideImportHint} hitSlop={10} className="pl-3" accessibilityLabel="Hide">
+                <Ionicons name="close" size={18} color={MM.accent} />
+              </Pressable>
+            </View>
           ) : null}
           <ScopeFilterBar value={scope} onChange={setScope} />
           <PeriodHeader period={period} onShift={shift} />
@@ -384,15 +415,23 @@ function Line({ label, value, currency, tone }: { label: string; value: number; 
 }
 
 function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery: (q: string) => void; baseCurrency: string }) {
+  // Preset filters: Household or Personal (one at a time), and Favourites; they combine with each other and the text.
+  const [scope, setScope] = useState<ScopeFilter>('all');
+  const [starred, setStarred] = useState(false);
+  const [repeating, setRepeating] = useState(false);
+  // Date range (null = any date), picked in a sheet like Export's.
+  const [dates, setDates] = useState<{ preset: RangeChoice; range: DateRange } | null>(null);
+  const [datesOpen, setDatesOpen] = useState(false);
+  const from = dates?.range.from ?? '1900-01-01';
+  const to = dates?.range.to ?? '2999-12-31';
+  const filtered = scope !== 'all' || starred || repeating || dates != null;
+  const active = query.trim().length >= 2 || filtered;
   const rows = useLedgerQuery(
-    (db) => (query.trim().length >= 2 ? listTxRows(db, { from: '1900-01-01', to: '2999-12-31', search: query, limit: 300 }) : []),
-    [query]
+    (db) => (active ? listTxRows(db, { from, to, search: query, scope, starred, repeating, limit: 300 }) : []),
+    [query, scope, starred, repeating, from, to, active]
   );
   const sections = useMemo(() => groupByDay(rows), [rows]);
-  const total = rows.reduce(
-    (s, r) => ({ income: s.income + (r.kind === 'receipt' ? r.amount : 0), expense: s.expense + (r.kind === 'payment' ? r.amount : 0) }),
-    { income: 0, expense: 0 }
-  );
+  const total = rowTotals(rows);
   return (
     <View className="flex-1">
       <View className="bg-white px-4 py-2">
@@ -405,17 +444,67 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
           clearButtonMode="while-editing"
           className="rounded-lg bg-gray-100 px-3 py-2 text-base text-gray-900"
         />
+        <View className="flex-row flex-wrap gap-2 pt-2">
+          <FilterChip label="Household" on={scope === 'household'} onPress={() => setScope(scope === 'household' ? 'all' : 'household')} />
+          <FilterChip label="Personal" on={scope === 'personal'} onPress={() => setScope(scope === 'personal' ? 'all' : 'personal')} />
+          <FilterChip label="Favourites" icon={starred ? 'star' : 'star-outline'} iconColor={STAR} on={starred} onPress={() => setStarred(!starred)} />
+          <FilterChip label="Repeat" icon="repeat" on={repeating} onPress={() => setRepeating(!repeating)} />
+          <FilterChip label={dates ? rangeLabel(dates.preset, dates.range) : 'Any date'} icon="calendar-outline" on={dates != null} onPress={() => setDatesOpen(true)} />
+        </View>
       </View>
+      <BottomSheet
+        visible={datesOpen}
+        title="Date"
+        onClose={() => setDatesOpen(false)}
+        right={
+          dates ? (
+            <Pressable onPress={() => setDates(null)} hitSlop={10}>
+              <Text className="text-[15px]" style={{ color: MM.accent }}>Clear</Text>
+            </Pressable>
+          ) : null
+        }
+      >
+        <DateRangePicker
+          preset={dates?.preset ?? 'all'}
+          range={dates?.range ?? presetRange('all')}
+          onChange={(preset, range) => setDates(preset === 'all' ? null : { preset, range })}
+        />
+        <Pressable onPress={() => setDatesOpen(false)} className="mx-4 mt-4 items-center rounded-xl py-3" style={{ backgroundColor: MM.accent }}>
+          <Text className="text-base font-semibold text-white">Done</Text>
+        </Pressable>
+      </BottomSheet>
       {rows.length ? <TotalsBar income={total.income} expense={total.expense} currency={baseCurrency} /> : null}
       <SectionList
         sections={sections}
         keyExtractor={(r) => String(r.id)}
         renderSectionHeader={({ section }) => <DayHeader date={section.title} currency={baseCurrency} />}
         renderItem={({ item }) => <TxListItem row={item} baseCurrency={baseCurrency} showScope onPress={() => router.push(`/transaction/${item.id}`)} />}
-        ListEmptyComponent={<Empty text={query.trim().length >= 2 ? 'Nothing found.' : 'Type at least 2 letters.'} />}
+        ListEmptyComponent={<Empty text={active ? 'Nothing found.' : 'Type at least 2 letters, or pick a filter.'} />}
         contentContainerStyle={{ paddingBottom: 48 }}
       />
     </View>
+  );
+}
+
+function FilterChip({ label, on, onPress, icon, iconColor = '#374151' }: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+  /** Icon colour while off (white when on). */
+  iconColor?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className="flex-row items-center rounded-full border px-3 py-1"
+      style={{ borderColor: on ? MM.accent : MM.border, backgroundColor: on ? MM.accent : '#fff' }}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+    >
+      {icon ? <Ionicons name={icon} size={13} color={on ? '#fff' : iconColor} style={{ marginRight: 4 }} /> : null}
+      <Text className="text-sm" style={{ color: on ? '#fff' : '#374151' }}>{label}</Text>
+    </Pressable>
   );
 }
 

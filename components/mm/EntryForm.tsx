@@ -17,6 +17,7 @@ import type { Account, ExpenseScope } from '../../domain/types';
 import { formatMoney, parseMoney, toDecimalString } from '../../domain/money';
 import { myShare, type IncomeKind } from '../../domain/split';
 import { addAttachment, listAttachments, removeAttachment } from '../../db/attachments';
+import { setStarred } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
 import { postingAccount } from '../../db/moneyAccounts';
 import { bookRate } from '../../db/reports';
@@ -25,6 +26,7 @@ import { setSetting } from '../../db/settings';
 import { createTransaction, updateTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../utils/photos';
+import { STAR } from './Common';
 import { Keypad } from './Keypad';
 import { PersonSheet, SplitSheet } from './People';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
@@ -98,6 +100,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   // New entries open on the amount (a transfer's is "sent"); edits and prefilled forms (Pay card) start closed.
   const [keypad, setKeypad] = useState<KeypadField | null>(editId || lockMode ? null : initial.mode === 'transfer' ? 'sent' : 'amount');
   const [photos, setPhotos] = useState<string[]>([]);
+  // New entries can be starred before saving (saved ones use the ☆ on their own page).
+  const [starred, setStarredNew] = useState(false);
 
   const acc = (id: number | null | undefined): Account | undefined => (id != null ? ctx.accounts.get(id) : undefined);
   // A bank account can hold several currencies: name the currency unless it is the main one.
@@ -222,6 +226,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             txId = createTransaction(d, input);
           }
           for (const uri of photos) addAttachment(d, txId, uri);
+          if (starred && !editId) setStarred(d, txId, true);
           // Remember choices for the next entry, like Money Manager.
           if (values.mode !== 'transfer' && values.moneyAccountId) setSetting(d, 'last_money_account', String(values.moneyAccountId));
           return txId;
@@ -243,6 +248,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             splits: [],
           });
           setPhotos([]);
+          setStarredNew(false);
           setKeypad('amount');
         }
         onSaved(id, again);
@@ -276,6 +282,15 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
       <Stack.Screen
         options={{
           ...(title ? { title } : editId ? {} : { title: MODES.find((m) => m.mode === v.mode)?.label ?? 'New' }),
+          ...(editId || lockMode
+            ? {}
+            : {
+                headerRight: () => (
+                  <Pressable onPress={() => setStarredNew((x) => !x)} hitSlop={10} className="px-2" accessibilityLabel={starred ? 'Remove from favourites' : 'Add to favourites'}>
+                    <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? STAR : '#111827'} />
+                  </Pressable>
+                ),
+              }),
         }}
       />
       {lockMode ? null : (

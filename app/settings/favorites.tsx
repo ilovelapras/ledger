@@ -1,6 +1,7 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { router, Stack } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { listStarred } from '../../db/favorites';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
@@ -14,6 +15,15 @@ export default function Favorites() {
 
   return (
     <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable onPress={() => router.push('/settings/favorites-add')} hitSlop={10} className="px-2" accessibilityLabel="Add favourites">
+              <Ionicons name="add" size={26} color="#111827" />
+            </Pressable>
+          ),
+        }}
+      />
       {rows.map((r, i) => (
         <View key={r.id}>
           {i === 0 || rows[i - 1].date !== r.date ? (
@@ -24,7 +34,7 @@ export default function Favorites() {
       ))}
       {rows.length === 0 ? (
         <Text className="px-8 py-12 text-center text-sm text-gray-500">
-          No favourites yet. Open any transaction and tap the ☆ at the top right to keep it here.
+          No favourites yet. Tap + to pick transactions to keep here, or tap the ☆ at the top right of any transaction.
         </Text>
       ) : null}
     </ScrollView>

@@ -558,6 +558,14 @@ describe('repeat, instalments, favourites', () => {
     expect(postDueRecurrences(db, '2027-12-31')).toBe(0);
   });
 
+  it('the Repeat search filter lists only transactions from repeat schedules (not instalments)', () => {
+    const { db, a } = setup();
+    createRepeating(db, expense(a, '1110', '5061', '1500', '2026-09-01', 'Rent'), 'monthly', null);
+    createInstallments(db, expense(a, '1110', '5030', '300', '2026-09-01', 'Phone'), 3);
+    const rows = listTxRows(db, { from: '2026-01-01', to: '2026-12-31', repeating: true });
+    expect(rows.map((r) => r.description)).toEqual(['Rent']);
+  });
+
   it('repeat stops at the end date', () => {
     const { db, a } = setup();
     createRepeating(db, expense(a, '1010', '5013', '4.50', '2026-10-01'), 'weekly', '2026-10-20');
