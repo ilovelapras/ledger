@@ -157,6 +157,8 @@ export interface TxFilter {
   starred?: boolean;
   /** Only transactions posted by a repeat schedule. */
   repeating?: boolean;
+  /** Only expenses split with friends (part of the bill went to a People account). */
+  split?: boolean;
   /** Only transactions touching this account. */
   accountId?: number;
   /** Only transactions in this category (or its subcategories). */
@@ -173,6 +175,12 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
   const params: Param[] = [f.from, f.to];
   if (f.starred) where.push('t.starred = 1');
   if (f.repeating) where.push('t.recurrence_id IS NOT NULL');
+  if (f.split) {
+    where.push(
+      `t.kind = 'payment' AND EXISTS (SELECT 1 FROM entries x JOIN accounts xa ON xa.id = x.account_id
+                                      WHERE x.transaction_id = t.id AND xa.grp = 'people' AND x.debit > 0)`
+    );
+  }
   if (f.accountId != null) {
     where.push('EXISTS (SELECT 1 FROM entries x WHERE x.transaction_id = t.id AND x.account_id = ?)');
     params.push(f.accountId);

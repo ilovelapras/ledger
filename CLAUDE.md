@@ -120,7 +120,7 @@ app/
 ├── (tabs)/index.tsx            Trans.: header tray icon → Import transactions (`import/setup`); "N transactions to review" bar
 │                               (when the inbox has items), else a one-time import hint (× or opening it sets setting `hint_import`), All / Household / Personal
 │                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, + button,
-│                               search (text + filter chips: Household or Personal, Favourites, Repeat (`recurrence_id`), and a date range in a sheet
+│                               search (text + filter chips: Household or Personal, Favourites, Repeat (`recurrence_id`), Split (a debit to a People account), and a date range in a sheet
 │                               (`components/mm/DateRangePicker`, shared with Export); a filter alone lists matches)
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups

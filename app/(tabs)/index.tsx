@@ -419,16 +419,17 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
   const [scope, setScope] = useState<ScopeFilter>('all');
   const [starred, setStarred] = useState(false);
   const [repeating, setRepeating] = useState(false);
+  const [split, setSplit] = useState(false);
   // Date range (null = any date), picked in a sheet like Export's.
   const [dates, setDates] = useState<{ preset: RangeChoice; range: DateRange } | null>(null);
   const [datesOpen, setDatesOpen] = useState(false);
   const from = dates?.range.from ?? '1900-01-01';
   const to = dates?.range.to ?? '2999-12-31';
-  const filtered = scope !== 'all' || starred || repeating || dates != null;
+  const filtered = scope !== 'all' || starred || repeating || split || dates != null;
   const active = query.trim().length >= 2 || filtered;
   const rows = useLedgerQuery(
-    (db) => (active ? listTxRows(db, { from, to, search: query, scope, starred, repeating, limit: 300 }) : []),
-    [query, scope, starred, repeating, from, to, active]
+    (db) => (active ? listTxRows(db, { from, to, search: query, scope, starred, repeating, split, limit: 300 }) : []),
+    [query, scope, starred, repeating, split, from, to, active]
   );
   const sections = useMemo(() => groupByDay(rows), [rows]);
   const total = rowTotals(rows);
@@ -449,6 +450,7 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
           <FilterChip label="Personal" on={scope === 'personal'} onPress={() => setScope(scope === 'personal' ? 'all' : 'personal')} />
           <FilterChip label="Favourites" icon={starred ? 'star' : 'star-outline'} iconColor={STAR} on={starred} onPress={() => setStarred(!starred)} />
           <FilterChip label="Repeat" icon="repeat" on={repeating} onPress={() => setRepeating(!repeating)} />
+          <FilterChip label="Split" icon="people-outline" on={split} onPress={() => setSplit(!split)} />
           <FilterChip label={dates ? rangeLabel(dates.preset, dates.range) : 'Any date'} icon="calendar-outline" on={dates != null} onPress={() => setDatesOpen(true)} />
         </View>
       </View>

@@ -101,6 +101,16 @@ describe('people', () => {
     expect(listPeople(db)[0].balance).toBe(-2000);
   });
 
+  it('the Split search filter lists only bills split with friends', () => {
+    const { db, a, save, form } = setup();
+    const alex = addPerson(db, 'Alex', 'SGD');
+    save({ ...form('payment', a('5012'), '100', { splits: [{ personId: alex, amount: '50' }] }), description: 'Dinner' });
+    save({ ...form('payment', a('5012'), '20'), description: 'Lunch' });
+    save({ ...form('payment', a('5012'), '30'), moneyAccountId: alex, description: 'Alex paid' });
+    save({ ...form('receipt', a('4010'), '50'), incomeKind: 'payback', fromId: alex, description: 'Paid back' });
+    expect(listTxRows(db, { from: OCT[0], to: OCT[1], split: true }).map((r) => r.description)).toEqual(['Dinner']);
+  });
+
   it('the import inbox suggests "paid back by" for money from a friend, and learns it', () => {
     const { db, a } = setup();
     const alex = addPerson(db, 'Alex', 'SGD');
