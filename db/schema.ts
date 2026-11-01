@@ -239,8 +239,8 @@ CREATE TABLE import_items (
   created_at     TEXT NOT NULL
 );
 CREATE INDEX idx_import_items_status_date ON import_items(status, date);
--- The transaction a favourite was starred from (its page shows a yellow star). No FK: the favourite outlives it.
-ALTER TABLE favorites ADD COLUMN transaction_id INTEGER;
+-- Favourites: past transactions the user starred to find again (More → Favourites).
+ALTER TABLE transactions ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE import_rules (
   merchant_key TEXT NOT NULL,
   direction    TEXT NOT NULL CHECK (direction IN ('out','in')),

@@ -141,11 +141,15 @@ export interface TxRow {
   parent_category_name: string | null;
   line_count: number;
   photo_count: number;
+  /** 1 when the user starred it (Favourites). */
+  starred: number;
 }
 
 export interface TxFilter {
   from: string;
   to: string;
+  /** Only starred transactions (Favourites). */
+  starred?: boolean;
   /** Only transactions touching this account. */
   accountId?: number;
   /** Only transactions in this category (or its subcategories). */
@@ -160,6 +164,7 @@ export interface TxFilter {
 export function listTxRows(db: Db, f: TxFilter): TxRow[] {
   const where = [`t.status = 'posted'`, `t.kind <> 'opening'`, 't.date BETWEEN ? AND ?'];
   const params: Param[] = [f.from, f.to];
+  if (f.starred) where.push('t.starred = 1');
   if (f.accountId != null) {
     where.push('EXISTS (SELECT 1 FROM entries x WHERE x.transaction_id = t.id AND x.account_id = ?)');
     params.push(f.accountId);
@@ -183,7 +188,7 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
     params.push(like, like, like, like, like);
   }
   return db.getAllSync<TxRow>(
-    `SELECT t.id, t.date, t.time, t.kind, t.description, t.memo, t.installment, t.recurrence_id, t.scope,
+    `SELECT t.id, t.date, t.time, t.kind, t.description, t.memo, t.installment, t.recurrence_id, t.scope, t.starred,
             m.account_id, ma.name AS account_name, ma.currency AS account_currency,
             m.fx_amount AS native_amount, m.debit + m.credit AS amount,
             c.account_id AS category_id, ca.name AS category_name, ca.icon AS category_icon,

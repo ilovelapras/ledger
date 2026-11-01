@@ -143,6 +143,7 @@ export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxR
           {row.installment ? <Text className="text-xs text-gray-400">{` · ${row.installment}`}</Text> : null}
           {row.recurrence_id ? <Ionicons name="repeat" size={12} color={MM.muted} /> : null}
           {row.photo_count ? <Ionicons name="image-outline" size={12} color={MM.muted} /> : null}
+          {row.starred ? <Ionicons name="star" size={12} color={STAR} /> : null}
         </View>
       </View>
       <View className="items-end">
@@ -161,6 +162,9 @@ export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxR
     </Pressable>
   );
 }
+
+/** Yellow of a starred (favourite) transaction. */
+export const STAR = '#f5b301';
 
 /** Round floating "+" button. */
 export function Fab({ onPress }: { onPress: () => void }) {

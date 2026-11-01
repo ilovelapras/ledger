@@ -8,7 +8,7 @@ import { getBudgetSummary, setBudget } from '../budgets';
 import { createCategory, listCategories, moveCategory, removeCategory } from '../categories';
 import { exportBackup, restoreBackup, TABLES } from '../backup';
 import { createBank, listBanks, removeBank } from '../banks';
-import { deleteFavorite, listFavorites, saveFavorite } from '../favorites';
+import { isStarred, listStarred, setStarred } from '../favorites';
 import {
   createMoneyAccount,
   getCardStatus,
@@ -80,7 +80,8 @@ describe('Money Manager chart (schema v2)', () => {
     expect(getAccountByCode(db, '5110')!.name).toBe('Groceries'); // v1 chart kept
     expect(getAccountByCode(db, '1100')!.grp).toBe('accounts');
     expect(getAccountByCode(db, card.code)!.grp).toBe('card');
-    expect(listTxRows(db, { from: '2026-01-01', to: '2026-12-31' })).toHaveLength(1);
+    // listTxRows needs the latest schema; at v6 just count.
+    expect(db.getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM transactions WHERE status = 'posted'`, [])!.n).toBe(1);
     // v7: the seeded card was never used, so it goes; everything else stays.
     migrate(db);
     expect(getAccountByCode(db, card.code)).toBeNull();
@@ -640,15 +641,23 @@ describe('repeat, instalments, favourites', () => {
     expect(() => migrate(db)).toThrow(/newer version/);
   });
 
-  it('favourites round-trip a template', () => {
+  it('favourites are starred transactions: kept through edits, gone when deleted', () => {
     const { db, a } = setup();
+    const ctx = buildFormContext(db);
     const v = expense(a, '1010', '5013', '6.80', '2026-10-04', 'Bubble tea');
-    saveFavorite(db, 'Bubble tea', v);
-    const [f] = listFavorites(db);
-    expect(f.template).toMatchObject({ mode: 'payment', description: 'Bubble tea', lines: [{ amount: '6.80' }] });
-    expect(f.template).not.toHaveProperty('date');
-    deleteFavorite(db, f.id);
-    expect(listFavorites(db)).toHaveLength(0);
+    const id = createTransaction(db, { date: v.date, kind: 'payment', description: v.description, entries: formToEntries(v, ctx) });
+    const other = createTransaction(db, { date: v.date, kind: 'payment', description: 'Other', entries: formToEntries(v, ctx) });
+    expect(isStarred(db, id)).toBe(false);
+    setStarred(db, id, true);
+    expect(listStarred(db).map((r) => [r.id, r.description, r.starred])).toEqual([[id, 'Bubble tea', 1]]);
+    expect(listTxRows(db, { from: '2026-10-01', to: '2026-10-31' }).find((r) => r.id === other)!.starred).toBe(0);
+    updateTransaction(db, id, { ...toInput(getTransaction(db, id)!), description: 'Bubble tea (large)' });
+    expect(isStarred(db, id)).toBe(true);
+    voidTransaction(db, id, 'Deleted');
+    expect(listStarred(db)).toHaveLength(0);
+    setStarred(db, other, true);
+    setStarred(db, other, false);
+    expect(listStarred(db)).toHaveLength(0);
   });
 });
 
@@ -762,11 +771,12 @@ describe('backup v2', () => {
   it('includes budgets, favourites and schedules', () => {
     const { db, a } = setup();
     setBudget(db, a('5010').id, '', 30000);
-    saveFavorite(db, 'Tea', expense(a, '1010', '5013', '3', '2026-10-01'));
+    const tea = expense(a, '1010', '5013', '3', '2026-10-01');
+    setStarred(db, createTransaction(db, { date: tea.date, kind: 'payment', description: 'Tea', entries: formToEntries(tea, buildFormContext(db)) }), true);
     createRepeating(db, expense(a, '1110', '5061', '1500', '2026-10-01'), 'monthly', null);
     const copy = createTestDb();
     restoreBackup(copy, JSON.parse(JSON.stringify(exportBackup(db))));
-    expect(listFavorites(copy)).toHaveLength(1);
+    expect(listStarred(copy)).toHaveLength(1);
     expect(listRecurrences(copy)).toHaveLength(1);
     expect(getBudgetSummary(copy, '2026-10-01', '2026-10-31', '2026-10').totalBudget).toBe(30000);
   });

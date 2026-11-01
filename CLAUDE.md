@@ -58,7 +58,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
 | Repeat | `recurrences` + `postDueRecurrences()` on every launch (catch-up, idempotent) |
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
-| Favourites (bookmarks) | `favorites.template_json` (entry-form values without date) |
+| Favourites | starred past transactions (`transactions.starred`, ☆ on the transaction page, ★ in lists; More → Favourites lists them; `db/favorites.ts`). Not templates: the v2 `favorites` template table is unused (rows kept in backups) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
 | Banks & multi-currency accounts (v5) | `banks` table (name, `logo` key from `domain/banks.ts` `SG_BANKS`, PNGs in `assets/banks/`, rendered by `components/mm/AccountIcon.tsx`). A bank account (group in `BANK_GROUPS` = Personal Account/Joint Account/Savings) is a **header row** (`is_placeholder = 1`, `bank_id`) with one postable **currency row** per currency (`parent_id` = header, same name/grp/bank_id). Entries only ever hit currency rows; `listMoneyAccounts` = postable rows, `listBankAccounts` = headers, `listCurrencyRows`, `postingAccount(id, currency)` resolves a header to a row, `setAccountCurrencies` adds/removes currencies (removing: deleted if unused, hidden if emptied, refused while it holds money). Non-bank groups stay single rows; an existing account can't switch between bank and non-bank groups |
 | Credit card / loan → bank | Credit Card, Debit Card and Loan accounts (`BANK_LINKED_GROUPS`) must be mapped to a bank account header (`payment_account_id`; a currency row passed in is normalised to its header). The Accounts tab lists them **only** under their bank account (collapsible "Cards" / "Loans" / "Investments" / "Linked" when mixed; open by default); bank-linked investments also keep their Investments group. A bank's + offers Bank account / Credit card / Debit card / Loan. Cards and loans without a visible bank (e.g. loans saved before loans required a bank) fall back to their own group; editing one then asks for a bank. A loan keeps its own currency and amount owed (unlike a debit card). Listing only: a bank account's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank account's row in the card's currency (else the main one) (`moneyAccountBalances().mirrorOf` = header id), is left out of Assets, and picking it in the entry form posts to that row |
@@ -75,12 +75,12 @@ settings        key/value: base_currency, onboarded, month_start_day, week_start
 banks           name, logo (catalogue key or null), sort_order
 accounts        code (internal, auto), name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order,
                 statement_day, payment_day, payment_account_id, maturity_date, include_in_totals, notes, is_active, bank_id, brand
-transactions    date, time, kind, reference, description, memo, status (posted|void), recurrence_id, installment, scope, …
+transactions    date, time, kind, reference, description, memo, status (posted|void), recurrence_id, installment, scope, starred (v8), …
 entries         transaction_id, line_no, account_id, debit, credit (INTEGER main-currency cents, one-sided CHECK),
                 currency, fx_amount, fx_rate, memo, cleared
 budgets         account_id, month ('' | 'YYYY-MM'), amount
 recurrences     kind, template_json, freq (daily|weekly|biweekly|monthly|month_end|yearly), start_date, end_date, posted_count, active
-favorites       name, kind, template_json, sort_order, transaction_id (v8: starred from that transaction's page)
+favorites       name, kind, template_json, sort_order — v2 entry templates, no longer used by the app (kept in backups)
 attachments     transaction_id, uri (photo file in documents/receipts)
 import_items    import inbox: source (pdf|notification|email|shortcut), bank, account_hint, date, time, amount (own currency),
                 currency, direction (out|in), description, raw (cleared once handled), fingerprint UNIQUE, status, transaction_id
@@ -101,7 +101,7 @@ v6 migration: `accounts.brand` (existing investments recognised by name), `trans
 v7 migration: `removeUnusedDefaultCard` deletes the old seeded "Credit Card" (code 2010) with its initial balance, unless it has other
 transactions (then it stays). Not run on restore: a backup's card is the user's data. Tests that need a card call `addCreditCard`
 (`db/__tests__/testDb.ts`, re-creates it as code 2010).
-v8 migration: `import_items`, `import_rules`, `import_links` (import inbox, see "Automatic capture"); `favorites.transaction_id`.
+v8 migration: `import_items`, `import_rules`, `import_links` (import inbox, see "Automatic capture"); `transactions.starred` (Favourites).
 A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
 `attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
 Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
@@ -118,9 +118,9 @@ app/
 │                               (+ each), "add" chips for empty groups and a new bank; hold to edit, tap a bank to edit it
 ├── (tabs)/more.tsx             Categories, budgets, repeat transactions, favourites (no Accounts row: it's a tab), main currency, month/week start, passcode, Backup & restore, Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
-├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&favorite=&note=&importId=&choice=&purpose=
-│                               (purpose=repeat: + on Repeat transaction setting; purpose=favorite: + on Favourites, saves a favourite)
-├── transaction/[id].tsx        Edit in place, ☆ favourite toggle (yellow ★ = starred; `favoriteForTransaction`), Copy, Delete, photo viewer
+├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&importId=&choice=&purpose=
+│                               (purpose=repeat: + on Repeat transaction setting)
+├── transaction/[id].tsx        Edit in place, ☆ favourite toggle (yellow ★ = starred, `setStarred`), Copy, Delete, photo viewer
 ├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button
 ├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank
 ├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
@@ -149,7 +149,7 @@ app/
   file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`DEVICE_SETTINGS` = passcode/Face ID stay per phone), `toCsv`
   (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
 - `components/mm/` — Money Manager UI: `EntryForm` (Income/Expense/Transfer, keypad, category grid, repeat, instalments,
-  favourites, photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
+  photos), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
 - `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos),
   `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file)

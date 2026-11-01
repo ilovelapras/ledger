@@ -16,8 +16,7 @@ import {
   markMatched,
   purgeOldImports,
 } from '../imports';
-import { createTransaction, getTransaction, voidTransaction } from '../transactions';
-import { deleteFavorite, favoriteForTransaction, listFavorites, saveFavorite } from '../favorites';
+import { createTransaction, getTransaction } from '../transactions';
 import { emptyForm, formToEntries } from '../../domain/txForm';
 import { addCreditCard, createTestDb } from './testDb';
 
@@ -175,20 +174,3 @@ describe('import choices on this phone', () => {
   });
 });
 
-describe('starring a transaction', () => {
-  it('saves it as a favourite linked to the transaction; un-starring removes it; voiding keeps it', () => {
-    const { db, a } = setup();
-    const ctx = buildFormContext(db);
-    const values = { ...emptyForm('payment', '2026-11-01'), moneyAccountId: a('1010').id, description: 'Kopi',
-      lines: [{ accountId: a('5013').id, amount: '1.80', side: 'dr' as const, rate: '', memo: '' }] };
-    const txId = createTransaction(db, { date: values.date, kind: 'payment', description: 'Kopi', entries: formToEntries(values, ctx) });
-    expect(favoriteForTransaction(db, txId)).toBeNull();
-    const fav = saveFavorite(db, 'Kopi', values, txId);
-    expect(favoriteForTransaction(db, txId)).toBe(fav);
-    expect(listFavorites(db)[0].template.lines[0].amount).toBe('1.80');
-    voidTransaction(db, txId, 'Deleted');
-    expect(listFavorites(db)).toHaveLength(1);
-    deleteFavorite(db, fav);
-    expect(favoriteForTransaction(db, txId)).toBeNull();
-  });
-});

@@ -1,48 +1,18 @@
-// Saved entry templates (Money Manager bookmarks / favourites).
+// Favourites: past transactions the user starred (☆ on a transaction's page) so they can find them again.
+// The v2 `favorites` table (entry templates) is no longer used by the app; its rows are kept, untouched, in backups.
 
-import type { TxFormValues } from '../domain/txForm';
-import { LedgerError, nowStamp, type Db } from './client';
+import type { Db } from './client';
+import { listTxRows, type TxRow } from './stats';
 
-export interface Favorite {
-  id: number;
-  name: string;
-  kind: 'payment' | 'receipt' | 'transfer';
-  template_json: string;
-  sort_order: number;
-  created_at: string;
-  /** Set when it was starred from a transaction's page. */
-  transaction_id: number | null;
+export function isStarred(db: Db, transactionId: number): boolean {
+  return db.getFirstSync<{ starred: number }>('SELECT starred FROM transactions WHERE id = ?', [transactionId])?.starred === 1;
 }
 
-export type FavoriteTemplate = Omit<TxFormValues, 'date' | 'reference'>;
-
-export function listFavorites(db: Db): (Favorite & { template: FavoriteTemplate })[] {
-  return db
-    .getAllSync<Favorite>('SELECT * FROM favorites ORDER BY sort_order, id', [])
-    .map((f) => ({ ...f, template: JSON.parse(f.template_json) as FavoriteTemplate }));
+export function setStarred(db: Db, transactionId: number, starred: boolean): void {
+  db.runSync('UPDATE transactions SET starred = ? WHERE id = ?', [starred ? 1 : 0, transactionId]);
 }
 
-export function saveFavorite(db: Db, name: string, values: TxFormValues, transactionId?: number): number {
-  if (!name.trim()) throw new LedgerError('Give the favourite a name.');
-  if (values.mode === 'journal') throw new LedgerError('Only income, expense and transfer can be saved.');
-  const { date: _d, reference: _r, ...template } = values;
-  const max = db.getFirstSync<{ m: number | null }>('SELECT MAX(sort_order) AS m FROM favorites', [])?.m ?? 0;
-  return db.runSync(
-    'INSERT INTO favorites (name, kind, template_json, sort_order, created_at, transaction_id) VALUES (?, ?, ?, ?, ?, ?)',
-    [name.trim(), values.mode, JSON.stringify(template), max + 1, nowStamp(), transactionId ?? null]
-  ).lastInsertRowId;
-}
-
-/** The favourite starred from this transaction, if any. */
-export function favoriteForTransaction(db: Db, transactionId: number): number | null {
-  return db.getFirstSync<{ id: number }>('SELECT id FROM favorites WHERE transaction_id = ? ORDER BY id LIMIT 1', [transactionId])?.id ?? null;
-}
-
-export function renameFavorite(db: Db, id: number, name: string): void {
-  if (!name.trim()) throw new LedgerError('Give the favourite a name.');
-  db.runSync('UPDATE favorites SET name = ? WHERE id = ?', [name.trim(), id]);
-}
-
-export function deleteFavorite(db: Db, id: number): void {
-  db.runSync('DELETE FROM favorites WHERE id = ?', [id]);
+/** Starred transactions that still exist (not deleted), newest first. */
+export function listStarred(db: Db): TxRow[] {
+  return listTxRows(db, { from: '0000-01-01', to: '9999-12-31', starred: true });
 }

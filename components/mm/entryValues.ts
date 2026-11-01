@@ -1,7 +1,6 @@
 import { emptyForm, entriesToForm, type FormContext, type FormMode } from '../../domain/txForm';
 import type { TransactionDetail } from '../../db/transactions';
 import { toInput } from '../../db/transactions';
-import type { FavoriteTemplate } from '../../db/favorites';
 import type { EntryValues } from './EntryForm';
 
 const EXTRAS = { time: '', repeat: 'off' as const, repeatEnd: '', installments: 1 };
@@ -11,10 +10,6 @@ export function newEntryValues(mode: FormMode, date: string, moneyAccountId: num
   if (mode === 'transfer') v.fromId = moneyAccountId;
   else v.moneyAccountId = moneyAccountId;
   return { ...v, ...EXTRAS };
-}
-
-export function favoriteEntryValues(t: FavoriteTemplate, date: string): EntryValues {
-  return { ...emptyForm(t.mode, date), ...t, date, reference: '', ...EXTRAS };
 }
 
 /**

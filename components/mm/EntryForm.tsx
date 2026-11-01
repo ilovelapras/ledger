@@ -16,7 +16,6 @@ import type { Account, ExpenseScope } from '../../domain/types';
 import { addAttachment, listAttachments, removeAttachment } from '../../db/attachments';
 import { buildFormContext } from '../../db/formContext';
 import { postingAccount } from '../../db/moneyAccounts';
-import { listFavorites, saveFavorite } from '../../db/favorites';
 import { bookRate } from '../../db/reports';
 import { createInstallments, createRepeating } from '../../db/recurrences';
 import { setSetting } from '../../db/settings';
@@ -25,7 +24,6 @@ import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/use
 import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../utils/photos';
 import { Keypad } from './Keypad';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
-import { PromptModal } from './PromptModal';
 import { PickerField } from './PickerField';
 import { MM } from './theme';
 
@@ -50,7 +48,7 @@ const schema = z
   .passthrough();
 
 type KeypadField = 'amount' | 'sent' | 'received' | 'fee';
-type Sheet = 'category' | 'account' | 'from' | 'to' | 'repeat' | 'installments' | 'favorites' | null;
+type Sheet = 'category' | 'account' | 'from' | 'to' | 'repeat' | 'installments' | null;
 
 const MODES: { mode: FormMode; label: string; color: string }[] = [
   { mode: 'receipt', label: 'Income', color: MM.income },
@@ -63,28 +61,23 @@ interface Props {
   editId?: number;
   onSaved: (id: number, again: boolean) => void;
   onOpenPhoto?: (uri: string) => void;
-  /** Keep the form in its initial mode (no Income/Expense/Transfer switch, favourites or Continue), e.g. paying a card. */
+  /** Keep the form in its initial mode (no Income/Expense/Transfer switch or Continue), e.g. paying a card. */
   lockMode?: boolean;
   title?: string;
   /** Shown above the fields. */
   header?: React.ReactNode;
   /** Sets an amount whenever it changes (e.g. the card charges picked on the Pay screen). */
   externalAmount?: { field: 'amount' | 'sent' | 'received'; text: string };
-  /**
-   * repeat: a new repeating transaction (Repeat can't be Off; the date is when it starts).
-   * favorite: build a favourite instead of a transaction (Save asks for its name; no date, repeat or photos).
-   */
-  purpose?: 'repeat' | 'favorite';
+  /** repeat: a new repeating transaction (Repeat can't be Off; the date is when it starts). */
+  purpose?: 'repeat';
 }
 
 export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, title, header, externalAmount, purpose }: Props) {
-  const asFavorite = purpose === 'favorite';
   const bottomInset = useSafeAreaInsets().bottom;
   const db = useDb();
   const mutate = useMutation();
   const { baseCurrency } = useSettings();
   const ctx = useLedgerQuery((d) => buildFormContext(d), []);
-  const favorites = useLedgerQuery(listFavorites, []);
 
   const { control, setValue, getValues, reset, handleSubmit } = useForm<EntryValues>({
     defaultValues: initial,
@@ -95,7 +88,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   // New entries open on the amount (a transfer's is "sent"); edits and prefilled forms (Pay card) start closed.
   const [keypad, setKeypad] = useState<KeypadField | null>(editId || lockMode ? null : initial.mode === 'transfer' ? 'sent' : 'amount');
   const [photos, setPhotos] = useState<string[]>([]);
-  const [favPrompt, setFavPrompt] = useState(false);
 
   const acc = (id: number | null | undefined): Account | undefined => (id != null ? ctx.accounts.get(id) : undefined);
   // A bank account can hold several currencies: name the currency unless it is the main one.
@@ -225,13 +217,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
       () => Alert.alert('Check the entry', 'Some fields are not valid.')
     )();
 
-  const applyFavorite = (id: number) => {
-    const f = favorites.find((x) => x.id === id);
-    setSheet(null);
-    if (!f) return;
-    reset({ ...getValues(), ...f.template, date: getValues('date'), reference: '', repeat: 'off', repeatEnd: '', installments: 1 });
-  };
-
   // Saved transactions keep photos in the database; new ones hold them until Save.
   const saved = useLedgerQuery((d) => (editId ? listAttachments(d, editId) : []), [editId]);
   const addPhoto = async (source: 'camera' | 'library') => {
@@ -258,12 +243,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
       <Stack.Screen
         options={{
           ...(title ? { title } : editId ? {} : { title: MODES.find((m) => m.mode === v.mode)?.label ?? 'New' }),
-          headerRight: () =>
-            editId || lockMode || asFavorite ? null : (
-              <Pressable onPress={() => setSheet('favorites')} hitSlop={10} accessibilityLabel="Favourites">
-                <Ionicons name="star-outline" size={22} color="#111827" />
-              </Pressable>
-            ),
         }}
       />
       {lockMode ? null : (
@@ -289,7 +268,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
         {header}
-        {asFavorite ? null : (
         <Row label={purpose === 'repeat' ? 'Starts' : 'Date'}>
           <View className="flex-1 flex-row items-center justify-end gap-3">
             <PickerField
@@ -309,7 +287,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             )}
           </View>
         </Row>
-        )}
 
         {isTransfer ? (
           <>
@@ -388,7 +365,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           />
         </Row>
 
-        {!editId && !asFavorite ? (
+        {!editId ? (
           <>
             <PickRow
               label="Repeat"
@@ -444,7 +421,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               />
             )}
           />
-          {PHOTOS_SUPPORTED && !asFavorite ? (
+          {PHOTOS_SUPPORTED ? (
             <View className="mt-2 flex-row flex-wrap items-center gap-3">
               <Pressable onPress={() => addPhoto('camera')} hitSlop={8} accessibilityLabel="Take photo">
                 <Ionicons name="camera-outline" size={24} color={MM.muted} />
@@ -488,11 +465,11 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         <View className="flex-row gap-3 border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(bottomInset, 12) + 8 }}>
           <Pressable
             disabled={!!check}
-            onPress={() => (asFavorite ? setFavPrompt(true) : save(false))}
+            onPress={() => save(false)}
             className="h-12 flex-[2] items-center justify-center rounded-lg"
             style={{ backgroundColor: modeColor, opacity: check ? 0.4 : 1 }}
           >
-            <Text className="text-base font-semibold text-white">{asFavorite ? 'Save favourite' : 'Save'}</Text>
+            <Text className="text-base font-semibold text-white">Save</Text>
           </Pressable>
           {!editId && !lockMode && !purpose ? (
             <Pressable
@@ -557,37 +534,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         onPick={(n) => {
           setValue('installments', n);
           setSheet(null);
-        }}
-      />
-      <ChoiceSheet
-        visible={sheet === 'favorites'}
-        title="Favourites"
-        value={null}
-        options={[
-          { value: -1, label: '★ Save this entry as a favourite' },
-          ...favorites.map((f) => ({ value: f.id, label: f.name, sub: f.kind === 'receipt' ? 'Income' : f.kind === 'payment' ? 'Expense' : 'Transfer' })),
-        ]}
-        onClose={() => setSheet(null)}
-        onPick={(id) => {
-          if (id === -1) {
-            setSheet(null);
-            setFavPrompt(true);
-          } else applyFavorite(id);
-        }}
-      />
-      <PromptModal
-        visible={favPrompt}
-        title="Save favourite"
-        message="Saves the account, category, amount and note for one-tap entry."
-        initial={v.description || category?.name || ''}
-        placeholder="Name"
-        confirmLabel="Save"
-        onCancel={() => setFavPrompt(false)}
-        onSubmit={(name) => {
-          const favId = mutate((d) => saveFavorite(d, name, getValues()));
-          if (!favId) return;
-          setFavPrompt(false);
-          if (asFavorite) onSaved(favId, false);
         }}
       />
     </View>
