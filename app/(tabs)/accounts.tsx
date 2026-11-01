@@ -13,6 +13,7 @@ import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount } from '../../components/mm/Common';
 import { AccountIcon, BankLogo } from '../../components/mm/AccountIcon';
 import { ChoiceSheet } from '../../components/mm/Sheets';
+import { owesLabel } from '../../components/mm/People';
 import { MM } from '../../components/mm/theme';
 
 /** A bank account with its currencies (each a balance row). */
@@ -132,6 +133,10 @@ export default function Accounts() {
             <Text className="text-xs text-gray-500">{`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}</Text>
           ) : hideAmount ? (
             <Text className="text-xs text-gray-400">Debit card</Text>
+          ) : b.account.grp === 'people' ? (
+            <Text className="text-xs" style={{ color: owesLabel({ balance: b.native, currency: b.account.currency }).color }}>
+              {owesLabel({ balance: b.native, currency: b.account.currency }).text}
+            </Text>
           ) : !b.account.include_in_totals ? (
             <Text className="text-xs text-gray-400">Not in totals</Text>
           ) : null}

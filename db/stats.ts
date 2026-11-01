@@ -19,7 +19,8 @@ export type ScopeFilter = 'all' | ExpenseScope;
 /** SQL condition on transactions `t` for a scope filter (with its parameters). */
 function scopeWhere(scope: ScopeFilter | undefined): { sql: string; params: Param[] } {
   if (!scope || scope === 'all') return { sql: '', params: [] };
-  return { sql: ` AND t.kind = 'payment' AND COALESCE(t.scope, 'personal') = ?`, params: [scope] };
+  // Expenses, and refunds against expense categories (their scope is set; other money in has none).
+  return { sql: ` AND (t.kind = 'payment' OR t.scope IS NOT NULL) AND COALESCE(t.scope, 'personal') = ?`, params: [scope] };
 }
 
 /** Income and expense per day (base currency) for days with activity. */
@@ -138,6 +139,10 @@ export interface TxRow {
   category_id: number | null;
   category_name: string | null;
   category_icon: string | null;
+  /** Category's account type: 'expense' on money in = a refund. */
+  category_type: string | null;
+  /** Amount on the category line (base): less than `amount` when part of a bill was split with people. */
+  category_amount: number | null;
   parent_category_name: string | null;
   line_count: number;
   photo_count: number;
@@ -191,7 +196,8 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
     `SELECT t.id, t.date, t.time, t.kind, t.description, t.memo, t.installment, t.recurrence_id, t.scope, t.starred,
             m.account_id, ma.name AS account_name, ma.currency AS account_currency,
             m.fx_amount AS native_amount, m.debit + m.credit AS amount,
-            c.account_id AS category_id, ca.name AS category_name, ca.icon AS category_icon,
+            c.account_id AS category_id, ca.name AS category_name, ca.icon AS category_icon, ca.type AS category_type,
+            c.debit + c.credit AS category_amount,
             pa.name AS parent_category_name,
             (SELECT COUNT(*) FROM entries y WHERE y.transaction_id = t.id) AS line_count,
             (SELECT COUNT(*) FROM attachments z WHERE z.transaction_id = t.id) AS photo_count

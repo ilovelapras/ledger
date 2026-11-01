@@ -118,6 +118,9 @@ export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxR
   const isTransfer = row.kind === 'transfer';
   const sub = row.parent_category_name ? row.category_name : null;
   const foreign = row.account_currency !== baseCurrency;
+  const refund = row.kind === 'receipt' && row.category_type === 'expense';
+  // A bill split with friends: your share is the spending; the whole bill left the account.
+  const split = row.kind === 'payment' && row.line_count > 2 && row.category_amount != null && row.category_amount !== row.amount;
   return (
     <Pressable onPress={onPress} className="flex-row items-center border-b border-gray-100 bg-white px-4 py-2.5 active:bg-gray-50">
       <View className="w-24 pr-2">
@@ -139,7 +142,9 @@ export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxR
           <Text numberOfLines={1} className="flex-shrink text-xs text-gray-500">
             {isTransfer ? `${row.account_name} → ${row.category_name ?? ''}` : row.account_name}
           </Text>
-          {showScope && row.kind === 'payment' ? <ScopeTag scope={row.scope} /> : null}
+          {showScope && (row.kind === 'payment' || refund) ? <ScopeTag scope={row.scope} /> : null}
+          {refund ? <Tag label="Refund" /> : null}
+          {split ? <Tag label={`Split · bill ${formatMoney(row.amount, baseCurrency, { parens: false })}`} /> : null}
           {row.installment ? <Text className="text-xs text-gray-400">{` · ${row.installment}`}</Text> : null}
           {row.recurrence_id ? <Ionicons name="repeat" size={12} color={MM.muted} /> : null}
           {row.photo_count ? <Ionicons name="image-outline" size={12} color={MM.muted} /> : null}
@@ -148,10 +153,12 @@ export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxR
       </View>
       <View className="items-end">
         <Text style={{ color: kindColor(row.kind), fontVariant: ['tabular-nums'] }} className="text-[15px]">
-          {formatMoney(foreign ? row.native_amount : row.amount, foreign ? row.account_currency : baseCurrency, {
-            code: foreign,
-            parens: false,
-          })}
+          {split
+            ? formatMoney(row.category_amount!, baseCurrency, { code: false, parens: false })
+            : formatMoney(foreign ? row.native_amount : row.amount, foreign ? row.account_currency : baseCurrency, {
+                code: foreign,
+                parens: false,
+              })}
         </Text>
         {foreign ? (
           <Text className="text-[11px] text-gray-400" style={{ fontVariant: ['tabular-nums'] }}>
@@ -160,6 +167,14 @@ export function TxListItem({ row, baseCurrency, onPress, showScope }: { row: TxR
         ) : null}
       </View>
     </Pressable>
+  );
+}
+
+function Tag({ label }: { label: string }) {
+  return (
+    <View className="rounded bg-gray-100 px-1 py-px">
+      <Text className="text-[10px] font-medium text-gray-600">{label}</Text>
+    </View>
   );
 }
 

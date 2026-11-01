@@ -29,7 +29,7 @@ import { MM } from '../../components/mm/theme';
 
 const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
 
-const MODE_LABEL: Record<ImportMode, string> = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' };
+const MODE_LABEL: Record<ImportMode, string> = { payment: 'Expense', receipt: 'Income', refund: 'Refund', transfer: 'Transfer' };
 
 type Sheet = { id: number; kind: 'mode' | 'category' | 'account' | 'other' } | null;
 
@@ -249,7 +249,18 @@ export default function ImportInbox() {
         visible={sheet?.kind === 'mode'}
         title="Type"
         value={current ? choice(current).mode : null}
-        options={(['payment', 'receipt', 'transfer'] as ImportMode[]).map((m) => ({ value: m, label: MODE_LABEL[m] }))}
+        options={(current?.direction === 'in' ? (['receipt', 'refund', 'transfer'] as ImportMode[]) : (['payment', 'transfer'] as ImportMode[])).map((m) => ({
+          value: m,
+          label: MODE_LABEL[m],
+          sub:
+            m === 'refund'
+              ? 'Money back that lowers an expense (shop refund, a friend’s share)'
+              : m === 'transfer'
+                ? current?.direction === 'in'
+                  ? 'From another of your accounts, or a friend paying you back'
+                  : 'To another of your accounts, or lending to a friend'
+                : undefined,
+        }))}
         onClose={() => setSheet(null)}
         onPick={(mode) => {
           if (current) edit(current.id, { mode, categoryId: null });

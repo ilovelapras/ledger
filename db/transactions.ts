@@ -106,8 +106,17 @@ export function listTransactions(db: Db, f: TransactionFilters = {}): Transactio
 }
 
 /** Expenses are personal unless marked household; nothing else has a scope. */
-function scopeOf(input: Pick<TransactionInput, 'kind' | 'scope'>): ExpenseScope | null {
-  return input.kind === 'payment' ? (input.scope === 'household' ? 'household' : 'personal') : null;
+/** Expenses are personal or household; so is a refund (money in against an expense category), which nets that spending. */
+function scopeOf(db: Db, input: Pick<TransactionInput, 'kind' | 'scope' | 'entries'>): ExpenseScope | null {
+  const tagged = input.kind === 'payment' || (input.kind === 'receipt' && isRefund(db, input.entries));
+  return tagged ? (input.scope === 'household' ? 'household' : 'personal') : null;
+}
+
+/** Money in whose category is an expense category: a refund or a friend paying their share back. */
+export function isRefund(db: Db, entries: Pick<EntryInput, 'account_id' | 'credit'>[]): boolean {
+  return entries.some(
+    (e) => e.credit > 0 && db.getFirstSync<{ type: string }>('SELECT type FROM accounts WHERE id = ?', [e.account_id])?.type === 'expense'
+  );
 }
 
 function assertUnlocked(db: Db, date: string): void {
@@ -168,7 +177,7 @@ export function createTransaction(db: Db, input: TransactionInput, opts: { rever
         opts.reversesId ?? null,
         input.recurrence_id ?? null,
         input.installment ?? null,
-        scopeOf(input),
+        scopeOf(db, input),
         now,
         now,
       ]
@@ -203,7 +212,7 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
         input.description.trim(),
         input.memo?.trim() || null,
         // An update that doesn't say keeps the expense's current scope.
-        scopeOf({ kind: before.kind, scope: input.scope === undefined ? before.scope : input.scope }),
+        scopeOf(db, { kind: before.kind, scope: input.scope === undefined ? before.scope : input.scope, entries: input.entries }),
         nowStamp(),
         id,
       ]

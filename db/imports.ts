@@ -10,6 +10,7 @@ import type { ExpenseScope } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { buildFormContext } from './formContext';
 import { postingAccount } from './moneyAccounts';
+import { personInText } from './people';
 import { bookRate } from './reports';
 import { createTransaction, getTransaction } from './transactions';
 
@@ -32,7 +33,11 @@ export interface ImportItem {
   transaction_id: number | null;
 }
 
-export type ImportMode = 'payment' | 'receipt' | 'transfer';
+/** refund = money in against an expense category (a shop refund, a friend's share of a bill). */
+export type ImportMode = 'payment' | 'receipt' | 'refund' | 'transfer';
+
+/** Entry-form mode of an import mode (a refund is money in). */
+export const formMode = (m: ImportMode) => (m === 'refund' ? 'receipt' : m);
 
 /** What the inbox proposes for an item; the user can change any of it before adding. */
 export interface ImportChoice {
@@ -40,7 +45,7 @@ export interface ImportChoice {
   /** Money account (posting row) the bank text refers to. */
   accountId: number | null;
   categoryId: number | null;
-  /** Transfers: the other account (paid from, for money in; paid to, for money out). */
+  /** Transfers: the other account (paid from, for money in, e.g. a friend paying back; paid to, for money out). */
   otherAccountId: number | null;
   scope: ExpenseScope;
   note: string;
@@ -136,12 +141,16 @@ export function suggest(db: Db, it: Pick<ImportItem, 'bank' | 'account_hint' | '
   }
   const key = merchantKey(it.description);
   const rule = key
-    ? db.getFirstSync<{ category_id: number; scope: ExpenseScope | null }>(
-        'SELECT category_id, scope FROM import_rules WHERE merchant_key = ? AND direction = ?',
+    ? db.getFirstSync<{ category_id: number | null; other_account_id: number | null; scope: ExpenseScope | null }>(
+        'SELECT category_id, other_account_id, scope FROM import_rules WHERE merchant_key = ? AND direction = ?',
         [key, it.direction]
       )
     : null;
+  // Money from a friend: learned before, or their name is in the alert ("from ALEX TAN" → Alex) → they're paying back.
+  const friend = activeAccount(db, rule?.other_account_id) ?? (it.direction === 'in' ? personInText(db, it.description) : null);
+  if (friend != null) return { mode: 'transfer', accountId, categoryId: null, otherAccountId: friend, scope: 'personal', note };
   let categoryId = activeAccount(db, rule?.category_id);
+  const categoryType = categoryId != null ? db.getFirstSync<{ type: string }>('SELECT type FROM accounts WHERE id = ?', [categoryId])?.type : null;
   if (categoryId == null && it.direction === 'out') {
     const name = knownCategory(it.description);
     if (name) {
@@ -153,7 +162,7 @@ export function suggest(db: Db, it: Pick<ImportItem, 'bank' | 'account_hint' | '
     }
   }
   return {
-    mode: it.direction === 'out' ? 'payment' : 'receipt',
+    mode: it.direction === 'out' ? 'payment' : categoryType === 'expense' ? 'refund' : 'receipt',
     accountId,
     categoryId,
     otherAccountId: null,
@@ -193,7 +202,7 @@ export function cannotAddReason(db: Db, it: ImportItem, c: ImportChoice): string
 
 /** Entry-form values for an item, so it can also be opened in the normal entry form. */
 export function importFormValues(db: Db, it: ImportItem, c: ImportChoice): TxFormValues {
-  const v = emptyForm(c.mode, it.date);
+  const v = emptyForm(formMode(c.mode), it.date);
   v.description = c.note;
   v.scope = c.scope;
   const account = c.accountId != null ? db.getFirstSync<{ currency: string }>('SELECT currency FROM accounts WHERE id = ?', [c.accountId]) : null;
@@ -210,7 +219,7 @@ export function importFormValues(db: Db, it: ImportItem, c: ImportChoice): TxFor
     v.moneyAccountId = c.accountId;
     v.lines[0].accountId = c.categoryId;
     v.lines[0].amount = amount;
-    v.lines[0].side = c.mode === 'receipt' ? 'cr' : 'dr';
+    v.lines[0].side = c.mode === 'payment' ? 'dr' : 'cr';
   }
   const base = buildFormContext(db).baseCurrency;
   const rateFrom = c.mode === 'transfer' ? v.fromId : c.accountId;
@@ -238,10 +247,10 @@ export function confirmItems(db: Db, picks: { id: number; choice: ImportChoice }
       const txId = createTransaction(db, {
         date: it.date,
         time: it.time,
-        kind: MODE_TO_KIND[choice.mode],
+        kind: MODE_TO_KIND[formMode(choice.mode)],
         description: choice.note,
         memo: null,
-        scope: choice.mode === 'payment' ? choice.scope : null,
+        scope: choice.mode === 'payment' || choice.mode === 'refund' ? choice.scope : null,
         entries: formToEntries(v, ctx),
       });
       markAdded(db, id, txId);
@@ -262,20 +271,31 @@ export function markAdded(db: Db, importId: number, txId: number): void {
     const now = nowStamp();
     const lines = tx.entries;
     const money = lines.find((e) => ['asset', 'liability'].includes(e.account_type) && (it.direction === 'out' ? e.credit > 0 : e.debit > 0));
-    if (money && it.bank) {
+    // Bank + card/account ending; an alert that doesn't name its bank still links by the ending.
+    if (money && (it.bank || it.account_hint)) {
       db.runSync(
         `INSERT INTO import_links (bank, account_hint, account_id, updated_at) VALUES (?, ?, ?, ?)
          ON CONFLICT (bank, account_hint) DO UPDATE SET account_id = excluded.account_id, updated_at = excluded.updated_at`,
-        [it.bank, it.account_hint ?? '', money.account_id, now]
+        [it.bank ?? '', it.account_hint ?? '', money.account_id, now]
       );
     }
     const category = lines.find((e) => e.account_type === 'income' || e.account_type === 'expense');
     const key = merchantKey(it.description);
+    const other = tx.kind === 'transfer' ? lines.find((e) => e.account_id !== money?.account_id && e.account_type === 'asset') : undefined;
+    if (other && key && db.getFirstSync(`SELECT 1 FROM accounts WHERE id = ? AND grp = 'people'`, [other.account_id])) {
+      // Learn who this is: the next payment from them is suggested as paying back again.
+      db.runSync(
+        `INSERT INTO import_rules (merchant_key, direction, category_id, other_account_id, scope, updated_at) VALUES (?, ?, NULL, ?, NULL, ?)
+         ON CONFLICT (merchant_key, direction) DO UPDATE SET category_id = NULL, other_account_id = excluded.other_account_id,
+           updated_at = excluded.updated_at`,
+        [key, it.direction, other.account_id, now]
+      );
+    }
     if (category && key && tx.kind !== 'transfer') {
       db.runSync(
         `INSERT INTO import_rules (merchant_key, direction, category_id, scope, updated_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (merchant_key, direction) DO UPDATE SET category_id = excluded.category_id, scope = excluded.scope,
-           updated_at = excluded.updated_at`,
+         ON CONFLICT (merchant_key, direction) DO UPDATE SET category_id = excluded.category_id, other_account_id = NULL,
+           scope = excluded.scope, updated_at = excluded.updated_at`,
         [key, it.direction, category.account_id, tx.scope ?? null, now]
       );
     }

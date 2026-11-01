@@ -244,7 +244,9 @@ ALTER TABLE transactions ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE import_rules (
   merchant_key TEXT NOT NULL,
   direction    TEXT NOT NULL CHECK (direction IN ('out','in')),
-  category_id  INTEGER NOT NULL REFERENCES accounts(id),
+  category_id  INTEGER REFERENCES accounts(id),
+  -- Transfers learned from money in, e.g. "ALEX TAN" → Alex's People account (paying back).
+  other_account_id INTEGER REFERENCES accounts(id),
   scope        TEXT CHECK (scope IS NULL OR scope IN ('personal','household')),
   updated_at   TEXT NOT NULL,
   PRIMARY KEY (merchant_key, direction)

@@ -327,7 +327,17 @@ export default function EditAccount() {
               value={v.currency}
               onPress={() => (used ? Alert.alert('Currency', "Currency can't change once the account has transactions.") : setSheet('currency'))}
             />
-            <Field label={group.type === 'liability' ? 'Amount owed' : isInvestment ? 'Initial balance / Principal amount' : 'Initial balance'}>
+            <Field
+              label={
+                group.type === 'liability'
+                  ? 'Amount owed'
+                  : isInvestment
+                    ? 'Initial balance / Principal amount'
+                    : v.grp === 'people'
+                      ? 'Already owes you (− if you owe)'
+                      : 'Initial balance'
+              }
+            >
               <Controller
                 control={control}
                 name="initial"

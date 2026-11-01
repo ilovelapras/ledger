@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format, parseISO } from 'date-fns';
 import { displayDate, today } from '../../domain/dates';
 import { investmentBrand } from '../../domain/banks';
-import { formatMoney } from '../../domain/money';
+import { toDecimalString, formatMoney } from '../../domain/money';
 import { periodContaining, shiftPeriod } from '../../domain/periods';
 import { getAccount } from '../../db/accounts';
 import { getBank } from '../../db/banks';
@@ -191,6 +191,25 @@ export default function AccountScreen() {
           style={{ bottom: 24 + insets.bottom, backgroundColor: MM.income, elevation: 6 }}
         >
           <Text className="text-base font-bold text-white">Pay</Text>
+        </Pressable>
+      ) : null}
+      {a.grp === 'people' && balanceNow !== 0 ? (
+        <Pressable
+          onPress={() =>
+            router.push({
+              pathname: '/transaction/new',
+              // They owe you: they pay you back. You owe them: a transfer from your account to them.
+              params:
+                balanceNow > 0
+                  ? { mode: 'receipt', income: 'payback', fromId: String(a.id), amount: toDecimalString(balanceNow, ccy) }
+                  : { mode: 'transfer', toId: String(a.id), amount: toDecimalString(-balanceNow, ccy) },
+            })
+          }
+          accessibilityLabel={balanceNow > 0 ? `${a.name} paid you back` : `Pay ${a.name} back`}
+          className="absolute left-5 h-14 flex-row items-center justify-center rounded-full px-5"
+          style={{ bottom: 24 + insets.bottom, backgroundColor: MM.income, elevation: 6 }}
+        >
+          <Text className="text-base font-bold text-white">Settle up</Text>
         </Pressable>
       ) : null}
       <Pressable

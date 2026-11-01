@@ -11,8 +11,11 @@ import { fromISO, toISO } from '../../domain/dates';
 import { FREQ_LABELS, FREQS, type Freq } from '../../domain/recurrence';
 import { emptyLine, formToEntries, MODE_TO_KIND, type FormMode, type TxFormValues } from '../../domain/txForm';
 import { PostingError, validateEntries } from '../../domain/posting';
+import { postingValues, type FriendValues } from '../../domain/split';
 import { hasOperator, pressKey } from '../../domain/calc';
 import type { Account, ExpenseScope } from '../../domain/types';
+import { formatMoney, parseMoney, toDecimalString } from '../../domain/money';
+import { myShare, type IncomeKind } from '../../domain/split';
 import { addAttachment, listAttachments, removeAttachment } from '../../db/attachments';
 import { buildFormContext } from '../../db/formContext';
 import { postingAccount } from '../../db/moneyAccounts';
@@ -23,11 +26,12 @@ import { createTransaction, updateTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../utils/photos';
 import { Keypad } from './Keypad';
+import { PersonSheet, SplitSheet } from './People';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PickerField } from './PickerField';
 import { MM } from './theme';
 
-export interface EntryValues extends TxFormValues {
+export interface EntryValues extends TxFormValues, FriendValues {
   time: string;
   repeat: Freq | 'off';
   repeatEnd: string;
@@ -48,7 +52,13 @@ const schema = z
   .passthrough();
 
 type KeypadField = 'amount' | 'sent' | 'received' | 'fee';
-type Sheet = 'category' | 'account' | 'from' | 'to' | 'repeat' | 'installments' | null;
+type Sheet = 'category' | 'account' | 'from' | 'to' | 'repeat' | 'installments' | 'split' | 'person' | null;
+
+const INCOME_KINDS: { value: IncomeKind; label: string }[] = [
+  { value: 'income', label: 'Income' },
+  { value: 'refund', label: 'Refund' },
+  { value: 'payback', label: 'Paid back' },
+];
 
 const MODES: { mode: FormMode; label: string; color: string }[] = [
   { mode: 'receipt', label: 'Income', color: MM.income },
@@ -97,6 +107,10 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   const from = acc(v.fromId);
   const to = acc(v.toId);
   const isTransfer = v.mode === 'transfer';
+  const incomeKind: IncomeKind = v.mode === 'receipt' ? v.incomeKind ?? 'income' : 'income';
+  const payback = incomeKind === 'payback';
+  const person = payback ? acc(v.fromId) : undefined;
+  const splits = v.mode === 'payment' ? v.splits ?? [] : [];
   const modeColor = MODES.find((m) => m.mode === v.mode)?.color ?? MM.transfer;
   const amountCurrency = isTransfer ? from?.currency ?? baseCurrency : money?.currency ?? baseCurrency;
 
@@ -121,13 +135,16 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
       if (!to) return 'Choose the account it goes to.';
       if (!v.sent) return 'Enter the amount.';
     } else {
-      if (!money) return 'Choose an account.';
-      if (!category) return 'Choose a category.';
+      if (payback && !person) return 'Choose who paid you back.';
+      if (!money) return payback ? 'Choose the account it went into.' : 'Choose an account.';
+      if (!payback && !category) return 'Choose a category.';
       if (!v.lines?.[0]?.amount) return 'Enter the amount.';
     }
     if ([v.lines?.[0]?.amount, v.sent, v.received, v.fee].some((t) => t && hasOperator(t))) return 'Tap = to finish the calculation.';
+    if (splits.length && myShare(parseMoney(v.lines[0].amount, amountCurrency) ?? 0, splits, amountCurrency) < 0)
+      return 'The shares add up to more than the bill.';
     try {
-      const entries = formToEntries(v, ctx);
+      const entries = formToEntries(postingValues(v, amountCurrency), ctx);
       return validateEntries(entries);
     } catch (e) {
       return e instanceof PostingError ? e.message : String(e);
@@ -144,7 +161,21 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
       fromId: mode === 'transfer' ? cur.moneyAccountId : cur.fromId,
       sent: mode === 'transfer' ? cur.lines[0]?.amount ?? '' : cur.sent,
       installments: 1,
+      splits: [],
+      incomeKind: 'income',
     });
+  };
+
+  /** Income / Refund / Paid back: changes what the money in is set against (an income or expense category, or a friend). */
+  const setIncomeKind = (k: IncomeKind) => {
+    if (k === incomeKind) return;
+    setValue('incomeKind', k);
+    setValue('lines.0.accountId', null);
+    setValue('fromId', null);
+    if (k === 'payback') {
+      setValue('repeat', 'off');
+      setSheet('person');
+    }
   };
 
   const amountText = (field: KeypadField) =>
@@ -168,11 +199,12 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
     handleSubmit(
       (values) => {
         const id = mutate((d) => {
-          const entries = formToEntries(values, buildFormContext(d));
+          const posting = postingValues(values, amountCurrency);
+          const entries = formToEntries(posting, buildFormContext(d));
           const input = {
             date: values.date,
             time: values.time || null,
-            kind: MODE_TO_KIND[values.mode],
+            kind: MODE_TO_KIND[posting.mode],
             description: values.description,
             memo: values.memo,
             scope: values.scope,
@@ -208,6 +240,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             repeat: 'off',
             repeatEnd: '',
             installments: 1,
+            splits: [],
           });
           setPhotos([]);
           setKeypad('amount');
@@ -268,6 +301,39 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
         {header}
+        {v.mode === 'receipt' && !lockMode ? (
+          <View className="px-4 pb-1 pt-1">
+            <View className="flex-row rounded-lg bg-gray-100 p-0.5">
+              {INCOME_KINDS.map((k) => {
+                const on = incomeKind === k.value;
+                // A saved payback is a transfer, so an income or refund can't become one (and back) in place.
+                const disabled = !!editId && (k.value === 'payback') !== payback;
+                return (
+                  <Pressable
+                    key={k.value}
+                    onPress={() => setIncomeKind(k.value)}
+                    disabled={disabled}
+                    className="flex-1 items-center rounded-md py-1.5"
+                    style={{ backgroundColor: on ? '#fff' : 'transparent', opacity: disabled ? 0.4 : 1 }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text className="text-[13px] font-medium" style={{ color: on ? MM.income : MM.muted }}>
+                      {k.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text className="mt-1 text-[11px] text-gray-500">
+              {incomeKind === 'refund'
+                ? 'Money back for something you bought: it lowers that spending instead of counting as income.'
+                : payback
+                  ? 'A friend paying back what they owe you: not income.'
+                  : 'Money you earned or were given (salary, gifts).'}
+            </Text>
+          </View>
+        ) : null}
         <Row label={purpose === 'repeat' ? 'Starts' : 'Date'}>
           <View className="flex-1 flex-row items-center justify-end gap-3">
             <PickerField
@@ -295,16 +361,38 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           </>
         ) : (
           <>
-            <PickRow label="Account" value={money && accountLabel(money)} onPress={() => setSheet('account')} />
-            <PickRow
-              label="Category"
-              value={category ? `${category.icon ?? ''} ${parentName(category, ctx.accounts)}${category.name}` : undefined}
-              onPress={() => setSheet('category')}
-            />
-            {v.mode === 'payment' ? (
+            {payback ? (
+              <PickRow label="From" value={person?.name} onPress={() => setSheet('person')} />
+            ) : null}
+            <PickRow label={payback ? 'Into' : 'Account'} value={money && accountLabel(money)} onPress={() => setSheet('account')} />
+            {payback ? null : (
+              <PickRow
+                label="Category"
+                value={category ? `${category.icon ?? ''} ${parentName(category, ctx.accounts)}${category.name}` : undefined}
+                onPress={() => setSheet('category')}
+              />
+            )}
+            {v.mode === 'payment' || incomeKind === 'refund' ? (
               <Row label="For">
                 <ScopeToggle value={v.scope ?? 'personal'} onChange={(s) => setValue('scope', s)} />
               </Row>
+            ) : null}
+            {v.mode === 'payment' && v.installments <= 1 && v.repeat === 'off' && !lockMode ? (
+              <PickRow
+                label="Split"
+                value={
+                  splits.length
+                    ? `${splits.map((x) => acc(x.personId)?.name ?? '?').join(', ')} · your share ${formatMoney(
+                        myShare(parseMoney(v.lines?.[0]?.amount || '0', amountCurrency) ?? 0, splits, amountCurrency),
+                        amountCurrency
+                      )}`
+                    : 'Not split'
+                }
+                onPress={() => {
+                  openKeypad(null);
+                  setSheet('split');
+                }}
+              />
             ) : null}
           </>
         )}
@@ -371,7 +459,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               label="Repeat"
               value={v.repeat === 'off' ? 'Off' : FREQ_LABELS[v.repeat as Freq]}
               onPress={() => setSheet('repeat')}
-              disabled={v.installments > 1}
+              disabled={v.installments > 1 || splits.length > 0 || payback}
             />
             {v.repeat !== 'off' ? (
               <Row label="Until">
@@ -399,7 +487,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                 label="Instalments"
                 value={v.installments > 1 ? `${v.installments} months` : 'One-time'}
                 onPress={() => setSheet('installments')}
-                disabled={v.repeat !== 'off'}
+                disabled={v.repeat !== 'off' || splits.length > 0}
               />
             ) : null}
           </>
@@ -486,12 +574,30 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
 
       <CategorySheet
         visible={sheet === 'category'}
-        type={v.mode === 'receipt' ? 'income' : 'expense'}
+        type={v.mode === 'receipt' && incomeKind !== 'refund' ? 'income' : 'expense'}
         onClose={() => setSheet(null)}
         onPick={(id) => {
           setValue('lines.0.accountId', id);
           setSheet(null);
           if (!amountText('amount')) setKeypad('amount');
+        }}
+      />
+      <SplitSheet
+        visible={sheet === 'split'}
+        total={parseMoney(v.lines?.[0]?.amount || '0', amountCurrency) ?? 0}
+        currency={amountCurrency}
+        splits={splits}
+        onClose={() => setSheet(null)}
+        onChange={(next) => setValue('splits', next)}
+      />
+      <PersonSheet
+        visible={sheet === 'person'}
+        onClose={() => setSheet(null)}
+        onPick={(p) => {
+          setValue('fromId', p.id);
+          // Default to what they owe you.
+          if (p.balance > 0 && !amountText('amount')) setAmountText('amount', toDecimalString(p.balance, p.currency));
+          setSheet(null);
         }}
       />
       <AccountSheet

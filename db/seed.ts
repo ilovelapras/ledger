@@ -84,6 +84,8 @@ export const ACCOUNT_GROUPS = [
   { key: 'overdraft', label: 'Overdrafts', type: 'liability', subtype: 'loan', icon: '🧾' },
   { key: 'loan', label: 'Loan', type: 'liability', subtype: 'loan', icon: '🏛️' },
   { key: 'insurance', label: 'Insurance', type: 'asset', subtype: 'general', icon: '🛡️' },
+  // Friends: money they owe you (split bills, loans) is an asset; a negative balance is what you owe them.
+  { key: 'people', label: 'People', type: 'asset', subtype: 'receivable', icon: '🧑' },
   { key: 'others', label: 'Others', type: 'asset', subtype: 'general', icon: '📁' },
 ] as const satisfies readonly { key: string; label: string; type: AccountType; subtype: AccountSubtype; icon: string }[];
 
