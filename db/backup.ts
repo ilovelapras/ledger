@@ -88,6 +88,12 @@ export function restoreBackup(db: Db, data: unknown): void {
     if (tables[t] === undefined && b.schemaVersion < SCHEMA_VERSION) tables[t] = [];
     if (!Array.isArray(tables[t])) throw new LedgerError(`Backup is missing "${t}".`);
   }
+  // A backup from an early development v8 starred transactions through favorites.transaction_id (see repairEarlyV8).
+  const starred: number[] = [];
+  tables.favorites = tables.favorites.map(({ transaction_id, ...f }) => {
+    if (typeof transaction_id === 'number') starred.push(transaction_id);
+    return f;
+  });
   db.execSync('PRAGMA foreign_keys = OFF;');
   try {
     db.withTransactionSync(() => {
@@ -114,6 +120,7 @@ export function restoreBackup(db: Db, data: unknown): void {
       if (b.schemaVersion < 4) addMainExpenseCategories(db);
       if (b.schemaVersion < 5) groupBankAccounts(db);
       if (b.schemaVersion < 6) tagExpenses(db);
+      for (const id of starred) db.runSync('UPDATE transactions SET starred = 1 WHERE id = ?', [id]);
       const bad = db.getAllSync<Record<string, unknown>>('PRAGMA foreign_key_check', []);
       if (bad.length) throw new LedgerError('Backup failed integrity checks; nothing was changed.');
       const unbalanced = db.getFirstSync(

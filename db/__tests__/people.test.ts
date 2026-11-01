@@ -9,6 +9,8 @@ import { addPerson, listPeople, personInText } from '../people';
 import { categoryTotals, dailyTotals, listTxRows } from '../stats';
 import { createTransaction, getTransaction } from '../transactions';
 import { transactionEntryValues } from '../../components/mm/entryValues';
+import { exportBackup, restoreBackup } from '../backup';
+import { migrate, repairEarlyV8 } from '../schema';
 import { createTestDb } from './testDb';
 
 const OCT = ['2026-10-01', '2026-10-31'] as const;
@@ -119,5 +121,59 @@ describe('people', () => {
     const [item] = listPending(db);
     confirmItems(db, [{ id: item.id, choice: { ...item.suggestion, mode: 'refund', accountId: a('1110'), categoryId: a('5012') } }]);
     expect(food()).toBe(7000);
+  });
+});
+
+describe('early development v8 databases (e.g. Expo Go on 2026-11-01)', () => {
+  // The v8 tables as first released to Expo Go: stars on favorites.transaction_id, no import_rules.other_account_id.
+  const EARLY_V8 = `
+    CREATE TABLE import_items (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, bank TEXT, account_hint TEXT,
+      date TEXT NOT NULL, time TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL, direction TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '', raw TEXT, fingerprint TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'pending',
+      transaction_id INTEGER, created_at TEXT NOT NULL);
+    ALTER TABLE favorites ADD COLUMN transaction_id INTEGER;
+    CREATE TABLE import_rules (merchant_key TEXT NOT NULL, direction TEXT NOT NULL, category_id INTEGER NOT NULL REFERENCES accounts(id),
+      scope TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (merchant_key, direction));
+    CREATE TABLE import_links (bank TEXT NOT NULL, account_hint TEXT NOT NULL DEFAULT '', account_id INTEGER NOT NULL,
+      updated_at TEXT NOT NULL, PRIMARY KEY (bank, account_hint));
+    PRAGMA user_version = 8;`;
+
+  it('repairs them on launch, keeping transactions, stars and learned rules', () => {
+    const db = createTestDb({ migrate: false });
+    migrate(db, 7);
+    db.execSync(EARLY_V8);
+    const a = (code: string) => getAccountByCode(db, code)!.id;
+    const now = '2026-11-01T00:00:00Z';
+    const tx = db.runSync(
+      `INSERT INTO transactions (date, kind, reference, description, created_at, updated_at) VALUES ('2026-11-01', 'payment', 'PAY-1', 'Kopi', ?, ?)`,
+      [now, now]
+    ).lastInsertRowId;
+    db.runSync(
+      `INSERT INTO entries (transaction_id, line_no, account_id, debit, credit, currency, fx_amount) VALUES (?, 1, ?, 0, 180, 'SGD', 180), (?, 2, ?, 180, 0, 'SGD', 180)`,
+      [tx, a('1010'), tx, a('5013')]
+    );
+    db.runSync(`INSERT INTO favorites (name, kind, template_json, created_at, transaction_id) VALUES ('Kopi', 'payment', '{}', ?, ?)`, [now, tx]);
+    db.runSync(`INSERT INTO import_rules (merchant_key, direction, category_id, scope, updated_at) VALUES ('grab food', 'out', ?, NULL, ?)`, [a('5012'), now]);
+
+    migrate(db);
+    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version', [])!.user_version).toBe(9);
+    expect(listTxRows(db, { from: '2026-11-01', to: '2026-11-01' })).toEqual([expect.objectContaining({ id: tx, starred: 1 })]);
+    expect(db.getFirstSync<{ category_id: number }>(`SELECT category_id FROM import_rules WHERE merchant_key = 'grab food'`, [])!.category_id).toBe(a('5012'));
+    // The repaired table takes a learned payback (no category).
+    db.runSync(`INSERT INTO import_rules (merchant_key, direction, other_account_id, updated_at) VALUES ('alex tan', 'in', ?, ?)`, [a('1110'), now]);
+    // A final-v8 database is untouched by the repair.
+    const fresh = createTestDb();
+    expect(() => repairEarlyV8(fresh)).not.toThrow();
+  });
+
+  it('restores a backup taken from one, turning its favourite links into stars', () => {
+    const { db, a, save, form } = setup();
+    const id = save(form('payment', a('5013'), '1.80'));
+    const b = JSON.parse(JSON.stringify(exportBackup(db)));
+    b.schemaVersion = 8;
+    b.tables.favorites = [{ id: 1, name: 'Kopi', kind: 'payment', template_json: '{}', sort_order: 0, created_at: '2026-11-01', transaction_id: id }];
+    const copy = createTestDb();
+    restoreBackup(copy, b);
+    expect(listTxRows(copy, { from: OCT[0], to: OCT[1] }).find((r) => r.id === id)!.starred).toBe(1);
   });
 });

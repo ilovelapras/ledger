@@ -218,7 +218,46 @@ const MIGRATIONS: ((db: Db) => void)[] = [
     // v8: import inbox (bank alerts, emails, statements) and what it learns from confirmations.
     db.execSync(V8);
   },
+  (db) => {
+    // v9: repair databases that ran an early development version of v8 (2026-11-01, e.g. in Expo Go).
+    repairEarlyV8(db);
+  },
 ];
+
+function hasColumn(db: Db, table: string, column: string): boolean {
+  return db.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`, []).some((c) => c.name === column);
+}
+
+/**
+ * The first v8 starred favourites through `favorites.transaction_id`, required `import_rules.category_id` and had no
+ * `import_rules.other_account_id`. Bring such a database to the final v8 layout, keeping its data and stars.
+ * A database created by the final v8 is left as it is.
+ */
+export function repairEarlyV8(db: Db): void {
+  if (!hasColumn(db, 'transactions', 'starred')) {
+    db.execSync('ALTER TABLE transactions ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;');
+    if (hasColumn(db, 'favorites', 'transaction_id')) {
+      db.execSync('UPDATE transactions SET starred = 1 WHERE id IN (SELECT transaction_id FROM favorites WHERE transaction_id IS NOT NULL);');
+    }
+  }
+  if (!hasColumn(db, 'import_rules', 'other_account_id')) {
+    db.execSync(`
+      ALTER TABLE import_rules RENAME TO import_rules_early;
+      CREATE TABLE import_rules (
+        merchant_key TEXT NOT NULL,
+        direction    TEXT NOT NULL CHECK (direction IN ('out','in')),
+        category_id  INTEGER REFERENCES accounts(id),
+        other_account_id INTEGER REFERENCES accounts(id),
+        scope        TEXT CHECK (scope IS NULL OR scope IN ('personal','household')),
+        updated_at   TEXT NOT NULL,
+        PRIMARY KEY (merchant_key, direction)
+      );
+      INSERT INTO import_rules (merchant_key, direction, category_id, scope, updated_at)
+        SELECT merchant_key, direction, category_id, scope, updated_at FROM import_rules_early;
+      DROP TABLE import_rules_early;
+    `);
+  }
+}
 
 const V8 = `
 CREATE TABLE import_items (

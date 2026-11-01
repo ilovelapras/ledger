@@ -70,7 +70,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
-## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v8)
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v9)
 ```
 settings        key/value: base_currency, onboarded, month_start_day, week_start, passcode_enabled, biometric_enabled,
                 last_money_account, seq_<kind>
@@ -104,6 +104,9 @@ v7 migration: `removeUnusedDefaultCard` deletes the old seeded "Credit Card" (co
 transactions (then it stays). Not run on restore: a backup's card is the user's data. Tests that need a card call `addCreditCard`
 (`db/__tests__/testDb.ts`, re-creates it as code 2010).
 v8 migration: `import_items`, `import_rules`, `import_links` (import inbox, see "Automatic capture"); `transactions.starred` (Favourites).
+v9 migration: `repairEarlyV8` — databases that ran the first development v8 (Expo Go on the user's Android, 2026-11-01) get
+`transactions.starred` (stars carried over from `favorites.transaction_id`) and `import_rules` rebuilt with `other_account_id` and an
+optional `category_id`; no-op for the final v8. Restore also turns a backup's `favorites.transaction_id` into stars.
 A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
 `attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
 Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
@@ -210,7 +213,7 @@ app/
 - [x] Session 2026-11-01 (branch `sdk-58`, not shipped; commits dacb515…dc8d86b): import inbox Phase 1 + opt-in at setup; More:
       Accounts row removed, "Repeat transaction setting" with +; Favourites = starred past transactions (template favourites
       removed); upgrade to **Expo SDK 58** (RN 0.88, React 19.3); refunds, People (split bills, owes you, Settle up, paid back);
-      `master` renamed `main`; schema v8; 147 tests; web build checked in Chrome (inbox, split → settle up, refund picker)
+      `master` renamed `main`; schema v8 + v9 repair; 149 tests; web build checked in Chrome (inbox, split → settle up, refund picker)
 - [ ] Release 1.2.0: SDK 58 + this session's work → bump `expo.version`, new APK + `.ipa`, merge `sdk-58` → `main` (pull first:
       local `main` was 5 commits behind `origin/main`), deploy web; user to try it on both phones
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
@@ -342,9 +345,8 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - SDK 58 upgrade (2026-11-01, branch `sdk-58`): `File.write()` is async (awaited in `utils/share.ts`); strict React Native types.
   Native change: needs `expo.version` 1.2.0 + new APK and `.ipa` (the 1.1.0 APK gets no OTA updates built on SDK 58).
   The store Expo Go now only runs SDK 58 projects.
-- The v8 migration was changed during development on 2026-11-01 (before any release): a local test database migrated to v8
-  earlier that day lacks `transactions.starred` / `import_rules.other_account_id` ("no such column: t.starred"). Use a fresh
-  one (another browser origin, e.g. 127.0.0.1 instead of localhost). Once 1.2.0 ships, schema changes need a v9 migration.
+- Lesson from v8 (2026-11-01): a migration that has run anywhere, including Expo Go or a local web build, must never be edited;
+  add a new one. Editing v8 after Expo Go had run it gave "no such column: t.starred" until v9 repaired it.
 - Web dev server (`npx expo start` → web) does not send the COOP/COEP headers (seen in SDK 57) (`enhanceMiddleware` in `metro.config.js` is
   ignored), so SQLite fails there; test the web app with `npm run build:web` + a static server that sends `public/_headers`.
 - This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
