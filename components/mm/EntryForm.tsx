@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -100,6 +100,9 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   // New entries open on the amount (a transfer's is "sent"); edits and prefilled forms (Pay card) start closed.
   const [keypad, setKeypad] = useState<KeypadField | null>(editId || lockMode ? null : initial.mode === 'transfer' ? 'sent' : 'amount');
   const [photos, setPhotos] = useState<string[]>([]);
+  // Photos picked for a new entry are copied into the app straight away: delete them if it is never saved.
+  const unsavedPhotos = useRef<string[]>([]);
+  useEffect(() => () => unsavedPhotos.current.forEach(deletePhotoFile), []);
   // New entries can be starred before saving (saved ones use the ☆ on their own page).
   const [starred, setStarredNew] = useState(false);
 
@@ -232,6 +235,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           return txId;
         });
         if (id == null) return;
+        unsavedPhotos.current = [];
         if (again) {
           const keep = getValues();
           reset({
@@ -262,7 +266,10 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
     const uri = await pickReceiptPhoto(source);
     if (!uri) return;
     if (editId) mutate((d) => addAttachment(d, editId, uri));
-    else setPhotos((p) => [...p, uri]);
+    else {
+      unsavedPhotos.current = [...unsavedPhotos.current, uri];
+      setPhotos((p) => [...p, uri]);
+    }
   };
   const removeSaved = (id: number) =>
     Alert.alert('Remove photo?', undefined, [
@@ -314,7 +321,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         </View>
       )}
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
+      {/* iPhone: scroll the focused note / description above the keyboard. */}
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingBottom: 24 }}>
         {header}
         {v.mode === 'receipt' && !lockMode ? (
           <View className="px-4 pb-1 pt-1">
@@ -460,6 +468,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                 value={field.value}
                 onChangeText={field.onChange}
                 onFocus={() => openKeypad(null)}
+                maxLength={200}
                 placeholder="e.g. Lunch with team"
                 placeholderTextColor="#9ca3af"
                 className="flex-1 text-right text-base text-gray-900"
@@ -517,6 +526,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                 value={field.value}
                 onChangeText={field.onChange}
                 onFocus={() => openKeypad(null)}
+                maxLength={2000}
                 placeholder="Description"
                 placeholderTextColor="#9ca3af"
                 multiline
@@ -543,6 +553,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                   onPress={() => onOpenPhoto?.(uri)}
                   onLongPress={() => {
                     deletePhotoFile(uri);
+                    unsavedPhotos.current = unsavedPhotos.current.filter((x) => x !== uri);
                     setPhotos((p) => p.filter((x) => x !== uri));
                   }}
                 >

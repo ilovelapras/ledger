@@ -4,8 +4,6 @@ import type { Db } from './client';
 import { exportBackup, keepingDeviceSettings, resetAll, restoreBackup, type Backup } from './backup';
 import { migrate } from './schema';
 
-export { DEVICE_SETTINGS } from './backup';
-
 export interface Snapshot {
   app: 'ledger-sync';
   version: number;
@@ -18,7 +16,7 @@ export function buildSnapshot(db: Db, version: number, deviceId: string): Snapsh
   return { app: 'ledger-sync', version, deviceId, updatedAt: new Date().toISOString(), backup: exportBackup(db) };
 }
 
-/** Replace local data with the snapshot, keeping this device's own lock settings. */
+/** Replace local data with the snapshot, keeping this device's own settings (import choices). */
 export function applySnapshot(db: Db, snap: unknown): void {
   const s = snap as Snapshot;
   if (!s || s.app !== 'ledger-sync' || !s.backup) throw new Error('This is not a Ledger sync file.');

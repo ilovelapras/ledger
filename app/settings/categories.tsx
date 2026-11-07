@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Account } from '../../domain/types';
@@ -103,42 +103,44 @@ export default function CategorySettings() {
       </ScrollView>
 
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
-        <View className="flex-1 items-center justify-center bg-black/40 px-8">
-          <View className="w-full rounded-2xl bg-white p-5">
-            <Text className="text-lg font-semibold text-gray-900">
-              {editing?.id ? 'Edit category' : editing?.parentId ? 'New subcategory' : 'New category'}
-            </Text>
-            <View className="mt-3 flex-row gap-2">
-              <TextInput
-                value={editing?.icon ?? ''}
-                onChangeText={(icon) => editing && setEditing({ ...editing, icon })}
-                placeholder="🙂"
-                maxLength={8}
-                className="w-14 rounded-lg border border-gray-300 text-center text-xl"
-              />
-              <TextInput
-                value={editing?.name ?? ''}
-                onChangeText={(name) => editing && setEditing({ ...editing, name })}
-                placeholder="Name"
-                placeholderTextColor="#9ca3af"
-                autoFocus
-                className="flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-base text-gray-900"
-                onSubmitEditing={save}
-              />
-            </View>
-            <Text className="mt-2 text-xs text-gray-500">Tip: use the emoji keyboard for the icon.</Text>
-            <View className="mt-4 flex-row justify-end gap-6">
-              <Pressable onPress={() => setEditing(null)} hitSlop={8}>
-                <Text className="text-base text-gray-600">Cancel</Text>
-              </Pressable>
-              <Pressable onPress={save} hitSlop={8}>
-                <Text className="text-base font-semibold" style={{ color: MM.income }}>
-                  Save
-                </Text>
-              </Pressable>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View className="flex-1 items-center justify-center bg-black/40 px-8">
+            <View className="w-full rounded-2xl bg-white p-5">
+              <Text className="text-lg font-semibold text-gray-900">
+                {editing?.id ? 'Edit category' : editing?.parentId ? 'New subcategory' : 'New category'}
+              </Text>
+              <View className="mt-3 flex-row gap-2">
+                <TextInput
+                  value={editing?.icon ?? ''}
+                  onChangeText={(icon) => editing && setEditing({ ...editing, icon })}
+                  placeholder="🙂"
+                  maxLength={8}
+                  className="w-14 rounded-lg border border-gray-300 text-center text-xl"
+                />
+                <TextInput
+                  value={editing?.name ?? ''}
+                  onChangeText={(name) => editing && setEditing({ ...editing, name })}
+                  placeholder="Name"
+                  placeholderTextColor="#9ca3af"
+                  autoFocus
+                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-base text-gray-900"
+                  onSubmitEditing={save}
+                />
+              </View>
+              <Text className="mt-2 text-xs text-gray-500">Tip: use the emoji keyboard for the icon.</Text>
+              <View className="mt-4 flex-row justify-end gap-6">
+                <Pressable onPress={() => setEditing(null)} hitSlop={8}>
+                  <Text className="text-base text-gray-600">Cancel</Text>
+                </Pressable>
+                <Pressable onPress={save} hitSlop={8}>
+                  <Text className="text-base font-semibold" style={{ color: MM.income }}>
+                    Save
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

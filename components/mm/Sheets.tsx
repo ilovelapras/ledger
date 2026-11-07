@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SG_BANKS, type BankBrand } from '../../domain/banks';
@@ -27,19 +27,22 @@ export function BottomSheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable className="flex-1 bg-black/30" onPress={onClose} accessibilityLabel="Close" />
-      <View className="max-h-[70%] rounded-t-2xl bg-white" style={{ paddingBottom: insets.bottom + 8 }}>
-        <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-3">
-          <Text className="text-base font-semibold text-gray-900">{title}</Text>
-          <View className="flex-row items-center gap-4">
-            {right}
-            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
-              <Ionicons name="close" size={22} color="#111827" />
-            </Pressable>
+      {/* iPhone: the keyboard pushes the sheet up instead of covering its text boxes (split amounts, a new name). */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable className="flex-1 bg-black/30" onPress={onClose} accessibilityLabel="Close" />
+        <View className="max-h-[70%] rounded-t-2xl bg-white" style={{ paddingBottom: insets.bottom + 8 }}>
+          <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-3">
+            <Text className="text-base font-semibold text-gray-900">{title}</Text>
+            <View className="flex-row items-center gap-4">
+              {right}
+              <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
+                <Ionicons name="close" size={22} color="#111827" />
+              </Pressable>
+            </View>
           </View>
+          {children}
         </View>
-        {children}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

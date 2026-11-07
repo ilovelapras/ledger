@@ -43,7 +43,7 @@ export default function ImportSetup() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Pressable onPress={() => router.push('/import')} className="mt-4 flex-row items-center bg-white px-4 py-3.5 active:bg-gray-50">
         <Ionicons name="file-tray-full-outline" size={20} color="#374151" />
         <Text className="ml-3 flex-1 text-[15px] text-gray-900">Inbox</Text>

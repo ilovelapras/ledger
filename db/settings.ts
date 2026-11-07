@@ -12,7 +12,6 @@ export interface Settings {
   monthStartDay: number;
   /** 0 = Sunday, 1 = Monday. */
   weekStart: 0 | 1;
-  passcodeEnabled: boolean;
 }
 
 export function getSetting(db: Db, key: string): string | null {
@@ -36,8 +35,15 @@ export function getSettings(db: Db): Settings {
     onboarded: m.get('onboarded') === '1',
     monthStartDay: Math.min(28, Math.max(1, Number(m.get('month_start_day') ?? '1') || 1)),
     weekStart: m.get('week_start') === '1' ? 1 : 0,
-    passcodeEnabled: m.get('passcode_enabled') === '1',
   };
+}
+
+/** Settings of removed features (the passcode / Face ID lock, removed 2026-11-07). Old books, backups and other
+ *  phones' snapshots may still hold them; an older build of the app would act on them, so they are deleted. */
+export const RETIRED_SETTINGS = ['passcode_enabled', 'biometric_enabled'] as const;
+
+export function removeRetiredSettings(db: Db): void {
+  db.runSync(`DELETE FROM settings WHERE key IN (${RETIRED_SETTINGS.map(() => '?').join(', ')})`, [...RETIRED_SETTINGS]);
 }
 
 export function hasEntries(db: Db): boolean {

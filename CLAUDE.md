@@ -33,7 +33,7 @@
 | Styling | NativeWind 4 (Tailwind CSS v3); colours in `components/mm/theme.ts` |
 | Icons | `@expo/vector-icons` Ionicons (iOS + Android); emoji for categories/accounts |
 | Charts | react-native-svg, hand-drawn (`components/mm/Charts.tsx`) — no chart library |
-| Photos / lock | expo-image-picker, expo-file-system, expo-secure-store, expo-local-authentication |
+| Photos / secrets | expo-image-picker, expo-file-system, expo-secure-store (sync state, Google tokens) |
 | Cloud sync | @react-native-google-signin/google-signin (native sign-in), Drive REST via `fetch` (no SDK) |
 | Tests | Jest 29 + Node's built-in `node:sqlite` (real SQL, no device needed) |
 | Build | EAS Build (free tier: 30 min/mo) |
@@ -72,8 +72,8 @@ System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Ear
 
 ## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v9)
 ```
-settings        key/value: base_currency, onboarded, month_start_day, week_start, passcode_enabled, biometric_enabled,
-                last_money_account, seq_<kind>
+settings        key/value: base_currency, onboarded, month_start_day, week_start, last_money_account, seq_<kind>, capture_*, hint_import
+                (passcode_enabled / biometric_enabled are retired: deleted on launch and after restore/pull, see "Passcode removed")
 banks           name, logo (catalogue key or null), sort_order
 accounts        code (internal, auto), name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order,
                 statement_day, payment_day, payment_account_id, maturity_date, include_in_totals, notes, is_active, bank_id, brand
@@ -115,19 +115,22 @@ Unversioned prototype databases are set aside as `legacy_*` tables.
 ## App Structure (Expo Router)
 ```
 app/
-├── _layout.tsx                 SQLiteProvider(onInit: migrate + postDueRecurrences + purgeOldImports) → LockGate → Stack
+├── _layout.tsx                 clearExports() + SQLiteProvider(onInit: migrate + removeRetiredSettings + delete old PIN + postDueRecurrences
+│                               + purgeOldImports) → Stack (no lock screen since 2026-11-07)
 ├── onboarding.tsx              Main currency → step 2 `setup/import` (only if this phone has import features) → Accounts tab
 ├── (tabs)/index.tsx            Trans.: header tray icon → Import transactions (`import/setup`); "N transactions to review" bar
 │                               (when the inbox has items), else a one-time import hint (× or opening it sets setting `hint_import`), All / Household / Personal
 │                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, + button,
 │                               search (text + filter chips: Household or Personal, Favourites, Repeat (`recurrence_id`), Split (a debit to a People account), and a date range in a sheet
-│                               (`components/mm/DateRangePicker`, shared with Export); a filter alone lists matches)
+│                               (`components/mm/DateRangePicker`, shared with Export); a filter alone lists matches; the list shows the latest 300,
+│                               the totals cover every match (`txRowTotals`), with "Showing the latest 300 of N"); Summary → Export this period
+│                               = `transactionsCsv` (same format as More → Export)
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
 ├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), People ("owes you" / "you owe" / "settled"), "add" chips for empty groups and a new
 │                               bank; hold to edit, tap a bank to edit it
 ├── (tabs)/more.tsx             Categories, budgets, Repeat transaction setting, Favourites (no Accounts row: it's a tab), main currency,
-│                               month/week start, passcode, Data storage, Backup & restore (Import transactions moved to the Trans. tab),
+│                               month/week start, Data storage, Backup & restore (Import transactions moved to the Trans. tab),
 │                               Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
 │                               Check for updates + version line (native only)
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&income=&fromId=&importId=&choice=&purpose=
@@ -146,9 +149,9 @@ app/
 ├── import/setup.tsx            Import transactions (Trans. tab tray icon): inbox link, a switch per feature on this phone (guide under it), paste a message
 ├── setup/import.tsx            "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
 │                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
-└── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first; + → favorites-add picker), passcode,
+└── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first; + → favorites-add picker),
                                 storage (device vs Google Drive),
-                                backup (Back up now / Restore; restore keeps this phone's passcode settings, `restoreBackupOnDevice`),
+                                backup (Back up now / Restore; restore keeps this phone's import choices, `restoreBackupOnDevice`),
                                 export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
 ```
 
@@ -164,12 +167,12 @@ app/
   `schema` (migrations), `seed` (default chart, `ACCOUNT_GROUPS`, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
   `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `people`
   (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
-  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`DEVICE_SETTINGS` = passcode/Face ID and `capture_*` stay per phone), `toCsv`
+  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`capture_*` stay per phone; retired passcode keys are dropped), `toCsv`
   (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
 - `components/mm/` — Money Manager UI: `EntryForm` (Income [Income / Refund / Paid back] / Expense [Split] / Transfer, keypad,
-  category grid, repeat, instalments, photos), `People` (`SplitSheet`, `PersonSheet`, `owesLabel`), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row with Refund / Split / ★ tags, `STAR`, FAB), `LockGate`, `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
+  category grid, repeat, instalments, photos), `People` (`SplitSheet`, `PersonSheet`, `owesLabel`), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row with Refund / Split / ★ tags, `STAR`, FAB), `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
-- `utils/` — `share.ts` (temp file + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
+- `utils/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
   `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file)
 
 ## Progress So Far
@@ -222,7 +225,30 @@ app/
       Trans. totals (`rowTotals`); Import transactions moved from More to the Trans. tab (tray icon + one-time hint); 150 tests
 - [x] Release 1.2.0 (2026-11-02): `main` pushed; APK build 243ea625 (https://expo.dev/artifacts/eas/wFF1CtZ7SQGYyQsBwDxV7kITnCzZ_07KfJwN5m9_PQc.apk),
       `.ipa` from GitHub Actions run 41336683467, web deployed. User installs the APK over 1.1.0 (iPhone: via SideStore, still pending)
+- [x] Session 2026-11-07 (branch `review-fixes`, merged into `main`, **not shipped yet**, see Next Steps): review of security risks
+      and UI bugs. **Passcode / Face ID removed** at the user's request (see "Passcode removed"). Fixes: backup/CSV exports go to
+      `cache/exports/`, emptied before each export and on launch (`clearExports`, `utils/share.ts`; also old `ledger-*.json/csv` in the
+      cache root); restore/pull keep receipt-photo rows only with plain file names (`attachmentFileName`, `db/attachments.ts`; also
+      guards `receiptUri` / `deletePhotoFile`); `transaction/new` no longer crashes on a bad `choice` deep-link param (validated,
+      falls back to `suggest()`); web security headers; random Drive multipart boundary; search totals cover every match, not just
+      the 300 listed (`txRowTotals` in `db/stats.ts`, shares `txWhere`/`TX_FROM` with `listTxRows`); Summary export no longer
+      includes deleted transactions (`transactionsCsv` instead of `journalCsv`); Erase all data warns that it also erases the Drive
+      copy; iPhone keyboard no longer covers fields (`automaticallyAdjustKeyboardInsets` on form ScrollViews, `KeyboardAvoidingView`
+      in `BottomSheet`, `PromptModal`, the category dialog; Android unchanged, check on the phone); Note / Description limited to
+      200 / 2000 characters (`maxLength`); photos picked for an entry that is never saved are deleted when the form closes. 154 tests;
+      web build checked locally (headers, database opens, no Passcode row)
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
+
+### Passcode removed (2026-11-07)
+The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the
+database (`passcode_enabled = 1`) but not SecureStore (the PIN), which locked the app for good on a new/reinstalled phone; no limit on
+PIN tries; balances visible in the app switcher. Removed: `components/mm/LockGate.tsx`, `app/settings/passcode.tsx`, the More row,
+`Settings.passcodeEnabled`, `DEVICE_SETTINGS`, `expo-local-authentication` (package + `app.json` plugin + biometric permissions).
+On launch `_layout.tsx` runs `removeRetiredSettings(db)` (`db/settings.ts`, `RETIRED_SETTINGS`) **before** deleting the stored PIN
+(`ledger_pin`), so if expo-updates ever falls back to the APK's built-in 1.2.0 code it finds no passcode setting and cannot lock out.
+`keepingDeviceSettings` also drops the retired keys after a restore / pull / start-empty (older phones' backups still carry them).
+The old v2 migration still seeds `passcode_enabled = '0'` (migrations are never edited); it is deleted on launch like the rest.
+The 1.2.0 APK and `.ipa` still contain the unused Face ID native module until the next native build; no new build is needed for this.
 
 ## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
 Every source → `Candidate` → `addCandidates` (`db/imports.ts`; same fingerprint skipped, the same transaction from another
@@ -256,10 +282,18 @@ inbox (which brings in individual transactions). Not started; plan before buildi
 - Fallback where no API exists: statement/alert import (Phase 2) or a quick "Update balance" entry on the account page.
 
 ## Next Steps
+**First (2026-11-07): ship the review fixes** (session 2026-11-07, committed to `main`, not yet on the phones). JS-only, so **no new
+APK / .ipa**: the 1.2.0 APK gets them over the air (runtime stays 1.2.0).
+1. `npm test` + `npx tsc --noEmit` (154 tests), then `git push origin main` (only if the user wants it pushed).
+2. Android + native iPhone: `npx eas-cli update --channel preview --environment preview -m "Review fixes: passcode removed, search totals, export, keyboard" --non-interactive`
+3. iPhone web app: `npm run deploy:web`
+4. Tell the user: "Update ready: More → Check for updates → Restart" (and reopen the iPhone web app). After restarting, the
+   Passcode row is gone from More and Ledger opens without a PIN. Then mark this done here.
+
 **Next (2026-11-01):** release 1.2.0 (see Progress), together with automatic capture Phase 2 if the user's samples arrive first.
 Then: automatic balances from bank / investment app APIs (see "Next: automatic balances…" under Automatic capture).
 Still open from before: native iPhone app (see "iPhone native app (free)"): user installs the `.ipa` via SideStore → note the
-bundle id SideStore shows → iOS OAuth client → build with Drive sync. Then `npm run release` (step 1), security fixes (step 6).
+bundle id SideStore shows → iOS OAuth client → build with Drive sync. Then `npm run release` (step 1), security fixes (step 6, done 2026-11-07).
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
@@ -287,14 +321,14 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 3. **Superseded 2026-10-23 by the native iPhone app (SideStore).** Only if that route stops working: replace the `googleAuth.web.ts` stub with a
    browser Google sign-in (Google Identity Services token client, `drive.appdata` scope, the same Web client id; add the
    workers.dev URL as an authorised JavaScript origin). Tokens last ~1 h and are re-requested silently while the Google session
-   lives. Then Android and iPhone share one Drive copy. Face ID, receipt photos and automatic iCloud stay unavailable on the PWA.
+   lives. Then Android and iPhone share one Drive copy. Receipt photos and automatic iCloud stay unavailable on the PWA.
 4. **iCloud:** no automatic iCloud on the free plan (needs a native app or CloudKit JS, both need the paid Apple account; Android
    can't use it anyway). Keep the manual way: More → Backup & restore → Back up now on the iPhone → save to iCloud Drive in Files. Google Drive is the sync
    between the two phones. Revisit only if the user later decides to pay for the Apple Developer Program.
 5. Still to do from testing: check the keypad bottom row on a real Android phone and iPhone (only verified in code + web);
    manual pass of the iPhone web app.
-6. Security fixes from the review: cover the screen on `inactive` (app-switcher snapshot), PIN retry delay, delete the temp backup
-   file after sharing, validate attachment file names on restore. Later: encrypted backups/snapshots.
+6. Security fixes from the review: done 2026-11-07 (see Progress; the screen-cover and PIN-delay items went away with the passcode).
+   Later: encrypted backups/snapshots.
 7. Code-health phases 3–6 (plan in `~/.claude/plans/can-you-read-my-fizzy-lecun.md` history): semantic theme tokens + shared UI
    primitives (prerequisite for dark mode), split `EntryForm` (763 lines) and `(tabs)/index.tsx`, move form/aggregation rules into
    `domain/`, data-driven account-group capabilities instead of `'card'`/`'debit_card'` checks, per-table query invalidation,
@@ -307,14 +341,14 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 - The user chooses **On this device** (default) or **Google Drive**; Drive can be switched to another Google account.
   Each account has its own books. Switching first pushes unsynced changes to the current account (refused if that fails),
   then asks: account with data → Load its data / Overwrite it with this phone's data (confirmed); never-used account →
-  Start empty (`startEmptyBooks`, keeps passcode settings, → onboarding) / Copy this phone's data. The first connection from
+  Start empty (`startEmptyBooks`, keeps this phone's import choices, → onboarding) / Copy this phone's data. The first connection from
   "On this device" uploads, or shows the conflict prompt if the account has data. `decideSync(…, prefer)` applies the choice.
 - Whole-database snapshot (`db/sync.ts`, same data as a backup + version) in the account's hidden `appDataFolder` as `ledger-sync.json`;
   version/device id are in the Drive file's `appProperties`, so checking for changes needs no download.
 - `domain/sync.ts` `decideSync` (tested) → none / push / pull / conflict (both sides changed: user picks a copy).
   `utils/sync.ts` runs it; `components/SyncRunner.tsx` syncs on launch, on foreground and ~4 s after each write.
 - Device-only state lives in SecureStore (`utils/syncState.ts`, `googleAuth.ts` tokens), never in the database;
-  `passcode_enabled`/`biometric_enabled` are kept across a pull (`DEVICE_SETTINGS`). Receipt photos are not synced; snapshots are not encrypted.
+  `capture_*` import choices are kept across a pull (`keepingDeviceSettings`). Receipt photos are not synced; snapshots are not encrypted.
 - Sign-in: `@react-native-google-signin/google-signin` (native Google sign-in; Google blocks browser redirects into Android apps).
   Not in Expo Go. Google Cloud: Drive API enabled; consent screen "In production" (`drive.appdata` is non-sensitive, no review);
   OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**
@@ -354,11 +388,13 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   one-byte result-length bug is fixed upstream in 58. Only one tab/window can have the database open. Each sync result is capped at 1 MB, so whole-table reads
   use `getAllPaged` (`db/client.ts`). Re-check the patch whenever expo-sqlite is upgraded.
 - `public/_headers` must send `Cross-Origin-Embedder-Policy: require-corp` (not `credentialless`: Safari ignores it, so the
-  iPhone gets no SharedArrayBuffer and the database never opens). Bump `cacheId` in `workbox-config.js` when headers change.
+  iPhone gets no SharedArrayBuffer and the database never opens). It also sends `frame-ancestors 'none'` / `X-Frame-Options: DENY`,
+  `nosniff` and `no-referrer` (2026-11-07; no script CSP: inline service-worker script + wasm). Bump `cacheId` in `workbox-config.js`
+  when headers change (now `ledger-v3`).
 - Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (download), `readPicked` (fetch), `photos`
-  (disabled), `webSetup` (Alert → confirm(), `navigator.storage.persist()`). No Face ID or Drive sync on the web.
+  (disabled), `webSetup` (Alert → confirm(), `navigator.storage.persist()`). No Drive sync on the web.
 - Windows PowerShell 5.1 does not support `&&`; chain with `;`. For commit messages with quotes use `git commit -F file`.
-- Face ID does not work inside Expo Go on iOS (needs a dev/EAS build); the PIN always works. Google sign-in needs an APK built with
+- Google sign-in needs an APK built with
   `@react-native-google-signin` (`utils/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).
 - Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
 - jest-expo is not used (peer-dep conflict with React Native); tests cover `domain/` and `db/` only.

@@ -1,6 +1,12 @@
-# Cloudflare: the SQLite web build needs SharedArrayBuffer, which these headers enable.
+# Cloudflare: the SQLite web build needs SharedArrayBuffer, which the COEP/COOP headers enable.
 # require-corp, not credentialless: Safari (iPhone) only supports require-corp. Every file is same-origin.
+# frame-ancestors / X-Frame-Options: no other site may show the app in a frame (clickjacking, e.g. a hidden "Erase").
+# No script CSP: index.html registers the service worker inline and SQLite needs WebAssembly.
 /*
   Cross-Origin-Embedder-Policy: require-corp
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

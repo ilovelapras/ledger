@@ -6,7 +6,7 @@ import { getAccountByCode } from '../accounts';
 import { buildFormContext } from '../formContext';
 import { addCandidates, confirmItems, listPending } from '../imports';
 import { addPerson, listPeople, personInText } from '../people';
-import { categoryTotals, dailyTotals, listTxRows, rowTotals } from '../stats';
+import { categoryTotals, dailyTotals, listTxRows, rowTotals, txRowTotals } from '../stats';
 import { createTransaction, getTransaction } from '../transactions';
 import { transactionEntryValues } from '../../components/mm/entryValues';
 import { exportBackup, restoreBackup } from '../backup';
@@ -59,6 +59,9 @@ describe('refunds', () => {
     expect(totals()).toEqual({ income: 0, expense: 2500 });
     // Search results add up the same way.
     expect(rowTotals(listTxRows(db, { from: OCT[0], to: OCT[1] }))).toEqual({ income: 0, expense: 2500 });
+    // …also when the list is capped: totals and count cover every match.
+    expect(listTxRows(db, { from: OCT[0], to: OCT[1], limit: 1 })).toHaveLength(1);
+    expect(txRowTotals(db, { from: OCT[0], to: OCT[1], limit: 1 })).toEqual({ count: 2, income: 0, expense: 2500 });
     expect(dailyTotals(db, ...OCT, 'household').reduce((s, d) => s + d.expense, 0)).toBe(2500);
     const row = listTxRows(db, { from: OCT[0], to: OCT[1] }).find((r) => r.id === refund)!;
     expect(row).toMatchObject({ kind: 'receipt', category_type: 'expense', scope: 'household' });
@@ -75,6 +78,7 @@ describe('people', () => {
     const id = save(form('payment', a('5012'), '100', { splits: [{ personId: alex, amount: '50' }] }));
     expect(food()).toBe(5000);
     expect(rowTotals(listTxRows(db, { from: OCT[0], to: OCT[1] }))).toEqual({ income: 0, expense: 5000 });
+    expect(txRowTotals(db, { from: OCT[0], to: OCT[1], split: true })).toEqual({ count: 1, income: 0, expense: 5000 });
     expect(listPeople(db)).toEqual([expect.objectContaining({ name: 'Alex', balance: 5000 })]);
     const row = listTxRows(db, { from: OCT[0], to: OCT[1] }).find((r) => r.id === id)!;
     expect([row.amount, row.category_amount]).toEqual([10000, 5000]);

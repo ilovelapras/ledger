@@ -19,13 +19,7 @@
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ilovelapras.ledger",
-      "permissions": [
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT",
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
-      ]
+      "package": "com.ilovelapras.ledger"
     },
     "web": {
       "output": "single",
@@ -45,12 +39,6 @@
           "photosPermission": "Ledger attaches receipt photos you choose to transactions.",
           "cameraPermission": "Ledger lets you photograph receipts.",
           "microphonePermission": false
-        }
-      ],
-      [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "Ledger uses Face ID to unlock your books."
         }
       ],
       "expo-font"

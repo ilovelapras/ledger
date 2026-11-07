@@ -2,6 +2,9 @@
 
 const TYPES = { csv: 'text/csv', json: 'application/json' } as const;
 
+/** Downloads leave no copy inside the app. */
+export function clearExports(): void {}
+
 export async function shareTextFile(fileName: string, content: string, kind: keyof typeof TYPES): Promise<void> {
   const url = URL.createObjectURL(new Blob([content], { type: TYPES[kind] }));
   const a = document.createElement('a');

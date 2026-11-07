@@ -1,5 +1,6 @@
 // Minimal Google Drive REST client for one JSON file in the app's hidden appDataFolder.
 
+import * as Crypto from 'expo-crypto';
 import { driveError } from '../domain/driveErrors';
 import type { CloudHead } from '../domain/sync';
 import type { Snapshot } from '../db/sync';
@@ -54,7 +55,8 @@ export async function downloadSnapshot(token: string, fileId: string): Promise<u
 
 /** Create or replace the cloud copy. */
 export async function uploadSnapshot(token: string, fileId: string | null, snap: Snapshot): Promise<void> {
-  const boundary = 'ledger_sync_boundary';
+  // Random per upload: a fixed boundary typed into a note would cut the upload short.
+  const boundary = `ledger_${Crypto.randomUUID().replace(/-/g, '')}`;
   const metadata = {
     name: FILE_NAME,
     ...(fileId ? {} : { parents: ['appDataFolder'] }),

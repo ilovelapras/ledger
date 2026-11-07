@@ -14,11 +14,10 @@ import {
   weeksIn,
   type Period,
 } from '../../domain/periods';
-import { journalCsv } from '../../db/backup';
 import { getBudgetSummary } from '../../db/budgets';
 import { countPending } from '../../db/imports';
 import { getSetting, setSetting } from '../../db/settings';
-import { dailyTotals, listTxRows, rowTotals, spendingByAccount, sumTotals, type DateRange, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
+import { dailyTotals, listTxRows, spendingByAccount, sumTotals, transactionsCsv, txRowTotals, type DateRange, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { Amount, Fab, PeriodHeader, ScopeFilterBar, STAR, SubTabs, TotalsBar, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
@@ -380,7 +379,7 @@ function SummaryView({ period, income, expense, scope }: { period: Period; incom
       </Card>
       <Card title="Export">
         <Pressable
-          onPress={() => shareTextFile(`ledger-${period.from}-to-${period.to}.csv`, journalCsv(db, period.from, period.to), 'csv')}
+          onPress={() => shareTextFile(`ledger-${period.from}-to-${period.to}.csv`, transactionsCsv(db, { from: period.from, to: period.to }), 'csv')}
           className="flex-row items-center gap-2"
         >
           <Ionicons name="document-text-outline" size={20} color={MM.income} />
@@ -414,6 +413,8 @@ function Line({ label, value, currency, tone }: { label: string; value: number; 
   );
 }
 
+const SEARCH_LIMIT = 300;
+
 function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery: (q: string) => void; baseCurrency: string }) {
   // Preset filters: Household or Personal (one at a time), and Favourites; they combine with each other and the text.
   const [scope, setScope] = useState<ScopeFilter>('all');
@@ -427,12 +428,13 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
   const to = dates?.range.to ?? '2999-12-31';
   const filtered = scope !== 'all' || starred || repeating || split || dates != null;
   const active = query.trim().length >= 2 || filtered;
-  const rows = useLedgerQuery(
-    (db) => (active ? listTxRows(db, { from, to, search: query, scope, starred, repeating, split, limit: 300 }) : []),
-    [query, scope, starred, repeating, split, from, to, active]
-  );
+  // The list shows the latest SEARCH_LIMIT matches; the totals and count cover all of them.
+  const { rows, total } = useLedgerQuery((db) => {
+    if (!active) return { rows: [] as TxRow[], total: { count: 0, income: 0, expense: 0 } };
+    const filter = { from, to, search: query, scope, starred, repeating, split };
+    return { rows: listTxRows(db, { ...filter, limit: SEARCH_LIMIT }), total: txRowTotals(db, filter) };
+  }, [query, scope, starred, repeating, split, from, to, active]);
   const sections = useMemo(() => groupByDay(rows), [rows]);
-  const total = rowTotals(rows);
   return (
     <View className="flex-1">
       <View className="bg-white px-4 py-2">
@@ -476,6 +478,9 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
         </Pressable>
       </BottomSheet>
       {rows.length ? <TotalsBar income={total.income} expense={total.expense} currency={baseCurrency} /> : null}
+      {total.count > rows.length ? (
+        <Text className="bg-white px-4 py-1.5 text-xs text-gray-500">{`Showing the latest ${rows.length} of ${total.count} · totals include all of them`}</Text>
+      ) : null}
       <SectionList
         sections={sections}
         keyExtractor={(r) => String(r.id)}

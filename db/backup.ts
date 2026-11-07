@@ -1,10 +1,11 @@
 import { toDecimalString } from '../domain/money';
 import type { AccountSubtype, AccountType } from '../domain/types';
+import { attachmentFileName } from './attachments';
 import { getAllPaged, LedgerError, type Db } from './client';
 import { groupBankAccounts } from './banks';
 import { addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
 import { groupForSubtype } from './seed';
-import { getSetting, getSettings, setSetting } from './settings';
+import { getSettings, removeRetiredSettings, setSetting } from './settings';
 
 // Every table of the current schema (a test checks none is missing). Foreign keys are off during restore,
 // so the order only matters for readability: parents before children.
@@ -39,23 +40,17 @@ export function exportBackup(db: Db): Backup {
   return { app: 'ledger', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables };
 }
 
-/** Settings that belong to one device and survive a restore or pull (the PIN itself lives in SecureStore, not in backups). */
-export const DEVICE_SETTINGS = ['passcode_enabled', 'biometric_enabled'] as const;
-
 /** Per-phone import choices (`capture_*`, see utils/capture.ts): notification access and the like belong to one phone. */
 export const DEVICE_SETTING_PREFIX = 'capture_';
 
-/** Runs `replace` (restore, pull, erase) and puts this device's own settings back afterwards. */
+/** Runs `replace` (restore, pull, erase) and puts this device's own settings back afterwards. Settings of removed
+ *  features that came in with the data (e.g. a backup from before the passcode was removed) are dropped. */
 export function keepingDeviceSettings(db: Db, replace: () => void): void {
-  const keep = DEVICE_SETTINGS.map((k) => [k, getSetting(db, k)] as const);
   const prefixed = db.getAllSync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE key LIKE ?`, [`${DEVICE_SETTING_PREFIX}%`]);
   replace();
-  for (const [k, v] of keep) {
-    if (v == null) db.runSync('DELETE FROM settings WHERE key = ?', [k]);
-    else setSetting(db, k, v);
-  }
   db.runSync(`DELETE FROM settings WHERE key LIKE ?`, [`${DEVICE_SETTING_PREFIX}%`]);
   for (const r of prefixed) setSetting(db, r.key, r.value);
+  removeRetiredSettings(db);
 }
 
 /** Parses the text of a backup file (as saved by Backup, possibly with a byte-order mark added by another app). */
@@ -71,8 +66,7 @@ export function parseBackupFile(text: string): Backup {
   return b;
 }
 
-/** Restore from a backup file: replaces the books but keeps this device's passcode / Face ID settings
- *  (a backup from a phone with a passcode would otherwise lock out a phone that has no PIN saved). */
+/** Restore from a backup file: replaces the books but keeps this device's own settings (import choices). */
 export function restoreBackupOnDevice(db: Db, data: unknown): void {
   keepingDeviceSettings(db, () => restoreBackup(db, data));
 }
@@ -93,6 +87,11 @@ export function restoreBackup(db: Db, data: unknown): void {
   tables.favorites = tables.favorites.map(({ transaction_id, ...f }) => {
     if (typeof transaction_id === 'number') starred.push(transaction_id);
     return f;
+  });
+  // Photos are stored by file name: keep only plain names (older rows hold a full URI), never a path out of the folder.
+  tables.attachments = tables.attachments.flatMap((r) => {
+    const name = typeof r.uri === 'string' ? attachmentFileName(r.uri) : null;
+    return name ? [{ ...r, uri: name }] : [];
   });
   db.execSync('PRAGMA foreign_keys = OFF;');
   try {

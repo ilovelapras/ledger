@@ -5,7 +5,7 @@ import type { FormMode } from '../../domain/txForm';
 import { buildFormContext } from '../../db/formContext';
 import { getSetting } from '../../db/settings';
 import type { IncomeKind } from '../../domain/split';
-import { formMode, getImportItem, importFormValues, markAdded, type ImportChoice } from '../../db/imports';
+import { formMode, getImportItem, importFormValues, markAdded, suggest, type ImportChoice, type ImportMode } from '../../db/imports';
 import { getTransaction } from '../../db/transactions';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
@@ -33,8 +33,10 @@ export default function NewTransaction() {
   const initial = useMemo(() => {
     const date = p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : today();
     const item = p.importId ? getImportItem(db, Number(p.importId)) : null;
-    if (item && p.choice) {
-      const choice = JSON.parse(p.choice) as ImportChoice;
+    if (item) {
+      // `choice` comes from the inbox, but the link can also be opened from outside (ledger://transaction/new?…):
+      // text that isn't valid JSON falls back to the inbox's own suggestion instead of crashing the screen.
+      const choice: ImportChoice = { ...suggest(db, item), ...parseChoice(p.choice) };
       const base = newEntryValues(formMode(choice.mode), item.date, null);
       return { ...base, ...importFormValues(db, item, choice), time: item.time ?? '', incomeKind: (choice.mode === 'refund' ? 'refund' : 'income') as IncomeKind };
     }
@@ -72,4 +74,28 @@ export default function NewTransaction() {
       }}
     />
   );
+}
+
+const MODES: ImportMode[] = ['payment', 'receipt', 'refund', 'transfer'];
+const idOrNull = (v: unknown) => (v === null || (typeof v === 'number' && Number.isInteger(v)) ? v : undefined);
+
+/** The inbox's choice (JSON), keeping only well-formed fields: the rest come from the item's own suggestion. */
+function parseChoice(text: string | undefined): Partial<ImportChoice> {
+  let v: Record<string, unknown>;
+  try {
+    const parsed: unknown = text ? JSON.parse(text) : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    v = parsed as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+  const out: Partial<ImportChoice> = {};
+  if (MODES.includes(v.mode as ImportMode)) out.mode = v.mode as ImportMode;
+  for (const k of ['accountId', 'categoryId', 'otherAccountId'] as const) {
+    const n = idOrNull(v[k]);
+    if (n !== undefined) out[k] = n as number | null;
+  }
+  if (v.scope === 'personal' || v.scope === 'household') out.scope = v.scope;
+  if (typeof v.note === 'string') out.note = v.note.slice(0, 200);
+  return out;
 }

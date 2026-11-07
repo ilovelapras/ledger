@@ -60,8 +60,8 @@ export default function BackupSettings() {
         <Action label="Restore from a backup file" sub="Replaces all data in the app" icon="cloud-download-outline" busy={busy === 'restore'} onPress={restore} />
       </View>
       <Text className="px-4 pt-3 text-xs text-gray-500">
-        A backup holds all your accounts, transactions, categories, budgets, repeats and settings. Receipt photos are not included,
-        and your passcode stays as it is on this phone. Back up regularly, especially before reinstalling the app or switching phones.
+        A backup holds all your accounts, transactions, categories, budgets, repeats and settings. Receipt photos are not included.
+        Back up regularly, especially before reinstalling the app or switching phones.
       </Text>
     </ScrollView>
   );

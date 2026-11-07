@@ -169,8 +169,16 @@ export interface TxFilter {
   scope?: ScopeFilter;
 }
 
-/** Transactions for the Money Manager lists (opening balances and deleted items excluded). */
-export function listTxRows(db: Db, f: TxFilter): TxRow[] {
+// Each list row joins its money line `m` (line 1; a transfer's destination is line 2) and category / other line `c`.
+const TX_FROM = `FROM transactions t
+     JOIN entries m ON m.transaction_id = t.id AND m.line_no = CASE WHEN t.kind = 'transfer' THEN 2 ELSE 1 END
+     JOIN accounts ma ON ma.id = m.account_id
+     LEFT JOIN entries c ON c.transaction_id = t.id AND c.line_no = CASE WHEN t.kind = 'transfer' THEN 1 ELSE 2 END
+     LEFT JOIN accounts ca ON ca.id = c.account_id
+     LEFT JOIN accounts pa ON pa.id = ca.parent_id`;
+
+/** WHERE clause (on TX_FROM) for a list filter. */
+function txWhere(f: TxFilter): { sql: string; params: Param[] } {
   const where = [`t.status = 'posted'`, `t.kind <> 'opening'`, 't.date BETWEEN ? AND ?'];
   const params: Param[] = [f.from, f.to];
   if (f.starred) where.push('t.starred = 1');
@@ -203,6 +211,12 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
     where.push(`(t.description LIKE ? OR t.memo LIKE ? OR ma.name LIKE ? OR ca.name LIKE ? OR pa.name LIKE ?)`);
     params.push(like, like, like, like, like);
   }
+  return { sql: where.join(' AND '), params };
+}
+
+/** Transactions for the Money Manager lists (opening balances and deleted items excluded). */
+export function listTxRows(db: Db, f: TxFilter): TxRow[] {
+  const w = txWhere(f);
   return db.getAllSync<TxRow>(
     `SELECT t.id, t.date, t.time, t.kind, t.description, t.memo, t.installment, t.recurrence_id, t.scope, t.starred,
             m.account_id, ma.name AS account_name, ma.currency AS account_currency,
@@ -212,16 +226,28 @@ export function listTxRows(db: Db, f: TxFilter): TxRow[] {
             pa.name AS parent_category_name,
             (SELECT COUNT(*) FROM entries y WHERE y.transaction_id = t.id) AS line_count,
             (SELECT COUNT(*) FROM attachments z WHERE z.transaction_id = t.id) AS photo_count
-     FROM transactions t
-     JOIN entries m ON m.transaction_id = t.id AND m.line_no = CASE WHEN t.kind = 'transfer' THEN 2 ELSE 1 END
-     JOIN accounts ma ON ma.id = m.account_id
-     LEFT JOIN entries c ON c.transaction_id = t.id AND c.line_no = CASE WHEN t.kind = 'transfer' THEN 1 ELSE 2 END
-     LEFT JOIN accounts ca ON ca.id = c.account_id
-     LEFT JOIN accounts pa ON pa.id = ca.parent_id
-     WHERE ${where.join(' AND ')}
+     ${TX_FROM}
+     WHERE ${w.sql}
      ORDER BY t.date DESC, COALESCE(t.time, '') DESC, t.id DESC${f.limit ? ' LIMIT ?' : ''}`,
-    f.limit ? [...params, f.limit] : params
+    f.limit ? [...w.params, f.limit] : w.params
   );
+}
+
+/** Count, income and spending of everything a filter matches (ignoring `limit`), counted like `rowTotals`:
+ *  a search shows at most a few hundred rows, but its totals cover all of them. */
+export function txRowTotals(db: Db, f: TxFilter): { count: number; income: number; expense: number } {
+  const w = txWhere(f);
+  const r = db.getFirstSync<{ count: number; income: number | null; expense: number | null }>(
+    `SELECT COUNT(*) AS count,
+            SUM(CASE WHEN t.kind = 'receipt' AND COALESCE(ca.type, '') <> 'expense' THEN m.debit + m.credit ELSE 0 END) AS income,
+            SUM(CASE WHEN t.kind = 'payment' THEN (CASE WHEN ca.type = 'expense' THEN c.debit + c.credit ELSE m.debit + m.credit END)
+                     WHEN t.kind = 'receipt' AND ca.type = 'expense' THEN -(c.debit + c.credit)
+                     ELSE 0 END) AS expense
+     ${TX_FROM}
+     WHERE ${w.sql}`,
+    w.params
+  );
+  return { count: r?.count ?? 0, income: r?.income ?? 0, expense: r?.expense ?? 0 };
 }
 
 /** Income and spending of listed rows (search results), counted like the Trans. totals: a refund lowers spending

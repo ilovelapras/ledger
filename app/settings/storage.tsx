@@ -127,7 +127,7 @@ export default function StorageSettings() {
           </View>
           {error ? <Text className="px-4 pt-3 text-xs" style={{ color: MM.expense }}>{`Last sync failed: ${error}`}</Text> : null}
           <Text className="px-4 pt-3 text-xs text-gray-500">
-            Your data syncs when you open Ledger and a few seconds after each change. It is saved in a hidden Drive folder that only Ledger can open. Receipt photos stay on the phone they were taken on. Passcode and Face ID settings are per device.
+            Your data syncs when you open Ledger and a few seconds after each change. It is saved in a hidden Drive folder that only Ledger can open. Receipt photos stay on the phone they were taken on.
           </Text>
         </>
       ) : null}

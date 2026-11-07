@@ -7,7 +7,8 @@ import { completeReconciliation, setCleared, unreconciledLines, undoLastReconcil
 import { bookRate, getAccountLedger, getBalanceSheet, getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { SYSTEM_CODES } from '../seed';
-import { getSetting, getSettings, setBaseCurrency, setSetting } from '../settings';
+import { getSetting, getSettings, removeRetiredSettings, setBaseCurrency, setSetting } from '../settings';
+import { addAttachment, attachmentFileName, listAttachments } from '../attachments';
 import { ensurePayee } from '../payees';
 import {
   createTransaction,
@@ -345,6 +346,46 @@ describe('backup', () => {
     expect(listTransactions(db)).toHaveLength(0);
   });
 
+  it('restores receipt photo rows by plain file name only', () => {
+    const { db, a } = setup();
+    seedActivity(db, a);
+    const tx = listTransactions(db)[0].id;
+    // Older rows held the photo's full URI: only the file name is kept.
+    addAttachment(db, tx, 'file:///var/mobile/Documents/receipts/receipt-1.jpg');
+    expect(listAttachments(db, tx).map((p) => p.uri)).toEqual(['receipt-1.jpg']);
+    expect(() => addAttachment(db, tx, '..')).toThrow(/cannot be attached/);
+
+    const backup = JSON.parse(JSON.stringify(exportBackup(db)));
+    // An edited backup must not point a photo (and so its delete) outside the receipts folder.
+    const row = backup.tables.attachments[0];
+    backup.tables.attachments.push(
+      { ...row, id: 900, uri: 'file:///old/phone/receipts/receipt-2.png' },
+      { ...row, id: 901, uri: '../../SQLite/ledger.db/..' },
+      { ...row, id: 902, uri: 'receipts/..' },
+      { ...row, id: 903, uri: 'bad name;rm.jpg' }
+    );
+    const other = createTestDb();
+    restoreBackup(other, backup);
+    expect(listAttachments(other, tx).map((p) => p.uri)).toEqual(['receipt-1.jpg', 'receipt-2.png']);
+  });
+
+  it('accepts only plain photo file names', () => {
+    expect(attachmentFileName('receipt-1730000000000.jpg')).toBe('receipt-1730000000000.jpg');
+    expect(attachmentFileName('file:///data/user/0/x/files/receipts/receipt-1.heic')).toBe('receipt-1.heic');
+    expect(attachmentFileName('C:\\photos\\receipt-1.jpg')).toBe('receipt-1.jpg');
+    for (const bad of ['', '.', '..', '../..', 'a/..', 'a b.jpg', 'receipt%2F..']) expect(attachmentFileName(bad)).toBeNull();
+  });
+
+  it('removes the settings of the removed passcode lock', () => {
+    const { db } = setup();
+    setSetting(db, 'passcode_enabled', '1');
+    setSetting(db, 'biometric_enabled', '1');
+    removeRetiredSettings(db);
+    expect(getSetting(db, 'passcode_enabled')).toBeNull();
+    expect(getSetting(db, 'biometric_enabled')).toBeNull();
+    expect(getSetting(db, 'base_currency')).toBe('SGD');
+  });
+
   it('rejects files that are not backups', () => {
     const { db } = setup();
     expect(() => restoreBackup(db, { hello: 1 })).toThrow(/not a Ledger backup/);
@@ -352,10 +393,12 @@ describe('backup', () => {
     expect(() => parseBackupFile('{"app":"other"}')).toThrow(/not a Ledger backup/);
   });
 
-  it('restores a saved backup file on another phone, keeping that phone’s passcode setting', () => {
+  it('restores a saved backup file on another phone, dropping the old passcode settings', () => {
     const { db, a } = setup();
     seedActivity(db, a);
+    // A backup made before the passcode was removed: an older build would lock a phone that has no PIN saved.
     setSetting(db, 'passcode_enabled', '1');
+    setSetting(db, 'biometric_enabled', '1');
     // What Backup writes, as it may come back from another app (with a byte-order mark).
     const file = '﻿' + JSON.stringify(exportBackup(db));
     const tbBefore = getTrialBalance(db, '2026-12-31');
@@ -364,7 +407,7 @@ describe('backup', () => {
     restoreBackupOnDevice(phone, parseBackupFile(file));
     expect(getTrialBalance(phone, '2026-12-31')).toEqual(tbBefore);
     expect(listTransactions(phone)).toHaveLength(6);
-    // This phone has no PIN saved: the backup's passcode setting must not lock it.
-    expect(getSetting(phone, 'passcode_enabled')).toBe('0');
+    expect(getSetting(phone, 'passcode_enabled')).toBeNull();
+    expect(getSetting(phone, 'biometric_enabled')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { Alert } from 'react-native';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 const TYPES = {
@@ -7,11 +7,31 @@ const TYPES = {
   json: { mimeType: 'application/json', UTI: 'public.json' },
 } as const;
 
-/** Write text to a temporary file and open the iOS share sheet (Save to Files, Mail, AirDrop…). */
+/** Shared files (backups hold all the books) wait here only until the next export or launch. */
+const exportsDir = () => new Directory(Paths.cache, 'exports');
+
+/** Delete earlier backup / CSV files. Not done right after sharing: the app they went to (e.g. Drive on Android)
+ *  may still be reading the file. */
+export function clearExports(): void {
+  try {
+    const dir = exportsDir();
+    if (dir.exists) dir.delete();
+    // Versions before 2026-11-07 wrote straight into the cache folder.
+    for (const f of new Directory(Paths.cache).list()) {
+      if (f instanceof File && /^ledger-.*\.(json|csv)$/.test(f.name)) f.delete();
+    }
+  } catch {
+    // Nothing to clean up, or a file still in use: tried again next time.
+  }
+}
+
+/** Write text to a temporary file and open the share sheet (Save to Files, Drive, Mail, AirDrop…). */
 export async function shareTextFile(fileName: string, content: string, kind: keyof typeof TYPES): Promise<void> {
   try {
-    const file = new File(Paths.cache, fileName);
-    if (file.exists) file.delete();
+    clearExports();
+    const dir = exportsDir();
+    if (!dir.exists) dir.create({ intermediates: true });
+    const file = new File(dir, fileName);
     file.create();
     // Async since SDK 58: without the await, sharing could start on a half-written file.
     await file.write(content);

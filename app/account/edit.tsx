@@ -217,7 +217,7 @@ export default function EditAccount() {
   return (
     <View className="flex-1 bg-white">
       <Stack.Screen options={{ title: existing ? 'Edit account' : 'Add account' }} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingBottom: 32 }}>
         <Pick label="Group" value={`${group.icon} ${group.label}`} onPress={() => setSheet('group')} />
         {isBank ? (
           <Pressable onPress={() => setSheet('bank')} className="active:bg-gray-50">

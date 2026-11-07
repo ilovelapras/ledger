@@ -56,7 +56,7 @@ export default function EditBank() {
   return (
     <View className="flex-1 bg-white">
       <Stack.Screen options={{ title: existing ? 'Edit bank' : 'Add bank' }} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingBottom: 32 }}>
         <View className="min-h-[52px] flex-row items-center border-b border-gray-100 px-4">
           <BankLogo logo={logo} size={28} />
           <TextInput

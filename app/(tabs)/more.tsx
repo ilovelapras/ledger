@@ -51,8 +51,10 @@ export default function More() {
     }
   };
 
+  // On Google Drive the erased (empty) books are synced too, replacing the copy there and on your other phone.
+  const drive = sync.mode === 'gdrive' ? ` It also erases the copy in ${sync.email ?? 'Google Drive'}.` : '';
   const reset = () =>
-    Alert.alert('Erase everything?', 'All accounts, transactions and settings are deleted. Make a backup first.', [
+    Alert.alert('Erase everything?', `All accounts, transactions and settings are deleted.${drive} Make a backup first.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Erase',
@@ -94,7 +96,6 @@ export default function More() {
         />
         <Item icon="calendar-outline" label="Month starts on" value={ordinal(s.monthStartDay)} onPress={() => setSheet('monthStart')} />
         <Item icon="today-outline" label="Week starts on" value={s.weekStart === 1 ? 'Monday' : 'Sunday'} onPress={() => setSheet('weekStart')} />
-        <Item icon="lock-closed-outline" label="Passcode" value={s.passcodeEnabled ? 'On' : 'Off'} onPress={() => router.push('/settings/passcode')} />
       </Section>
 
       <Section title="Data">
