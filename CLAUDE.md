@@ -225,7 +225,7 @@ app/
       Trans. totals (`rowTotals`); Import transactions moved from More to the Trans. tab (tray icon + one-time hint); 150 tests
 - [x] Release 1.2.0 (2026-11-02): `main` pushed; APK build 243ea625 (https://expo.dev/artifacts/eas/wFF1CtZ7SQGYyQsBwDxV7kITnCzZ_07KfJwN5m9_PQc.apk),
       `.ipa` from GitHub Actions run 41336683467, web deployed. User installs the APK over 1.1.0 (iPhone: via SideStore, still pending)
-- [x] Session 2026-11-07 (branch `review-fixes`, merged into `main`, **not shipped yet**, see Next Steps): review of security risks
+- [x] Session 2026-11-07 (branch `review-fixes`, merged into `main`, shipped by `eas update` + web deploy): review of security risks
       and UI bugs. **Passcode / Face ID removed** at the user's request (see "Passcode removed"). Fixes: backup/CSV exports go to
       `cache/exports/`, emptied before each export and on launch (`clearExports`, `utils/share.ts`; also old `ledger-*.json/csv` in the
       cache root); restore/pull keep receipt-photo rows only with plain file names (`attachmentFileName`, `db/attachments.ts`; also
@@ -282,13 +282,9 @@ inbox (which brings in individual transactions). Not started; plan before buildi
 - Fallback where no API exists: statement/alert import (Phase 2) or a quick "Update balance" entry on the account page.
 
 ## Next Steps
-**First (2026-11-07): ship the review fixes** (session 2026-11-07, committed to `main`, not yet on the phones). JS-only, so **no new
-APK / .ipa**: the 1.2.0 APK gets them over the air (runtime stays 1.2.0).
-1. `npm test` + `npx tsc --noEmit` (154 tests), then `git push origin main` (only if the user wants it pushed).
-2. Android + native iPhone: `npx eas-cli update --channel preview --environment preview -m "Review fixes: passcode removed, search totals, export, keyboard" --non-interactive`
-3. iPhone web app: `npm run deploy:web`
-4. Tell the user: "Update ready: More → Check for updates → Restart" (and reopen the iPhone web app). After restarting, the
-   Passcode row is gone from More and Ledger opens without a PIN. Then mark this done here.
+**Shipped (2026-11-07): the review fixes** — `eas update` group 95c8bb47-9ca4-4aa2-a3a9-31b078142e2d (runtime 1.2.0, Android + iOS),
+web deployed (version c4737f17), `main` pushed. The user applies it with More → Check for updates → Restart; after that the
+Passcode row is gone from More and Ledger opens without a PIN. If it seems missing, check the More footer line (update date).
 
 **Next (2026-11-01):** release 1.2.0 (see Progress), together with automatic capture Phase 2 if the user's samples arrive first.
 Then: automatic balances from bank / investment app APIs (see "Next: automatic balances…" under Automatic capture).
