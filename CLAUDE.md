@@ -275,10 +275,11 @@ Platform files (`*.web.ts(x)`) replace the native pieces; everything else is sha
   `/api/google/refresh`; `invalid_grant` = signed out. `isCompletingSignIn()` makes `utils/sync.ts` skip syncs until the redirect is
   finished (else a sync of the previous account could land under the new one). A sign-in that returns into Safari instead of the
   home-screen app lands in other storage: "Open Ledger from its home-screen icon and try again".
-- **One-time setup (user; pending since 2026-11-10)**: Google Cloud → Google Auth Platform → Clients → the **Web** client →
+- **One-time setup (done 2026-11-10; secret verified: Google answers invalid_grant, not invalid_client, to a fake code)**: Google Cloud → Google Auth Platform → Clients → the **Web** client →
   Authorised redirect URIs: add `https://ledger-aerodactyl21.looiskylar.workers.dev/settings/storage` (and
   `http://127.0.0.1:8787/settings/storage` for local `wrangler dev`); copy (or "Add secret") the client secret →
-  `npx wrangler secret put GOOGLE_CLIENT_SECRET`. Until then the Worker answers 503 `not_configured` and the app says so.
+  `npx wrangler secret put GOOGLE_CLIENT_SECRET` in a real terminal (via Claude's `!` it can't prompt and stores an **empty** secret →
+  503 `not_configured`), or Cloudflare dashboard → Worker → Settings → Variables and Secrets. Secret rotation: same command.
 - **Receipt photos**: `utils/photos.web.ts`, IndexedDB `ledger-receipts` / store `photos` (key = file name, value = JPEG Blob,
   longest side ≤ 2000 px, quality 0.7); object URLs made at start-up (`loadReceiptPhotos` in `_layout` `onInit`) so `receiptUri`
   stays synchronous. Picker = `<input type=file accept=image/*>` (+ `capture` for the camera), opened straight from the tap.
