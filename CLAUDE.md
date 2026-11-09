@@ -250,6 +250,7 @@ app/
       Check for updates + version line, in-app dialogs instead of `confirm()`, app-feel CSS; 167 tests; checked in headless Chrome
       (onboarding, dialogs, update check + restart, photo pick/save/reload/cleanup, backup download, sign-in redirect + resume +
       cancel + stray return, back arrow). **Web sign-in needs the user's one-time Google Cloud + Worker secret steps.**
+      Web deployed 2026-11-10 (Worker version 86f98362, build 2026-11-09T16:48:46Z); no `eas update` (no Android-visible change).
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ### Passcode removed (2026-11-07)
