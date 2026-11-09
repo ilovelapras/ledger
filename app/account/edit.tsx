@@ -300,7 +300,7 @@ export default function EditAccount() {
                       keyboardType="decimal-pad"
                       placeholder="1.35"
                       placeholderTextColor="#9ca3af"
-                      className="w-20 text-right text-sm text-gray-900"
+                      className="w-24 text-right text-base text-gray-900"
                       accessibilityLabel={`${c.currency} rate`}
                     />
                     <View style={{ width: 34 }} />

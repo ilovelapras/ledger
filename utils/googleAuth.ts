@@ -80,6 +80,12 @@ export async function forgetAccessToken(token: string): Promise<void> {
   await lib().GoogleSignin.clearCachedAccessToken(token).catch(() => undefined);
 }
 
+/** Web only (googleAuth.web.ts): the web sign-in leaves the page and Google redirects back. Native sign-in finishes in place. */
+export const isCompletingSignIn = (): boolean => false;
+export async function takeRedirectSignIn(): Promise<string | null> {
+  return null;
+}
+
 export async function signOutOfGoogle(): Promise<void> {
   if (!isGoogleConfigured()) return;
   configure();

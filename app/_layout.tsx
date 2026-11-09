@@ -1,8 +1,10 @@
 import './global.css';
 import React from 'react';
+import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
+import { AlertHost } from '../components/AlertHost';
 import { Providers } from '../components/Providers';
 import { SyncRunner } from '../components/SyncRunner';
 import { today } from '../domain/dates';
@@ -10,6 +12,7 @@ import { purgeOldImports } from '../db/imports';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
 import { removeRetiredSettings } from '../db/settings';
+import { loadReceiptPhotos } from '../utils/photos';
 import { secureStorage } from '../utils/secureStorage';
 import { clearExports } from '../utils/share';
 import { updateSyncState } from '../utils/syncState';
@@ -18,6 +21,10 @@ import { setupWeb } from '../utils/webSetup';
 setupWeb();
 // Backup / CSV files from earlier exports are not needed once shared.
 clearExports();
+
+// Web: a page opened at a deeper address (Google sign-in returns to /settings/storage) still gets the tabs
+// underneath, so its back button works.
+export const unstable_settings = Platform.OS === 'web' ? { initialRouteName: '(tabs)' } : undefined;
 
 export default function RootLayout() {
   return (
@@ -33,6 +40,8 @@ export default function RootLayout() {
           // Record repeating transactions that fell due while the app was closed.
           if (postDueRecurrences(db, today()) > 0) updateSyncState({ dirty: true });
           purgeOldImports(db, today());
+          // Web: receipt photos are read from browser storage once, so they show on the first screen.
+          await loadReceiptPhotos();
         }}
       >
         <StatusBar style="dark" />
@@ -68,6 +77,7 @@ export default function RootLayout() {
           <Stack.Screen name="import/setup" options={{ title: 'Import transactions' }} />
         </Stack>
       </SQLiteProvider>
+      <AlertHost />
     </Providers>
   );
 }

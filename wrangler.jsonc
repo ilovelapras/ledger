@@ -1,10 +1,19 @@
-// Cloudflare hosting for the web build (iPhone home-screen app). Deploy with `npm run deploy:web`.
+// Cloudflare hosting for the web build (iPhone / iPad / Mac home-screen app). Deploy with `npm run deploy:web`.
+// The static files are served straight from ./dist; only /api/* runs the Worker (worker/index.ts: Google sign-in).
+// Its secret is set once with: npx wrangler secret put GOOGLE_CLIENT_SECRET
 {
   "name": "ledger-aerodactyl21",
   "compatibility_date": "2026-10-01",
+  "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // Unknown paths (e.g. /accounts) get index.html; Expo Router picks the screen in the browser.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // Same Web client as app.json expo.extra.google.webClientId (public; the secret is not in this file).
+    "GOOGLE_CLIENT_ID": "231676778977-qut1hmlndgpiugvkt9d7pu8t8k24ekvf.apps.googleusercontent.com"
   }
 }

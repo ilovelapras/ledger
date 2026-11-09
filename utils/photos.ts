@@ -5,6 +5,9 @@ import { attachmentFileName } from '../db/attachments';
 
 export const PHOTOS_SUPPORTED = true;
 
+/** Web only (photos.web.ts): files here are read straight from the receipts folder. */
+export async function loadReceiptPhotos(): Promise<void> {}
+
 function receiptsDir(): Directory {
   const dir = new Directory(Paths.document, 'receipts');
   if (!dir.exists) dir.create({ intermediates: true });

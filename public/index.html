@@ -31,6 +31,32 @@
         flex: 1;
       }
     </style>
+    <!-- Feel like the installed app, not a web page: no grey flash on taps, no double-tap zoom, no page bounce,
+         and holding a row (e.g. hold to edit an account) doesn't select its text or open the copy menu.
+         Typing fields stay selectable. -->
+    <style id="ledger-app-feel">
+      html,
+      body {
+        -webkit-tap-highlight-color: transparent;
+        overscroll-behavior: none;
+      }
+      * {
+        touch-action: manipulation;
+      }
+      body {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-text-size-adjust: 100%;
+      }
+      input,
+      textarea,
+      [contenteditable='true'] {
+        -webkit-user-select: text;
+        user-select: text;
+        -webkit-touch-callout: default;
+      }
+    </style>
   </head>
 
   <body>

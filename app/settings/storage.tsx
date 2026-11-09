@@ -1,68 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { startEmptyBooks } from '../../db/sync';
+import { useGoogleConnect } from '../../hooks/useGoogleConnect';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
-import { errorMessage, useMutation } from '../../hooks/useLedger';
-import { isGoogleConfigured, signInWithGoogle, signOutOfGoogle } from '../../utils/googleAuth';
-import { cloudHasBooks, type Resolution } from '../../utils/sync';
+import { isGoogleConfigured, signOutOfGoogle } from '../../utils/googleAuth';
 import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
 import { MM } from '../../components/mm/theme';
 
 export default function StorageSettings() {
   const sync = useSync();
-  const mutate = useMutation();
   const { busy, error } = useSyncStatus();
   const [state, setState] = useState(loadSyncState);
-  const [signingIn, setSigningIn] = useState(false);
   const configured = isGoogleConfigured();
   const refresh = () => setState(loadSyncState());
-
   /** Choose a Google account (the chooser lets you pick or add a different one) and start syncing to it. */
-  const connect = async () => {
-    setSigningIn(true);
-    try {
-      const switching = state.mode === 'gdrive';
-      // Switching accounts: first save unsynced changes to the current one, so they are not lost or carried over.
-      if (switching && loadSyncState().dirty) {
-        const r = await sync();
-        // A conflict shows its own "which copy" prompt: settle that first.
-        if (r === 'conflict') return;
-        if (r !== 'pushed' && r !== 'in-sync') {
-          const why = useSyncStatus.getState().error ?? 'Check your connection.';
-          if (!(await askSwitchUnsaved(state.email ?? 'Google Drive', why))) return;
-        }
-      }
-      const email = await signInWithGoogle();
-      if (!email) return;
-      if (email === state.email) {
-        updateSyncState({ mode: 'gdrive' });
-      } else if (!switching) {
-        // First connection: this phone's data goes to the account (or the user picks a copy if it has one).
-        updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: true });
-      } else {
-        // Each account has its own books; the previous account's were saved to it above. Ask which books to use.
-        updateSyncState({ mode: 'gdrive', email, lastVersion: 0, dirty: false });
-        refresh();
-        const choice = await askSwitch(email, await cloudHasBooks());
-        if (choice === 'empty') {
-          if (mutate((d) => (startEmptyBooks(d), true))) router.replace('/onboarding');
-          return;
-        }
-        await sync(choice);
-        refresh();
-        return;
-      }
-      refresh();
-      await sync();
-      refresh();
-    } catch (e) {
-      Alert.alert('Google sign-in failed', errorMessage(e));
-    } finally {
-      setSigningIn(false);
-    }
-  };
+  const { connect, resumeRedirect, signingIn } = useGoogleConnect(refresh);
+  // Web: Google sends the user back to this screen after signing in.
+  useEffect(() => void resumeRedirect(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const useDevice = () => {
     Alert.alert(
@@ -106,9 +60,15 @@ export default function StorageSettings() {
           title="Google Drive"
           sub={onDrive ? `Synced to ${state.email ?? 'your Google account'}` : 'Syncs between your iPhone and Android phones.'}
           selected={onDrive}
-          onPress={() => (onDrive ? undefined : pick('gdrive'))}
+          onPress={() => (onDrive || signingIn ? undefined : pick('gdrive'))}
         />
       </View>
+      {signingIn && !onDrive ? (
+        <View className="flex-row items-center px-4 pt-3">
+          <ActivityIndicator size="small" />
+          <Text className="ml-2 text-xs text-gray-500">Signing in to Google…</Text>
+        </View>
+      ) : null}
 
       {!configured ? (
         <Text className="px-4 pt-3 text-xs text-gray-500">
@@ -133,59 +93,6 @@ export default function StorageSettings() {
       ) : null}
     </ScrollView>
   );
-}
-
-/** The latest changes could not be saved to the current account (e.g. its storage is full): switch anyway? */
-function askSwitchUnsaved(email: string, why: string): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(
-      `Couldn't save to ${email}`,
-      `${why}\n\nYour latest changes are not in ${email}. You can still switch: to keep them, choose "Copy this phone's data" ` +
-        'for the new account, or make a backup first (More → Backup & restore).',
-      [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Switch anyway', onPress: () => resolve(true) },
-      ],
-      { cancelable: false }
-    )
-  );
-}
-
-/** Switching to another account: 'empty' = start new books, 'local' = this phone's books go to the account, 'cloud' = load the account's. */
-function askSwitch(email: string, hasBooks: boolean): Promise<'empty' | Resolution> {
-  return new Promise((resolve) => {
-    const ask = () =>
-      hasBooks
-        ? Alert.alert(
-            'Switch Google account',
-            `${email} already has Ledger data.`,
-            [
-              { text: 'Load its data', onPress: () => resolve('cloud') },
-              { text: "Overwrite it with this phone's data", style: 'destructive', onPress: confirmOverwrite },
-            ],
-            { cancelable: false }
-          )
-        : Alert.alert(
-            'Switch Google account',
-            `${email} has no Ledger data yet.`,
-            [
-              { text: 'Start empty', onPress: () => resolve('empty') },
-              { text: "Copy this phone's data", onPress: () => resolve('local') },
-            ],
-            { cancelable: false }
-          );
-    const confirmOverwrite = () =>
-      Alert.alert(
-        'Are you sure?',
-        `The data in ${email} is replaced by this phone's data. This cannot be undone.`,
-        [
-          { text: 'Cancel', style: 'cancel', onPress: ask },
-          { text: 'Overwrite', style: 'destructive', onPress: () => resolve('local') },
-        ],
-        { cancelable: false }
-      );
-    ask();
-  });
 }
 
 function Option({ icon, title, sub, selected, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; selected: boolean; onPress: () => void }) {

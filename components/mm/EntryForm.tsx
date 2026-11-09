@@ -550,14 +550,14 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               {photos.map((uri) => (
                 <Pressable
                   key={uri}
-                  onPress={() => onOpenPhoto?.(uri)}
+                  onPress={() => onOpenPhoto?.(receiptUri(uri))}
                   onLongPress={() => {
                     deletePhotoFile(uri);
                     unsavedPhotos.current = unsavedPhotos.current.filter((x) => x !== uri);
                     setPhotos((p) => p.filter((x) => x !== uri));
                   }}
                 >
-                  <Image source={{ uri }} style={{ width: 44, height: 44, borderRadius: 6 }} />
+                  <Image source={{ uri: receiptUri(uri) }} style={{ width: 44, height: 44, borderRadius: 6 }} />
                 </Pressable>
               ))}
               {saved.length + photos.length > 0 ? <Text className="text-[11px] text-gray-400">Hold to remove</Text> : null}

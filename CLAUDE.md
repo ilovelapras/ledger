@@ -6,8 +6,9 @@
 - **Cost constraint**: Free development and ongoing usage
 - **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = sideloaded native app (being set up
   2026-10-23, see "iPhone native app (free)"), with the installable web app (PWA) on Cloudflare kept as a fallback
-  (Workers static assets, `wrangler.jsonc`, SPA fallback) at https://ledger-aerodactyl21.looiskylar.workers.dev (free, no 7-day
-  re-signing; Safari → Share → Add to Home Screen). `npm run deploy:web` builds + deploys. Expo project: @aerodactyl21/ledger. Code-only Android
+  (Workers static assets, `wrangler.jsonc`, SPA fallback; a small Worker `worker/index.ts` on `/api/*` finishes Google sign-in)
+  at https://ledger-aerodactyl21.looiskylar.workers.dev (free, no 7-day re-signing; Safari → Share → Add to Home Screen; on a Mac,
+  Safari → File → Add to Dock). `npm run deploy:web` builds + deploys. Expo project: @aerodactyl21/ledger. Code-only Android
   changes ship with `eas update` (expo-updates) and the user applies them with More → Check for updates (see Shipping updates);
   native changes need a new APK
 
@@ -34,8 +35,8 @@
 | Icons | `@expo/vector-icons` Ionicons (iOS + Android); emoji for categories/accounts |
 | Charts | react-native-svg, hand-drawn (`components/mm/Charts.tsx`) — no chart library |
 | Photos / secrets | expo-image-picker, expo-file-system, expo-secure-store (sync state, Google tokens) |
-| Cloud sync | @react-native-google-signin/google-signin (native sign-in), Drive REST via `fetch` (no SDK) |
-| Tests | Jest 29 + Node's built-in `node:sqlite` (real SQL, no device needed) |
+| Cloud sync | @react-native-google-signin/google-signin (native sign-in); web: OAuth code + PKCE by redirect, code/refresh via the Worker; Drive REST via `fetch` (no SDK) |
+| Tests | Jest + Node's built-in `node:sqlite` (real SQL, no device needed); roots `domain/`, `db/`, `worker/` |
 | Build | EAS Build (free tier: 30 min/mo) |
 | Install | Android: APK; iPhone: unsigned `.ipa` from GitHub Actions, signed + refreshed by SideStore (free Apple ID) |
 
@@ -132,7 +133,7 @@ app/
 ├── (tabs)/more.tsx             Categories, budgets, Repeat transaction setting, Favourites (no Accounts row: it's a tab), main currency,
 │                               month/week start, Data storage, Backup & restore (Import transactions moved to the Trans. tab),
 │                               Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
-│                               Check for updates + version line (native only)
+│                               Check for updates + version line (`utils/appUpdates.ts` / `.web.ts`; web too since 2026-11-10)
 ├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&income=&fromId=&importId=&choice=&purpose=
 │                               (income=refund|payback + fromId = person: Settle up; purpose=repeat: + on Repeat transaction setting;
 │                               importId + choice: an inbox item, marked added on save)
@@ -150,7 +151,7 @@ app/
 ├── setup/import.tsx            "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
 │                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
 └── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first; + → favorites-add picker),
-                                storage (device vs Google Drive),
+                                storage (device vs Google Drive; `useGoogleConnect`; the web sign-in returns here, `resumeRedirect`),
                                 backup (Back up now / Restore; restore keeps this phone's import choices, `restoreBackupOnDevice`),
                                 export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
 ```
@@ -171,9 +172,16 @@ app/
   (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
 - `components/mm/` — Money Manager UI: `EntryForm` (Income [Income / Refund / Paid back] / Expense [Split] / Transfer, keypad,
   category grid, repeat, instalments, photos), `People` (`SplitSheet`, `PersonSheet`, `owesLabel`), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row with Refund / Split / ★ tags, `STAR`, FAB), `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
-- `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`
+- `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`;
+  `hooks/useGoogleConnect.ts` — connect / switch Google account (`connect`, web `resumeRedirect`, account-switch prompts)
 - `utils/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
-  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file)
+  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file),
+  `appUpdates.ts` (Check for updates + version line), `webAlerts.ts` (web Alert queue). Web versions: see "Web app (iPhone / iPad / Mac)"
+- `worker/index.ts` — Cloudflare Worker for `/api/google/{token,refresh,revoke}`: adds the Web client secret (Worker secret
+  `GOOGLE_CLIENT_SECRET`, client id in `wrangler.jsonc` vars), checks `Origin`, stores nothing; `domain/googleOAuth.ts` — shared pure
+  helpers (consent URL, redirect parsing, ID-token email, error sentences, `REDIRECT_PATH` = `/settings/storage`)
+- `scripts/build-web.mjs` — `npm run build:web`: expo export → build id in `index.html` (`<meta name="ledger-build">`) and
+  `dist/version.json` → workbox
 
 ## Progress So Far
 - [x] Double-entry engine with integer cents, multi-currency, audit trail, backup (v1)
@@ -237,6 +245,11 @@ app/
       in `BottomSheet`, `PromptModal`, the category dialog; Android unchanged, check on the phone); Note / Description limited to
       200 / 2000 characters (`maxLength`); photos picked for an entry that is never saved are deleted when the form closes. 154 tests;
       web build checked locally (headers, database opens, no Passcode row)
+- [x] Session 2026-11-10 (branch `web-parity`): web app brought level with the Android app, see "Web app (iPhone / iPad / Mac)":
+      Google Drive sync on the web (redirect sign-in + Worker), receipt photos (IndexedDB), share sheet for backup/CSV on phones,
+      Check for updates + version line, in-app dialogs instead of `confirm()`, app-feel CSS; 167 tests; checked in headless Chrome
+      (onboarding, dialogs, update check + restart, photo pick/save/reload/cleanup, backup download, sign-in redirect + resume +
+      cancel + stray return, back arrow). **Web sign-in needs the user's one-time Google Cloud + Worker secret steps.**
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
 
 ### Passcode removed (2026-11-07)
@@ -249,6 +262,34 @@ On launch `_layout.tsx` runs `removeRetiredSettings(db)` (`db/settings.ts`, `RET
 `keepingDeviceSettings` also drops the retired keys after a restore / pull / start-empty (older phones' backups still carry them).
 The old v2 migration still seeds `passcode_enabled = '0'` (migrations are never edited); it is deleted on launch like the rest.
 The 1.2.0 APK and `.ipa` still contain the unused Face ID native module until the next native build; no new build is needed for this.
+
+## Web app (iPhone / iPad / Mac) — same features as the Android app since 2026-11-10
+Platform files (`*.web.ts(x)`) replace the native pieces; everything else is shared code.
+- **Google Drive sync**: `utils/googleAuth.web.ts`. Full-page redirect to Google (popups can't work: COOP `same-origin`, needed by
+  SQLite, cuts a popup off from its opener), authorization code + PKCE, `access_type=offline`, `prompt=select_account consent`,
+  scopes `openid email drive.appdata`. Google returns to `/settings/storage?code=&state=` (SPA fallback; `unstable_settings`
+  `initialRouteName: '(tabs)'` on web only, so the back arrow works); the screen calls `resumeRedirect` → `takeRedirectSignIn`
+  (state checked against `ledger.google.pending`, code → `/api/google/token`, Drive scope must be granted) → the same `finish` as
+  native. Refresh + access token in localStorage (`ledger.google`, per home-screen app); access tokens refreshed via
+  `/api/google/refresh`; `invalid_grant` = signed out. `isCompletingSignIn()` makes `utils/sync.ts` skip syncs until the redirect is
+  finished (else a sync of the previous account could land under the new one). A sign-in that returns into Safari instead of the
+  home-screen app lands in other storage: "Open Ledger from its home-screen icon and try again".
+- **One-time setup (user; pending since 2026-11-10)**: Google Cloud → Google Auth Platform → Clients → the **Web** client →
+  Authorised redirect URIs: add `https://ledger-aerodactyl21.looiskylar.workers.dev/settings/storage` (and
+  `http://127.0.0.1:8787/settings/storage` for local `wrangler dev`); copy (or "Add secret") the client secret →
+  `npx wrangler secret put GOOGLE_CLIENT_SECRET`. Until then the Worker answers 503 `not_configured` and the app says so.
+- **Receipt photos**: `utils/photos.web.ts`, IndexedDB `ledger-receipts` / store `photos` (key = file name, value = JPEG Blob,
+  longest side ≤ 2000 px, quality 0.7); object URLs made at start-up (`loadReceiptPhotos` in `_layout` `onInit`) so `receiptUri`
+  stays synchronous. Picker = `<input type=file accept=image/*>` (+ `capture` for the camera), opened straight from the tap.
+  Not in backups or sync (as native).
+- **Share**: `utils/share.web.ts`: touch devices use the Web Share API with the file (Save to Files, Drive, AirDrop…), else download.
+- **Updates**: service worker (`skipWaiting`/`clientsClaim`); More → Check for updates fetches `/version.json` (not precached) and
+  compares it with the page's `ledger-build` meta; if newer, `reg.update()` + wait for the new worker, then Restart = reload.
+- **Dialogs**: `Alert.alert` → `useWebAlerts` queue → `components/AlertHost.web.tsx` (iPhone-style dialog; Escape/backdrop only with
+  a Cancel button or `cancelable`). The native `AlertHost.tsx` renders nothing.
+- **App feel** (`public/index.html` `#ledger-app-feel`): no tap highlight, no double-tap zoom, no page bounce, no text selection or
+  copy menu on long-press (inputs and `selectable` Text excepted). Text fields are ≥ 16 px (iOS zooms into smaller ones).
+- Native only: iPhone Shortcuts import (`ledger://` deep links can't open a home-screen web app; Android doesn't have it either).
 
 ## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
 Every source → `Candidate` → `addCandidates` (`db/imports.ts`; same fingerprint skipped, the same transaction from another
@@ -314,10 +355,9 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
    5. Put the Web client id in `app.json` `expo.extra.google.webClientId`. APK 1.1.0 already has the native sign-in module and
       `extra` ships inside OTA updates, so try `eas update` first (no new APK); only if sign-in fails, bump the version + new APK.
    6. Test: More → Data storage → Google Drive; conflict prompt, switching accounts, offline then online.
-3. **Superseded 2026-10-23 by the native iPhone app (SideStore).** Only if that route stops working: replace the `googleAuth.web.ts` stub with a
-   browser Google sign-in (Google Identity Services token client, `drive.appdata` scope, the same Web client id; add the
-   workers.dev URL as an authorised JavaScript origin). Tokens last ~1 h and are re-requested silently while the Google session
-   lives. Then Android and iPhone share one Drive copy. Receipt photos and automatic iCloud stay unavailable on the PWA.
+3. **Done 2026-11-10 (the web app is now a full alternative to the sideloaded iPhone app):** browser Google sign-in by redirect +
+   Worker (not the GIS token client: popups break under COOP, and its tokens can't refresh in the background). Receipt photos
+   work too. Waiting on the user's one-time setup (see "Web app (iPhone / iPad / Mac)").
 4. **iCloud:** no automatic iCloud on the free plan (needs a native app or CloudKit JS, both need the paid Apple account; Android
    can't use it anyway). Keep the manual way: More → Backup & restore → Back up now on the iPhone → save to iCloud Drive in Files. Google Drive is the sync
    between the two phones. Revisit only if the user later decides to pay for the Apple Developer Program.
@@ -350,7 +390,8 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**
   (its id goes in `app.json` `expo.extra.google.webClientId`). iPhone: add an **iOS** client (bundle id as installed by SideStore),
   put its id in `expo.extra.google.iosClientId` and add the `@react-native-google-signin/google-signin` config plugin with
-  `iosUrlScheme` (= reversed iOS client id), then rebuild the `.ipa`; until then `isGoogleConfigured()` is false on iOS. The web build has no Drive sync yet (`utils/googleAuth.web.ts`).
+  `iosUrlScheme` (= reversed iOS client id), then rebuild the `.ipa`; until then `isGoogleConfigured()` is false on iOS. The web build
+  signs in with the **Web** client by redirect (see "Web app"), so the iPhone/iPad/Mac web apps and Android share one Drive copy.
 - Google Cloud set up 2026-10-23 (project "Ledger", published "In production", brand verification not done and not
   needed). Web client id is in `app.json`; privacy/terms page `public/privacy.html` for the consent screen.
   Sign-in verified on Android; account switching not yet tested on a phone.
@@ -373,7 +414,8 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
 ## Free Tier Constraints
 - EAS Build free plan: up to 15 Android (and 15 iOS) builds, low priority, 45-min timeout. Code-only changes: `eas update`
   (unlimited) to channel `preview`; runtime = app version, so **bump `expo.version` whenever native code/plugins change**.
-- Cloudflare Workers static assets: free; deployed with `npm run deploy:web` (`wrangler.jsonc`).
+- Cloudflare Workers static assets: free; deployed with `npm run deploy:web` (`wrangler.jsonc`). Only `/api/*` runs the Worker
+  script (`run_worker_first`), well inside the free 100,000 requests/day.
 - Apple: no paid account, so no EAS iOS build/TestFlight. The `.ipa` is built unsigned on GitHub Actions (`macos-26`): private repo
   free plan = 2,000 min/month with macOS counted ×10 → ~200 macOS min; a build takes ~7 min (first run 2026-10-23, Xcode 26.6, 17 MB .ipa) ≈ 25 builds/month. Only native changes need a build.
 - With "On this device" storage the data is only on the phone: back up from More → Backup & restore regularly (photos are not in backups, nor in Drive sync).
@@ -387,8 +429,10 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   iPhone gets no SharedArrayBuffer and the database never opens). It also sends `frame-ancestors 'none'` / `X-Frame-Options: DENY`,
   `nosniff` and `no-referrer` (2026-11-07; no script CSP: inline service-worker script + wasm). Bump `cacheId` in `workbox-config.js`
   when headers change (now `ledger-v3`).
-- Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (download), `readPicked` (fetch), `photos`
-  (disabled), `webSetup` (Alert → confirm(), `navigator.storage.persist()`). No Drive sync on the web.
+- Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (share sheet / download), `readPicked` (fetch),
+  `photos` (IndexedDB), `googleAuth` (redirect sign-in), `appUpdates` (service worker), `webSetup` (Alert → in-app dialogs,
+  `navigator.storage.persist()`). See "Web app (iPhone / iPad / Mac)".
+- Workbox `navigateFallbackDenylist` keeps `/api/*` away from the cached `index.html`; `version.json` is in `globIgnores`.
 - Windows PowerShell 5.1 does not support `&&`; chain with `;`. For commit messages with quotes use `git commit -F file`.
 - Google sign-in needs an APK built with
   `@react-native-google-signin` (`utils/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).

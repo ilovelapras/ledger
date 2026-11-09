@@ -5,7 +5,7 @@ import type { Db } from '../db/client';
 import { applySnapshot, buildSnapshot, hasLocalData } from '../db/sync';
 import { decideSync } from '../domain/sync';
 import { useLedgerStore } from '../hooks/useLedger';
-import { getAccessToken } from './googleAuth';
+import { getAccessToken, isCompletingSignIn } from './googleAuth';
 import { downloadSnapshot, getCloudHead, uploadSnapshot } from './googleDrive';
 import { loadSyncState, updateSyncState } from './syncState';
 
@@ -51,6 +51,9 @@ export async function cloudHasBooks(): Promise<boolean> {
 async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   const state = loadSyncState();
   if (state.mode !== 'gdrive') return 'off';
+  // Web: Google just sent the user back from signing in (maybe to another account). Data storage finishes that and
+  // then syncs; a sync now could still save the previous account's version under the new one.
+  if (isCompletingSignIn()) return 'off';
   const editsAtStart = edits;
   const token = await getAccessToken();
   if (!token) return 'signed-out';

@@ -3,8 +3,6 @@ import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import Constants from 'expo-constants';
-import * as Updates from 'expo-updates';
 import { CURRENCIES } from '../../domain/money';
 import { resetAll } from '../../db/backup';
 import { migrate } from '../../db/schema';
@@ -12,6 +10,7 @@ import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
+import { checkForUpdate as fetchUpdate, restartApp, updatesEnabled, versionLabel } from '../../utils/appUpdates';
 import { loadSyncState } from '../../utils/syncState';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -29,20 +28,19 @@ export default function More() {
 
   const checkForUpdate = async () => {
     if (checking) return;
-    if (!Updates.isEnabled) {
-      Alert.alert('Updates', 'Updates are not available in this build (e.g. Expo Go).');
+    if (!updatesEnabled()) {
+      Alert.alert('Updates', 'Updates are not available in this build (e.g. Expo Go or a development server).');
       return;
     }
     setChecking(true);
     try {
-      if (!(await Updates.checkForUpdateAsync()).isAvailable) {
+      if ((await fetchUpdate()) === 'up-to-date') {
         Alert.alert('Up to date', 'You have the latest version.');
         return;
       }
-      await Updates.fetchUpdateAsync();
       Alert.alert('Update ready', 'Restart Ledger to use it.', [
         { text: 'Later', style: 'cancel' },
-        { text: 'Restart', onPress: () => void Updates.reloadAsync() },
+        { text: 'Restart', onPress: restartApp },
       ]);
     } catch (e) {
       Alert.alert('Could not check for updates', e instanceof Error ? e.message : String(e));
@@ -110,13 +108,13 @@ export default function More() {
         <Item icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>
       <Text className="px-6 pt-2 text-xs text-gray-500">
-        Your data stays on this phone. Back up regularly: reinstalling a sideloaded app can erase it.
+        {Platform.OS === 'web'
+          ? "Your data stays in this app's storage on this device. Back up regularly: removing Ledger from the home screen can erase it."
+          : 'Your data stays on this phone. Back up regularly: reinstalling a sideloaded app can erase it.'}
       </Text>
-      {Platform.OS !== 'web' && (
-        <Section title="App">
-          <Item icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
-        </Section>
-      )}
+      <Section title="App">
+        <Item icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
+      </Section>
       <Text className="mt-6 text-center text-xs text-gray-400">{versionLabel()}</Text>
 
       <ChoiceSheet
@@ -161,15 +159,6 @@ export default function More() {
       />
     </ScrollView>
   );
-}
-
-/** "Ledger 1.1.0 · update 23 Oct 2026", or "· built-in" while the APK's own code runs. */
-function versionLabel(): string {
-  const base = `Ledger ${Constants.expoConfig?.version ?? ''}`;
-  if (Platform.OS === 'web' || !Updates.isEnabled) return base;
-  if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${base} · built-in`;
-  const d = Updates.createdAt;
-  return `${base} · update ${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${d.getFullYear()}`;
 }
 
 function ordinal(n: number): string {
