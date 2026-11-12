@@ -364,6 +364,10 @@ SecureStore only. **iPhone native only**: Shortcuts automations (Message / Walle
   separate mobile-only platform from IG Trading, API access likely IG Trading only — confirm with IG).
 - No API: **Syfe** (monthly PDF statement in the app: month-end holdings + all executed transactions → PDF import),
   **Chocolate Finance** (nothing found → "Update balance").
+- **Google Wallet**: no API to read a user's payments (the Wallet API issues passes; transaction APIs are for payment partners).
+  But after each phone tap it posts a notification with merchant, amount and card (a few minutes later, silent) → the same
+  notification listener, one parser for every card in Wallet; card → account via `import_links`; the bank's own alert for the same
+  spend is merged (±3 days). Only phone taps (not physical card, online, PayNow); may show a pre-auth amount (hotel, fuel).
 - Only one device needs to fetch: results are transactions in the books, which reach the other phone through Drive sync.
 
 ## Next Steps
