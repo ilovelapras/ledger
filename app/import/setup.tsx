@@ -9,6 +9,7 @@ import { addCandidates, countPending } from '../../db/imports';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { availableCapture, type CaptureFeature } from '../../utils/capture';
 import { MM } from '../../components/mm/theme';
+import { Chevron, SectionLabel } from '../../components/ui';
 
 const SHORTCUT_URL = 'ledger://import?source=shortcut&text=';
 
@@ -48,7 +49,7 @@ export default function ImportSetup() {
         <Ionicons name="file-tray-full-outline" size={20} color="#374151" />
         <Text className="ml-3 flex-1 text-[15px] text-gray-900">Inbox</Text>
         <Text className="mr-1 text-sm text-gray-500">{pending ? `${pending} to review` : 'Empty'}</Text>
-        <Ionicons name="chevron-forward" size={16} color="#9ca3af" />
+        <Chevron />
       </Pressable>
 
       <Section title="Automatic import on this phone">
@@ -130,7 +131,7 @@ function ShortcutGuide() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View className="mt-4 px-4">
-      <Text className="pb-2 text-xs font-semibold uppercase text-gray-500">{title}</Text>
+      <SectionLabel className="pb-2">{title}</SectionLabel>
       {children}
     </View>
   );

@@ -12,6 +12,7 @@ import { Amount, PeriodHeader, ScopeFilterBar, SubTabs, usePeriodPrefs } from '.
 import { PercentBadge, PieChart } from '../../components/mm/Charts';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
+import { Chevron, EmptyText } from '../../components/ui';
 
 type Tab = 'stats' | 'budget' | 'note';
 const KIND_LABEL: Record<PeriodKind, string> = { week: 'Weekly', month: 'Monthly', year: 'Annually' };
@@ -102,7 +103,7 @@ export default function Stats() {
                 <Amount value={r.amount} currency={baseCurrency} tone="neutral" className="text-[15px]" />
               </Pressable>
             ))}
-            {rows.length === 0 ? <Text className="py-10 text-center text-sm text-gray-500">No {type === 'income' ? 'income' : 'expenses'} in this period.</Text> : null}
+            {rows.length === 0 ? <EmptyText>No {type === 'income' ? 'income' : 'expenses'} in this period.</EmptyText> : null}
           </>
         ) : null}
 
@@ -117,7 +118,7 @@ export default function Stats() {
                 <Amount value={n.amount} currency={baseCurrency} tone={type} className="text-[15px]" />
               </View>
             ))}
-            {data.notes.length === 0 ? <Text className="py-10 text-center text-sm text-gray-500">Nothing in this period.</Text> : null}
+            {data.notes.length === 0 ? <EmptyText>Nothing in this period.</EmptyText> : null}
           </>
         ) : null}
 
@@ -125,7 +126,7 @@ export default function Stats() {
           <>
             <Pressable onPress={() => router.push('/settings/budgets')} className="flex-row items-center justify-between bg-white px-4 py-3">
               <Text className="text-sm text-gray-600">Budget setting</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9ca3af" />
+              <Chevron />
             </Pressable>
             <BudgetBar
               label="Total"
@@ -138,7 +139,7 @@ export default function Stats() {
               <BudgetBar key={l.accountId} label={`${l.icon ?? ''} ${l.name}`} budget={l.budget} spent={l.spent} currency={baseCurrency} />
             ))}
             {data.budget.totalBudget === 0 ? (
-              <Text className="px-6 py-6 text-center text-sm text-gray-500">No budgets yet. Tap Budget setting to add monthly budgets per category.</Text>
+              <EmptyText className="px-6 py-6">No budgets yet. Tap Budget setting to add monthly budgets per category.</EmptyText>
             ) : null}
           </>
         ) : null}

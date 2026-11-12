@@ -8,6 +8,7 @@ import { useDb, useMutation, useSettings } from '../hooks/useLedger';
 import { availableCapture } from '../utils/capture';
 import { ChoiceSheet } from '../components/mm/Sheets';
 import { MM } from '../components/mm/theme';
+import { PrimaryButton } from '../components/ui';
 
 export default function Onboarding() {
   const settings = useSettings();
@@ -55,9 +56,7 @@ export default function Onboarding() {
           You'll start with Cash, Bank Account, Joint Account and Debit Card. Tap and hold one to enter its current balance, or tap + to add your own.
         </Text>
       </View>
-      <Pressable onPress={finish} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>
-        <Text className="text-base font-semibold text-white">Start</Text>
-      </Pressable>
+      <PrimaryButton label="Start" onPress={finish} />
       <ChoiceSheet
         visible={picking}
         title="Main currency"

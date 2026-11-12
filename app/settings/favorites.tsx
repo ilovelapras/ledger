@@ -7,6 +7,7 @@ import { listStarred } from '../../db/favorites';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { TxListItem } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
+import { EmptyText } from '../../components/ui';
 
 /** Favourites: transactions the user starred on their page, newest first, to find them again. */
 export default function Favorites() {
@@ -33,9 +34,9 @@ export default function Favorites() {
         </View>
       ))}
       {rows.length === 0 ? (
-        <Text className="px-8 py-12 text-center text-sm text-gray-500">
+        <EmptyText className="px-8 py-12">
           No favourites yet. Tap + to pick transactions to keep here, or tap the ☆ at the top right of any transaction.
-        </Text>
+        </EmptyText>
       ) : null}
     </ScrollView>
   );

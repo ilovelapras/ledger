@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use the newest Xcode 26 (Expo SDK 57 needs 26.4+)
+      - name: Use the newest Xcode 26 (Expo SDK 58 needs 26.4+)
         run: |
           XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           echo "Using $XCODE"

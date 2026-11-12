@@ -10,6 +10,7 @@ import { groupInfo } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { AccountIcon, BankLogo } from './AccountIcon';
 import { MM } from './theme';
+import { SectionLabel } from '../ui';
 
 export function BottomSheet({
   visible,
@@ -189,13 +190,13 @@ export function BankSheet({
   return (
     <BottomSheet visible={visible} title="Bank" onClose={onClose}>
       <ScrollView>
-        {banks.length ? <Text className="px-4 pb-1 pt-3 text-xs font-semibold uppercase text-gray-500">Your banks</Text> : null}
+        {banks.length ? <SectionLabel className="px-4 pb-1 pt-3">Your banks</SectionLabel> : null}
         <View className="flex-row flex-wrap">
           {banks.map((b) => (
             <BankTile key={b.id} logo={b.logo} label={b.name} on={b.id === value} onPress={() => onPick({ kind: 'bank', id: b.id })} />
           ))}
         </View>
-        <Text className="px-4 pb-1 pt-3 text-xs font-semibold uppercase text-gray-500">Add a bank</Text>
+        <SectionLabel className="px-4 pb-1 pt-3">Add a bank</SectionLabel>
         <View className="flex-row flex-wrap">
           {fresh.map((b) => (
             <BankTile key={b.key} logo={b.key} label={b.name} onPress={() => onPick({ kind: 'brand', key: b.key })} />

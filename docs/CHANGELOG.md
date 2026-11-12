@@ -1,0 +1,97 @@
+# Changelog
+
+Every session and release, oldest first. Add a line when a change is finished.
+
+Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions by name are listed in `CLAUDE.md` → "Where things are".
+
+## Progress So Far
+- [x] Double-entry engine with integer cents, multi-currency, audit trail, backup (v1)
+- [x] Schema v2 + Money Manager features: categories with icons, account groups, initial balances, card cycle,
+      repeat, instalments, favourites, budgets, photos, passcode/Face ID, month/week start
+- [x] Screens: Trans. (5 views + search), Stats (pie/budget/note + drill-down), Accounts, More, entry form
+- [x] Credit Card / Debit Card accounts mapped to a bank (mandatory), Cards dropdown on the Accounts tab, debit cards mirror their bank
+- [x] Storage choice (device / Google Drive) and sync engine; sign-in moved to native Google sign-in; verified against real Google on Android 2026-10-23
+- [x] Code-health phases 1–2: atomic multi-step writes (`inTransaction`), sync races/timeouts/signed-out error, safe restore
+      (balance check, old-backup upgrade, newer-DB guard), receipt photos stored by file name, schema v3 indexes, paged whole-table reads
+- [x] Restore from backup fixed (picked files outside the sandbox are read via legacy API / fetch)
+- [x] Android APK 1.0.0 (EAS `preview`, build 5fca29e5…, 2026-10-20) — first APK, without the Google sign-in native module;
+      superseded by 1.1.0 (see Release 1.1.0 below). `eas update` targets the app version (runtime 1.1.0 now)
+- [x] iPhone web app (PWA) live at https://ledger-aerodactyl21.looiskylar.workers.dev (offline service worker, Add to Home Screen)
+- [x] Repo private on GitHub; default branch `main` (renamed from `master` 2026-11-01); `ledger-app` = working branch
+- [x] `npx tsc --noEmit` clean; Android + web bundles export
+- [x] User-testing round 1 (2026-10-20) fixed: keypad/footer clear the phone's bottom bar (safe-area inset; the hidden bottom row
+      held the decimal point), card due date + investment maturity shown mid-row on the Accounts tab, Utilities/Insurance/Praying
+      main categories, Joint Account group, investments with optional bank + maturity date, date picker works on the web,
+      web DB open retries while a closing page still holds the OPFS files (patch)
+- [x] Round 1b: bank-linked investments listed under their bank, group "Accounts" renamed "Personal Account", default
+      Joint Account + Debit Card in fresh books
+- [x] Round 2 (2026-10-20): Singapore bank logos, banks with multi-currency accounts (schema v5), cards listed only under
+      their bank, + beside every section, Pay button + Pay screen for credit cards
+- [x] Round 3: investment platforms with logos (schema v6), "Initial balance / Principal amount", household/personal
+      expenses + Trans. filter; 110 tests
+- [x] Round 4 (2026-10-21): no default credit card (schema v7 removes an unused one), All / Household / Personal filter on
+      Stats, Budget, Note and the category drill-down; 113 tests
+- [x] Release 1.1.0 (2026-10-21): rounds 1–4 committed and pushed to `master`; new Android APK (app version 1.1.0, includes
+      the Google sign-in native module — Drive stays off until `webClientId` is set); web app redeployed
+- [x] iPhone web app fix (2026-10-22): COEP `require-corp` (Safari ignores `credentialless`); loans must be linked to a
+      bank account and are listed under it with cards and investments; 114 tests
+- [x] Round 5 (2026-10-22/23): Google Cloud set up (project "Ledger", in production, Web client id in `app.json`, privacy page
+      `public/privacy.html`), Drive sign-in works on Android; new app icon (`assets/app-logo.png` cropped to the red tile:
+      `assets/icon.png`, adaptive foreground on `#5C0C12`, favicon, `public/icon-*.png`; monochrome icon dropped); APK 1.1.0 rebuilt
+      (build 93d9db48, icon + client id built in, https://expo.dev/artifacts/eas/vikyXRMZptxcfDLlfS0Z1y2Zx16P6lEMQyTu3Twt9wg.apk);
+      More: version line + Check for updates; switching Google accounts (unsynced changes saved first, "Switch anyway" if that
+      fails; then Load its data / Overwrite it, or Start empty / Copy this phone's data); Backup & restore screen (restore keeps
+      this phone's passcode settings: fixed a lock-out); readable Drive errors; Export to spreadsheet (one row per transaction);
+      120 tests; pushed to `master`
+- [x] Round 5 tested on Android 2026-10-23 (account switching, storage-full message, backup round trip, export all work)
+- [x] Export to spreadsheet asks for a date range (Money Manager style; default All time); 120 tests — user to try it on the phone
+- [x] Session 2026-11-01 (branch `sdk-58`, not shipped; commits dacb515…dc8d86b): import inbox Phase 1 + opt-in at setup; More:
+      Accounts row removed, "Repeat transaction setting" with +; Favourites = starred past transactions (template favourites
+      removed); upgrade to **Expo SDK 58** (RN 0.88, React 19.3); refunds, People (split bills, owes you, Settle up, paid back);
+      `master` renamed `main`; schema v8 + v9 repair; 149 tests; web build checked in Chrome (inbox, split → settle up, refund picker)
+- [x] Session 2026-11-02 (merged into `main`, not shipped): Favourites + picker and ☆ on new entries; search filter chips (Household or
+      Personal, Favourites, Repeat, date range via the shared `DateRangePicker`); search totals count refunds/splits like the
+      Trans. totals (`rowTotals`); Import transactions moved from More to the Trans. tab (tray icon + one-time hint); 150 tests
+- [x] Release 1.2.0 (2026-11-02): `main` pushed; APK build 243ea625 (https://expo.dev/artifacts/eas/wFF1CtZ7SQGYyQsBwDxV7kITnCzZ_07KfJwN5m9_PQc.apk),
+      `.ipa` from GitHub Actions run 41336683467, web deployed. User installs the APK over 1.1.0 (iPhone: via SideStore, still pending)
+- [x] Session 2026-11-07 (branch `review-fixes`, merged into `main`, shipped by `eas update` + web deploy): review of security risks
+      and UI bugs. **Passcode / Face ID removed** at the user's request (see "Passcode removed"). Fixes: backup/CSV exports go to
+      `cache/exports/`, emptied before each export and on launch (`clearExports`, `utils/share.ts`; also old `ledger-*.json/csv` in the
+      cache root); restore/pull keep receipt-photo rows only with plain file names (`attachmentFileName`, `db/attachments.ts`; also
+      guards `receiptUri` / `deletePhotoFile`); `transaction/new` no longer crashes on a bad `choice` deep-link param (validated,
+      falls back to `suggest()`); web security headers; random Drive multipart boundary; search totals cover every match, not just
+      the 300 listed (`txRowTotals` in `db/stats.ts`, shares `txWhere`/`TX_FROM` with `listTxRows`); Summary export no longer
+      includes deleted transactions (`transactionsCsv` instead of `journalCsv`); Erase all data warns that it also erases the Drive
+      copy; iPhone keyboard no longer covers fields (`automaticallyAdjustKeyboardInsets` on form ScrollViews, `KeyboardAvoidingView`
+      in `BottomSheet`, `PromptModal`, the category dialog; Android unchanged, check on the phone); Note / Description limited to
+      200 / 2000 characters (`maxLength`); photos picked for an entry that is never saved are deleted when the form closes. 154 tests;
+      web build checked locally (headers, database opens, no Passcode row)
+- [x] Session 2026-11-10 (branch `web-parity`): web app brought level with the Android app, see "Web app (iPhone / iPad / Mac)":
+      Google Drive sync on the web (redirect sign-in + Worker), receipt photos (IndexedDB), share sheet for backup/CSV on phones,
+      Check for updates + version line, in-app dialogs instead of `confirm()`, app-feel CSS; 167 tests; checked in headless Chrome
+      (onboarding, dialogs, update check + restart, photo pick/save/reload/cleanup, backup download, sign-in redirect + resume +
+      cancel + stray return, back arrow). **Web sign-in needs the user's one-time Google Cloud + Worker secret steps.**
+      Web deployed 2026-11-10 (Worker version 86f98362, build 2026-11-09T16:48:46Z); no `eas update` (no Android-visible change).
+- [x] Session 2026-11-12: one-command shipping, `npm run release` / `npm run build:apk` (`scripts/release.mjs`, see Shipping updates);
+      tag `apk-1.2.0` on 80029ab (the commit APK 1.2.0 and the `.ipa` were built from)
+- [x] Session 2026-11-13 (repo review; **not committed, not released**: see "Start here" in `docs/BACKLOG.md`): `README.md`;
+      `CLAUDE.md` split into `docs/` (rules and a map stay in `CLAUDE.md`); CI workflow `.github/workflows/ci.yml` (type-check +
+      tests on push to `main` and on pull requests); shared UI primitives in `components/ui/` used by 19 files, no visual change
+      intended; `pickedAccountId` replaces the debit-card rule duplicated in the entry form and the import inbox; unreferenced v1
+      code removed (`db/index.ts` barrel, `updateAccount` / `setAccountActive` / `suggestCode`, `monthlyIncomeExpense`,
+      `peekReference`, `getReversals`, four payee functions, seven `domain/accounting.ts` exports); cleanups (own `LICENSE`, unused
+      Tailwind palettes and `@/*` alias removed, duplicate `deploy` script removed, `engines.node`). 174 tests; `tsc` clean; web
+      build exports. Review findings and what is still open: `docs/BACKLOG.md`.
+- [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
+      receipt photo, Back up now → Files, keyboard + keypad bottom row
+
+### Passcode removed (2026-11-07)
+The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the
+database (`passcode_enabled = 1`) but not SecureStore (the PIN), which locked the app for good on a new/reinstalled phone; no limit on
+PIN tries; balances visible in the app switcher. Removed: `components/mm/LockGate.tsx`, `app/settings/passcode.tsx`, the More row,
+`Settings.passcodeEnabled`, `DEVICE_SETTINGS`, `expo-local-authentication` (package + `app.json` plugin + biometric permissions).
+On launch `_layout.tsx` runs `removeRetiredSettings(db)` (`db/settings.ts`, `RETIRED_SETTINGS`) **before** deleting the stored PIN
+(`ledger_pin`), so if expo-updates ever falls back to the APK's built-in 1.2.0 code it finds no passcode setting and cannot lock out.
+`keepingDeviceSettings` also drops the retired keys after a restore / pull / start-empty (older phones' backups still carry them).
+The old v2 migration still seeds `passcode_enabled = '0'` (migrations are never edited); it is deleted on launch like the rest.
+The 1.2.0 APK and `.ipa` still contain the unused Face ID native module until the next native build; no new build is needed for this.

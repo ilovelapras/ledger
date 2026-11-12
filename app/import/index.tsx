@@ -20,12 +20,13 @@ import {
   type ImportMode,
   type InboxItem,
 } from '../../db/imports';
-import { postingAccount } from '../../db/moneyAccounts';
+import { pickedAccountId } from '../../db/moneyAccounts';
 import { useDb, useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { ScopeTag } from '../../components/mm/Common';
 import { AccountSheet, CategorySheet, ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
+import { SectionLabel } from '../../components/ui';
 
 const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
 
@@ -120,7 +121,7 @@ export default function ImportInbox() {
         {toReview.length ? (
           <View className="mt-2">
             <View className="flex-row items-center justify-between px-4 py-2">
-              <Text className="text-xs font-semibold uppercase text-gray-500">{`To review · ${toReview.length}`}</Text>
+              <SectionLabel className="">{`To review · ${toReview.length}`}</SectionLabel>
               <Pressable
                 onPress={() => setUnticked(ticked.length ? new Set(toReview.map((it) => it.id)) : new Set())}
                 hitSlop={6}
@@ -198,7 +199,7 @@ export default function ImportInbox() {
 
         {matched.length ? (
           <View className="mt-4">
-            <Text className="px-4 py-2 text-xs font-semibold uppercase text-gray-500">{`Already in your books? · ${matched.length}`}</Text>
+            <SectionLabel className="px-4 py-2">{`Already in your books? · ${matched.length}`}</SectionLabel>
             {matched.map((it) => (
               <View key={it.id} className="flex-row items-center border-b border-gray-100 bg-white px-4 py-2.5">
                 <BankLogo logo={it.bank} size={22} />
@@ -282,9 +283,8 @@ export default function ImportInbox() {
         exclude={current ? (sheet?.kind === 'other' ? choice(current).accountId : choice(current).otherAccountId) : null}
         onClose={() => setSheet(null)}
         onPick={(picked) => {
-          // A debit card spends from its bank account (as in the entry form).
-          const bank = picked.grp === 'debit_card' && picked.payment_account_id != null ? postingAccount(db, picked.payment_account_id, picked.currency) : null;
-          const id = (bank ?? picked).id;
+          // A debit card posts to its bank account (as in the entry form).
+          const id = pickedAccountId(db, picked);
           if (current) edit(current.id, sheet?.kind === 'other' ? { otherAccountId: id } : { accountId: id });
           setSheet(null);
         }}

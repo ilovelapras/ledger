@@ -267,11 +267,6 @@ export function reverseTransaction(db: Db, id: number, date: string): number {
   return newId;
 }
 
-/** Transactions that reverse the given one (normally zero or one). */
-export function getReversals(db: Db, id: number): Transaction[] {
-  return db.getAllSync<Transaction>('SELECT * FROM transactions WHERE reverses_id = ?', [id]);
-}
-
 /** Convert a stored transaction back to the input shape (for edit/duplicate). */
 export function toInput(tx: TransactionDetail): TransactionInput {
   return {

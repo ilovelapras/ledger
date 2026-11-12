@@ -5,7 +5,6 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
 import { fromISO, toISO } from '../../domain/dates';
 import { FREQ_LABELS, FREQS, type Freq } from '../../domain/recurrence';
@@ -19,7 +18,7 @@ import { myShare, type IncomeKind } from '../../domain/split';
 import { addAttachment, listAttachments, removeAttachment } from '../../db/attachments';
 import { setStarred } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
-import { postingAccount } from '../../db/moneyAccounts';
+import { pickedAccountId } from '../../db/moneyAccounts';
 import { bookRate } from '../../db/reports';
 import { createInstallments, createRepeating } from '../../db/recurrences';
 import { setSetting } from '../../db/settings';
@@ -32,6 +31,7 @@ import { PersonSheet, SplitSheet } from './People';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PickerField } from './PickerField';
 import { MM } from './theme';
+import { Chevron, FooterBar, FormRow, PrimaryButton } from '../ui';
 
 export interface EntryValues extends TxFormValues, FriendValues {
   time: string;
@@ -85,7 +85,6 @@ interface Props {
 }
 
 export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, title, header, externalAmount, purpose }: Props) {
-  const bottomInset = useSafeAreaInsets().bottom;
   const db = useDb();
   const mutate = useMutation();
   const { baseCurrency } = useSettings();
@@ -357,7 +356,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             </Text>
           </View>
         ) : null}
-        <Row label={purpose === 'repeat' ? 'Starts' : 'Date'}>
+        <FormRow label={purpose === 'repeat' ? 'Starts' : 'Date'}>
           <View className="flex-1 flex-row items-center justify-end gap-3">
             <PickerField
               mode="date"
@@ -375,7 +374,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               </Pressable>
             )}
           </View>
-        </Row>
+        </FormRow>
 
         {isTransfer ? (
           <>
@@ -396,9 +395,9 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               />
             )}
             {v.mode === 'payment' || incomeKind === 'refund' ? (
-              <Row label="For">
+              <FormRow label="For">
                 <ScopeToggle value={v.scope ?? 'personal'} onChange={(s) => setValue('scope', s)} />
-              </Row>
+              </FormRow>
             ) : null}
             {v.mode === 'payment' && v.installments <= 1 && v.repeat === 'off' && !lockMode ? (
               <PickRow
@@ -459,7 +458,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           <RateRow control={control} name="toRate" label={`1 ${to.currency} = ? ${baseCurrency}`} />
         ) : null}
 
-        <Row label="Note">
+        <FormRow label="Note">
           <Controller
             control={control}
             name="description"
@@ -475,7 +474,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               />
             )}
           />
-        </Row>
+        </FormRow>
 
         {!editId ? (
           <>
@@ -486,7 +485,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               disabled={v.installments > 1 || splits.length > 0 || payback}
             />
             {v.repeat !== 'off' ? (
-              <Row label="Until">
+              <FormRow label="Until">
                 {v.repeatEnd ? (
                   <View className="flex-row items-center gap-3">
                     <PickerField
@@ -504,7 +503,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                     <Text className="text-base text-gray-500">No end date</Text>
                   </Pressable>
                 )}
-              </Row>
+              </FormRow>
             ) : null}
             {v.mode === 'payment' && money?.grp === 'card' ? (
               <PickRow
@@ -576,15 +575,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           onDone={() => openKeypad(null)}
         />
       ) : (
-        <View className="flex-row gap-3 border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(bottomInset, 12) + 8 }}>
-          <Pressable
-            disabled={!!check}
-            onPress={() => save(false)}
-            className="h-12 flex-[2] items-center justify-center rounded-lg"
-            style={{ backgroundColor: modeColor, opacity: check ? 0.4 : 1 }}
-          >
-            <Text className="text-base font-semibold text-white">Save</Text>
-          </Pressable>
+        <FooterBar className="flex-row gap-3">
+          <PrimaryButton label="Save" onPress={() => save(false)} disabled={!!check} color={modeColor} className="flex-[2]" style={{ opacity: check ? 0.4 : 1 }} />
           {!editId && !lockMode && !purpose ? (
             <Pressable
               disabled={!!check}
@@ -595,7 +587,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               <Text className="text-base font-semibold text-gray-800">Continue</Text>
             </Pressable>
           ) : null}
-        </View>
+        </FooterBar>
       )}
 
       <CategorySheet
@@ -632,13 +624,11 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         exclude={sheet === 'to' ? v.fromId : sheet === 'from' ? v.toId : null}
         onClose={() => setSheet(null)}
         onPick={(picked) => {
-          // A debit card is just a way to spend from its bank account, so the entry posts to the bank account
-          // (in the card's currency when the account holds it).
-          const bank = picked.grp === 'debit_card' && picked.payment_account_id != null ? postingAccount(db, picked.payment_account_id, picked.currency) : null;
-          const a = bank ?? picked;
-          if (sheet === 'account') setValue('moneyAccountId', a.id);
-          if (sheet === 'from') setValue('fromId', a.id);
-          if (sheet === 'to') setValue('toId', a.id);
+          // A debit card posts to its bank account (see pickedAccountId).
+          const id = pickedAccountId(db, picked);
+          if (sheet === 'account') setValue('moneyAccountId', id);
+          if (sheet === 'from') setValue('fromId', id);
+          if (sheet === 'to') setValue('toId', id);
           setSheet(null);
         }}
       />
@@ -714,24 +704,15 @@ function ScopeToggle({ value, onChange }: { value: ExpenseScope; onChange: (s: E
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <View className="min-h-[52px] flex-row items-center border-b border-gray-100 px-4">
-      <Text className="w-24 text-sm text-gray-500">{label}</Text>
-      <View className="flex-1 flex-row items-center justify-end">{children}</View>
-    </View>
-  );
-}
-
 function PickRow({ label, value, onPress, disabled }: { label: string; value?: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} className="active:bg-gray-50" style={{ opacity: disabled ? 0.4 : 1 }}>
-      <Row label={label}>
+      <FormRow label={label}>
         <Text numberOfLines={1} className={`text-base ${value ? 'text-gray-900' : 'text-gray-400'}`}>
           {value ?? 'Choose'}
         </Text>
-        <Ionicons name="chevron-forward" size={16} color="#9ca3af" style={{ marginLeft: 6 }} />
-      </Row>
+        <Chevron style={{ marginLeft: 6 }} />
+      </FormRow>
     </Pressable>
   );
 }
@@ -766,7 +747,7 @@ function AmountRow({
 
 function RateRow({ control, name, label }: { control: ReturnType<typeof useForm<EntryValues>>['control']; name: 'rate' | 'fromRate' | 'toRate'; label: string }) {
   return (
-    <Row label="Rate">
+    <FormRow label="Rate">
       <Controller
         control={control}
         name={name}
@@ -784,6 +765,6 @@ function RateRow({ control, name, label }: { control: ReturnType<typeof useForm<
           </View>
         )}
       />
-    </Row>
+    </FormRow>
   );
 }

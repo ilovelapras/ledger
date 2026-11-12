@@ -97,42 +97,6 @@ export function createAccount(db: Db, input: AccountInput): number {
   return id;
 }
 
-export function updateAccount(db: Db, id: number, input: AccountInput): void {
-  const before = getAccount(db, id);
-  if (!before) throw new LedgerError('Account not found.');
-  validate(db, input, id);
-  const used = entryCount(db, id) > 0;
-  if (used && input.type !== before.type) throw new LedgerError('Type cannot change once the account has transactions.');
-  if (used && input.currency !== before.currency)
-    throw new LedgerError('Currency cannot change once the account has transactions.');
-  if (used && input.is_placeholder && !before.is_placeholder)
-    throw new LedgerError('An account with transactions cannot become a header.');
-  inTransaction(db, () => {
-    db.runSync(
-      `UPDATE accounts SET code = ?, name = ?, type = ?, subtype = ?, parent_id = ?, currency = ?, is_placeholder = ?,
-         institution = ?, account_no = ?, notes = ? WHERE id = ?`,
-      [
-        input.code,
-        input.name.trim(),
-        input.type,
-        input.subtype,
-        input.parent_id,
-        input.currency,
-        input.is_placeholder ? 1 : 0,
-        input.institution?.trim() || null,
-        input.account_no?.trim() || null,
-        input.notes?.trim() || null,
-        id,
-      ]
-    );
-    writeAudit(db, 'update', 'account', id, before, getAccount(db, id));
-  });
-}
-
-export function setAccountActive(db: Db, id: number, active: boolean): void {
-  db.runSync('UPDATE accounts SET is_active = ? WHERE id = ?', [active ? 1 : 0, id]);
-}
-
 /** Only unused accounts with no children can be deleted; otherwise deactivate. */
 export function deleteAccount(db: Db, id: number): void {
   const before = getAccount(db, id);
@@ -147,20 +111,4 @@ export function deleteAccount(db: Db, id: number): void {
     db.runSync('DELETE FROM accounts WHERE id = ?', [id]);
     writeAudit(db, 'delete', 'account', id, before, null);
   });
-}
-
-/** Suggest the next free code under a parent (or in the type's range). */
-export function suggestCode(db: Db, type: AccountType, parentId: number | null): string {
-  const digit = { asset: 1, liability: 2, equity: 3, income: 4, expense: 5 }[type];
-  const parent = parentId != null ? getAccount(db, parentId) : null;
-  const start = parent ? Number(parent.code) + 10 : digit * 1000;
-  const end = parent ? Number(parent.code) + 99 : digit * 1000 + 999;
-  const used = new Set(
-    db
-      .getAllSync<{ code: string }>('SELECT code FROM accounts WHERE code BETWEEN ? AND ?', [String(start), String(end)])
-      .map((r) => r.code)
-  );
-  for (let c = start; c <= end; c += parent ? 10 : 100) if (!used.has(String(c))) return String(c);
-  for (let c = start; c <= end; c++) if (!used.has(String(c))) return String(c);
-  return '';
 }

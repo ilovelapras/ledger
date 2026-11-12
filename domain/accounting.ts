@@ -1,21 +1,12 @@
-import type { Account, AccountSubtype, AccountType, TxKind } from './types';
+import type { Account, AccountType, TxKind } from './types';
 
 export function isDebitNormal(type: AccountType): boolean {
   return type === 'asset' || type === 'expense';
 }
 
-export function getNormalBalance(type: AccountType): 'debit' | 'credit' {
-  return isDebitNormal(type) ? 'debit' : 'credit';
-}
-
 /** Balance in the account's natural sign: positive means a normal balance. */
 export function calculateBalance(type: AccountType, totalDebit: number, totalCredit: number): number {
   return isDebitNormal(type) ? totalDebit - totalCredit : totalCredit - totalDebit;
-}
-
-/** Convert a signed debit-positive amount to the account's natural sign. */
-export function naturalSign(type: AccountType, debitPositive: number): number {
-  return isDebitNormal(type) ? debitPositive : -debitPositive;
 }
 
 export function getAccountTypeFromCode(code: string): AccountType | null {
@@ -33,42 +24,12 @@ export function isBalanceSheetType(type: AccountType): boolean {
   return type === 'asset' || type === 'liability' || type === 'equity';
 }
 
-/**
- * Accounts that hold money (Money Manager's "Accounts": cash, bank, cards, loans…) and can be the
- * "from"/"into" side of income, expenses and transfers.
- */
-export function isMoneyAccount(a: Pick<Account, 'type' | 'is_placeholder'>): boolean {
-  return (a.type === 'asset' || a.type === 'liability') && !a.is_placeholder;
-}
-
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   asset: 'Assets',
   liability: 'Liabilities',
   equity: 'Equity',
   income: 'Income',
   expense: 'Expenses',
-};
-
-export const ACCOUNT_TYPES: AccountType[] = ['asset', 'liability', 'equity', 'income', 'expense'];
-
-export const SUBTYPE_LABELS: Record<AccountSubtype, string> = {
-  bank: 'Bank account',
-  cash: 'Cash',
-  credit_card: 'Credit card',
-  loan: 'Loan',
-  investment: 'Investment',
-  receivable: 'Receivable',
-  payable: 'Payable',
-  property: 'Property / vehicle',
-  general: 'General',
-};
-
-export const SUBTYPES_BY_TYPE: Record<AccountType, AccountSubtype[]> = {
-  asset: ['bank', 'cash', 'investment', 'receivable', 'property', 'general'],
-  liability: ['credit_card', 'loan', 'payable', 'general'],
-  equity: ['general'],
-  income: ['general'],
-  expense: ['general'],
 };
 
 export const KIND_LABELS: Record<TxKind, string> = {
@@ -134,16 +95,4 @@ export function flattenTree<T extends Account>(
     flattenTree(n.children, depth + 1, out);
   }
   return out;
-}
-
-/** Full display path, e.g. "Bank Accounts › DBS Savings". */
-export function accountPath(account: Account, byId: Map<number, Account>): string {
-  const parts = [account.name];
-  let p = account.parent_id != null ? byId.get(account.parent_id) : undefined;
-  let guard = 0;
-  while (p && guard++ < 10) {
-    parts.unshift(p.name);
-    p = p.parent_id != null ? byId.get(p.parent_id) : undefined;
-  }
-  return parts.join(' › ');
 }

@@ -1,0 +1,100 @@
+# Automatic capture and automatic balances
+
+The import inbox (built), the capture sources still to come, and the research on bank and broker APIs.
+
+Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions by name are listed in `CLAUDE.md` → "Where things are".
+
+## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
+Every source → `Candidate` → `addCandidates` (`db/imports.ts`; dedupe below) → inbox → `confirmItems` (form values → `formToEntries` → `createTransaction`) or the entry form
+(`transaction/new?importId=&choice=`, `markAdded` on save). Nothing is booked without the user. Suggestions: account from
+`import_links`, category from `import_rules`, else `knownCategory`; card "PAYMENT - THANK YOU" → transfer from the card's bank.
+`listPending` flags a posted transaction on the same account/amount within ±3 days (`matchId`). Old handled items purged after 90 days.
+**Dedupe (2026-11-13; rule: when unsure keep both, never drop silently):**
+- Exact repeat: `fingerprint` (bank, card digits, date, **time**, direction, currency, amount, merchant key, batch occurrence).
+- Same purchase reported another way: `nearTwin` merges into the existing item (fills blanks) when it comes from another
+  source, or another app (`bank IS NOT ?`: a Google Wallet tap has no bank), with the same amount/currency/direction and a
+  compatible bank/card. The window is ±1 day (`LIVE_MATCH_DAYS`), or ±3 (`MATCH_DAYS`) when a PDF statement line is involved.
+  The merchants must look alike (`sameMerchant` in `domain/importing/match.ts`).
+- Known residual (would need a "sources seen" column): two same-merchant, same-amount, same-day spends where the email
+  arrives for both but the push for only one → the 2nd email merges into the 1st item.
+- Opt-in: features live in `utils/capture.ts` `CAPTURE_FEATURES` (key, title, description, needs, `available()`, `enable()`);
+  per-phone `capture_<key>` + `capture_offered` settings (`db/capture.ts`), kept across restore/pull (`DEVICE_SETTING_PREFIX`).
+  A new feature added there is offered once (setup screen), then lives under the Trans. tab's tray icon (Import transactions). Paste needs no opt-in.
+- [x] Phase 1 (JS only): inbox, alert parser (DBS/POSB, OCBC, UOB, Citi, HSBC, SC wording), paste a message, iPhone Shortcuts deep link,
+      Trans. banner + More → Import transactions, opt-in at setup, Refund type, friend paybacks; 147 tests (all suites). Alert wording is from typical alerts: check against the user's real ones.
+- [x] 2026-11-13: parser checked against the user's real Android notifications (`fixtures-private/notifications-2026-11-13.json`,
+      git-ignored; anonymised copies in `domain/__tests__/importing.test.ts`): DBS Funds Transfer / PayNow, OCBC NETS QR, SC debit card,
+      Google Wallet tap, IBKR trade. Fixed: DBS transfer-limit notices were read as S$10,000 spending (now ignored), payee after
+      "payment/PayNow … to", "at 01:30pm" taken as the merchant, OCBC "Account (-123456)" hint, SC "12-Nov-2601:49 AM" glued time,
+      "Cashback debit card" read as money in, Google Wallet merchant = title (`WALLET_APP` sender). Inbox: "PayNow/transfer … to
+      MariBank / ibkr" suggests a transfer to the user's only account at that bank (`banks.logo`) or platform (`accounts.brand`)
+      (`ownAccountNamed` in `db/imports.ts`, transfer wording required); insurers → Insurance. 170 tests.
+- [ ] Phase 2 (native, new APK 1.3.0): Android notification listener (local Expo module) + PDF statements (pdf.js; per-bank parsers
+      from the user's real statements in git-ignored `fixtures-private/`, anonymised fixtures committed). Listener: pass
+      `title + '\n' + text` with `sender` = package name; when the text has no time (Google Wallet) pass the notification's own
+      time (`when`) as `time`, so two same-amount taps on one day stay two; skip re-posted notifications by Android's key.
+      Samples still missing: MariBank, money received (PayNow in, salary), DBS card spend.
+      Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
+- [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
+
+## Next: automatic balances from bank / investment app APIs (requested 2026-11-02)
+Goal: accounts linked to a bank or investment platform update their balance automatically, on top of the import
+inbox (which brings in individual transactions). Not started; plan before building. Points to work out:
+- Which providers have an API the user can use for free as an individual: Singapore banks (DBS/POSB, OCBC, UOB… mostly
+  partner-only APIs; SGFinDex is consent-based via Singpass but aimed at licensed institutions), investment platforms
+  (`SG_INVESTMENTS`: e.g. brokers/crypto exchanges with personal read-only API keys such as Coinhako, IBKR, Tiger/Moomoo;
+  robo-advisors usually none). Record per provider: API exists, auth (API key / OAuth), cost, terms for personal use.
+- Link: an account (`accounts.bank_id` / `accounts.brand`) ↔ a provider connection; credentials in SecureStore, never
+  in the database, backups or Drive snapshots.
+- Booking: a fetched balance differs from the books → post the difference as a balancing transaction the user approves
+  (investments: unrealised gain/loss to an income/expense category such as "Investment gain"; banks: send it to the import inbox to
+  explain), never overwrite balances silently; keep double entry.
+- Where it runs: on launch / pull-to-refresh on the phone (no server, stays free); some APIs need CORS-free native fetch (no web).
+- Fallback where no API exists: statement/alert import (Phase 2) or a quick "Update balance" entry on the account page.
+
+**Research 2026-11-12** (web sources; re-check before building). An app can't read another app's data (Android/iOS sandbox); the
+routes are: their notifications, their emails, or the provider's own API with a key the user creates.
+| Provider | Route for a personal app | Notes |
+|---|---|---|
+| DBS/POSB, OCBC, UOB (banks) | none (APIs are corporate: DBS RAPID, OCBC, UOB Infinity) | use notifications / email / PDF statements |
+| SGFinDex (banks, CDP, CPF, HDB, insurers) | not possible | consumer must integrate Singpass (ACRA-registered entity + GovTech approval); month-end balances only, no transactions |
+| Aggregators (Finverse etc.) | not free | business contract, per-connection/transaction fees |
+| IBKR | Flex Web Service: token (6 h–1 y expiry) + query id; SendRequest → GetStatement | read-only by design; positions, trades, cash; best fit |
+| Tiger Brokers | OpenAPI: funded account → activate in Developer Center → tiger_id + private key (or OAuth2) | key can trade: store with care |
+| moomoo | OpenAPI: complete API questionnaire + agreements; REST or the OpenD gateway | positions, funds, cash logs, deals; check auth details |
+| Coinhako | public API in beta; key by emailing hello@coinhako.com; ECDSA-signed requests | balances, wallets, deposits/withdrawals |
+| Other crypto exchanges | read-only API keys are common | read-only scope only, never withdrawal |
+| Syfe, StashAway, Endowus, Chocolate Finance, GXS | no public API found | "Update balance" or statement/email import |
+| Apple FinanceKit | not possible | Apple Card (US) only, needs the paid account + entitlement |
+Permissions/requirements per route: **Android notifications** = Ledger needs Notification access (Settings toggle; a sideloaded APK
+first needs App info → ⋮ → Allow restricted settings, Android 13+), battery optimisation off for Ledger, and each bank app's
+transaction push alerts on (Android 15 hides OTP notifications from untrusted listeners: fine, we don't want them). **Gmail** (works
+on the iPhone web app too) = `gmail.readonly` consent (restricted scope: unverified-app warning, ≤ 100 users, fine) + the bank's
+email alerts on. **Broker/exchange APIs** = the user creates a read-only key/token in the provider's portal and pastes it in;
+SecureStore only. **iPhone native only**: Shortcuts automations (Message / Wallet transaction triggers; not verified yet) → `ledger://import`.
+
+**The user's providers (2026-11-12)** and the route for each:
+- Banks (no API; Android notification listener + email alerts; PDF statements as backup). The user must lower the alert thresholds:
+  **DBS/POSB** digibank → More → App & Security Settings → Manage Notifications (card alerts default S$500, transfers S$100;
+  push/email/SMS). **OCBC** app → More → Profile & app settings → Manage notifications → Card transactions → threshold (can be
+  S$0.01; push + email once push is registered). **Standard Chartered**: no SMS since 2021, email and/or push via SC Mobile
+  (enable Inbox Notifications in SC Mobile); card threshold default S$500, changed in Online Banking. **MariBank** app → Me →
+  General Settings → Personal Banking Notifications → Product Transaction Alerts (card ≥ S$100, savings outgoing ≥ S$0.01 by
+  default). Unknown until samples: whether pushes carry amount + merchant (some "secure" pushes may not) and whether money *in* is alerted.
+- Brokers with an API: **moomoo** (OAuth 2.1 + PKCE, scope `trade:read` = assets, positions, orders, fills: read-only, browser
+  consent like Google; or AppKey + private key), **Longbridge** (OAuth 2.0, or legacy app key/secret + access token that expires
+  after 90 days; positions, balance, cash flow; free), **IBKR** (Flex Web Service token + query id, read-only), **uSmart** (Open API
+  for customers with assets, apply on their site; SG endpoints e.g. `/asset-center-sg/open-api/stock-holding`), **IG** (REST API key
+  from a live account; login needs username + password + key, i.e. Ledger would hold the IG password: ask first; IG Markets is a
+  separate mobile-only platform from IG Trading, API access likely IG Trading only — confirm with IG).
+- No API: **Syfe** (monthly PDF statement in the app: month-end holdings + all executed transactions → PDF import),
+  **Chocolate Finance** (nothing found → "Update balance").
+- **Google Wallet**: no API to read a user's payments (the Wallet API issues passes; transaction APIs are for payment partners).
+  But after each phone tap it posts a notification with merchant, amount and card (a few minutes later, silent) → the same
+  notification listener, one parser for every card in Wallet; card → account via `import_links`; the bank's own alert for the same
+  spend is merged (`nearTwin`, ±1 day). Only phone taps (not physical card, online, PayNow); may show a pre-auth amount (hotel, fuel).
+  Wallet's detail screen (exact time, Google's virtual card number, transaction ID) can't be read: app sandbox. **Never use an
+  Accessibility service** to read other apps: OCBC, DBS and UOB block their apps while a sideloaded app holds Accessibility
+  (anti-malware since 2023). Use the notification's own time; the listener should log all notification extras once, in case
+  Wallet puts the transaction ID there (a perfect dedupe key).
+- Only one device needs to fetch: results are transactions in the books, which reach the other phone through Drive sync.

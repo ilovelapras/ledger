@@ -1,0 +1,199 @@
+# Architecture
+
+How the app is put together: what each Money Manager concept is in the engine, the database, the screens, the code layout, the web build and Drive sync.
+
+Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions by name are listed in `CLAUDE.md` → "Where things are".
+
+## How Money Manager concepts map to the engine
+| Money Manager | Engine |
+|---|---|
+| Expense / Income / Transfer | transaction `kind` payment / receipt / transfer (builders in `domain/posting.ts`) |
+| Category › subcategory | income/expense accounts, 2 levels, `icon` emoji, `sort_order` |
+| Accounts tab groups (Cash, Personal Account, Joint Account, Credit Card, Debit Card, Savings, Top-Up/Prepaid, Investments, Overdrafts, Loan, Insurance, People, Others) | asset/liability accounts with `grp` (`db/seed.ts` `ACCOUNT_GROUPS`; group key `accounts` = "Personal Account", `card` = "Credit Card", `joint` = "Joint Account"; Credit Card/Overdrafts/Loan are liabilities; `people` = friends, see People / split bills) |
+| Account initial balance | `opening` transaction dated 1970-01-01 vs 3000 Opening Balance Equity (never income) |
+| Note / Description | `transactions.description` / `memo` |
+| Delete | soft delete = `voidTransaction` (hidden everywhere, kept in `audit_log`) |
+| Repeat | `recurrences` + `postDueRecurrences()` on every launch (catch-up, idempotent); More → Repeat transaction setting → + opens the entry form with `purpose=repeat` (Repeat can't be Off, date = Starts) |
+| Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
+| Favourites | starred past transactions (`transactions.starred`, ☆ on the transaction page and in the new-entry header (starred on save), ★ in lists; More → Favourites lists them, its + opens `settings/favorites-add` to star past transactions from a searchable list; `db/favorites.ts`). Not templates: the v2 `favorites` template table is unused (rows kept in backups) |
+| Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
+| Banks & multi-currency accounts (v5) | `banks` table (name, `logo` key from `domain/banks.ts` `SG_BANKS`, PNGs in `assets/banks/`, rendered by `components/mm/AccountIcon.tsx`). A bank account (group in `BANK_GROUPS` = Personal Account/Joint Account/Savings) is a **header row** (`is_placeholder = 1`, `bank_id`) with one postable **currency row** per currency (`parent_id` = header, same name/grp/bank_id). Entries only ever hit currency rows; `listMoneyAccounts` = postable rows, `listBankAccounts` = headers, `listCurrencyRows`, `postingAccount(id, currency)` resolves a header to a row, `setAccountCurrencies` adds/removes currencies (removing: deleted if unused, hidden if emptied, refused while it holds money). Non-bank groups stay single rows; an existing account can't switch between bank and non-bank groups |
+| Credit card / loan → bank | Credit Card, Debit Card and Loan accounts (`BANK_LINKED_GROUPS`) must be mapped to a bank account header (`payment_account_id`; a currency row passed in is normalised to its header). The Accounts tab lists them **only** under their bank account (collapsible "Cards" / "Loans" / "Investments" / "Linked" when mixed; open by default); bank-linked investments also keep their Investments group. A bank's + offers Bank account / Credit card / Debit card / Loan. Cards and loans without a visible bank (e.g. loans saved before loans required a bank) fall back to their own group; editing one then asks for a bank. A loan keeps its own currency and amount owed (unlike a debit card). Listing only: a bank account's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank account's row in the card's currency (else the main one) (`moneyAccountBalances().mirrorOf` = header id), is left out of Assets, and picking it in the entry form posts to that row |
+| Pay card | Card page → round **Pay** button (bottom left) → `card/pay`: transfer bank row → card, with the card's expenses in the viewed period as a tick list; the amount is the ticked total (not an expense: the spending was recorded when charged) |
+| Investments | optional platform (`accounts.brand`, key in `SG_INVESTMENTS`: CDP, Coinhako, Chocolate Finance, GXS, Syfe, StashAway, Endowus, brokers, crypto exchanges…; logo instead of the emoji), optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the initial balance is labelled "Initial balance / Principal amount"; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
+| Household / Personal (v6) | `transactions.scope` on expenses only (`personal` default, `household`); toggle "For" in the expense form (and on refunds); kept by repeats, instalments, copies; filter All / Household / Personal (`ScopeFilterBar` in `components/mm/Common.tsx`, `ScopeFilter` in `db/stats.ts`) on the Trans. tab and the Stats tab (Stats, Budget, Note; carried into the category drill-down as the `scope` param): filtered views show only those expenses, so income is 0; Budget keeps the budget amounts and counts only that scope's spending; expense rows carry an amber Household / blue Personal tag (`ScopeTag`) under All, in search, the category drill-down and account pages |
+| Refund / paid back (Income screen) | Income has three kinds (`IncomeKind`, `domain/split.ts`): **Income** (income category); **Refund** = receipt into an **expense** category (Dr bank / Cr Food: nets that spending, never income; keeps Household/Personal scope, `isRefund` in `db/transactions.ts`, counted by the scope filters); **Paid back** = transfer from a friend's People account into yours (`postingValues`) |
+| People / split bills | account group `people` (asset, subtype receivable; `db/people.ts`, `components/mm/People.tsx`): one account per friend, balance > 0 "owes you", < 0 "you owe". Expense → **Split** sheet (pick/add people, split equally or custom): payment lines = your share → category + each friend's share → their People account, so Stats count only your share (`postingValues`; editing restores the split in `transactionEntryValues`). Paying with a friend's account = they paid for you. Person page → **Settle up** (paid back, or transfer to them). Lists: "Refund" / "Split · bill $X" tags, split rows show your share (`TxRow.category_amount`, `category_type`). Import inbox suggests "paid back" (transfer from the person) when a person's name is in a money-in alert or `import_rules.other_account_id` was learned; Type chip has **Refund** |
+| Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
+System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
+
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v9)
+```
+settings        key/value: base_currency, onboarded, month_start_day, week_start, last_money_account, seq_<kind>, capture_*, hint_import
+                (passcode_enabled / biometric_enabled are retired: deleted on launch and after restore/pull, see "Passcode removed")
+banks           name, logo (catalogue key or null), sort_order
+accounts        code (internal, auto), name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order,
+                statement_day, payment_day, payment_account_id, maturity_date, include_in_totals, notes, is_active, bank_id, brand
+transactions    date, time, kind, reference, description, memo, status (posted|void), recurrence_id, installment, scope, starred (v8), …
+entries         transaction_id, line_no, account_id, debit, credit (INTEGER main-currency cents, one-sided CHECK),
+                currency, fx_amount, fx_rate, memo, cleared
+budgets         account_id, month ('' | 'YYYY-MM'), amount
+recurrences     kind, template_json, freq (daily|weekly|biweekly|monthly|month_end|yearly), start_date, end_date, posted_count, active
+favorites       name, kind, template_json, sort_order — v2 entry templates, no longer used by the app (kept in backups)
+attachments     transaction_id, uri (photo file in documents/receipts)
+import_items    import inbox: source (pdf|notification|email|shortcut), bank, account_hint, date, time, amount (own currency),
+                currency, direction (out|in), description, raw (cleared once handled), fingerprint UNIQUE, status, transaction_id
+import_rules    merchant_key + direction → category_id or other_account_id (a friend paying back), scope (learned when an item is added)
+import_links    bank + account_hint → account_id (learned)
+payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
+```
+v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Joint Account / Debit Card
+(the debit card linked to Bank Account; **no default credit card** since 2026-10-21 — cards are added under a bank); books with transactions keep their chart.
+v3 migration: indexes only (`entries(transaction_id, line_no)` unique, `entries(account_id, transaction_id)`, `transactions(status, date)`, `audit_log(ts)`).
+v4 migration: `accounts.maturity_date`; Utilities, Insurance, Praying as main expense categories (Utilities promoted from
+Household if present; "Other" kept last) — also applied when restoring an older backup (`addMainExpenseCategories`).
+v5 migration: `banks`, `accounts.bank_id`; `groupBankAccounts` turns each single-row bank account into header + currency row
+(keeping the row's id), under a bank recognised from the name (`brandForName`, e.g. "DBS Multiplier" → DBS) or "My Bank";
+same-named accounts in different currencies are merged; card/investment links move to the header. Also run on restoring a < v5 backup.
+v6 migration: `accounts.brand` (existing investments recognised by name), `transactions.scope` (existing expenses → personal,
+`tagExpenses`, also on restoring a < v6 backup).
+v7 migration: `removeUnusedDefaultCard` deletes the old seeded "Credit Card" (code 2010) with its initial balance, unless it has other
+transactions (then it stays). Not run on restore: a backup's card is the user's data. Tests that need a card call `addCreditCard`
+(`db/__tests__/testDb.ts`, re-creates it as code 2010).
+v8 migration: `import_items`, `import_rules`, `import_links` (import inbox, see "Automatic capture"); `transactions.starred` (Favourites).
+v9 migration: `repairEarlyV8` — databases that ran the first development v8 (Expo Go on the user's Android, 2026-11-01) get
+`transactions.starred` (stars carried over from `favorites.transaction_id`) and `import_rules` rebuilt with `other_account_id` and an
+optional `category_id`; no-op for the final v8. Restore also turns a backup's `favorites.transaction_id` into stars.
+A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
+`attachments.uri` holds just the file name (`utils/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
+Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
+Unversioned prototype databases are set aside as `legacy_*` tables.
+
+## App Structure (Expo Router)
+```
+app/
+├── _layout.tsx                 clearExports() + SQLiteProvider(onInit: migrate + removeRetiredSettings + delete old PIN + postDueRecurrences
+│                               + purgeOldImports) → Stack (no lock screen since 2026-11-07)
+├── onboarding.tsx              Main currency → step 2 `setup/import` (only if this phone has import features) → Accounts tab
+├── (tabs)/index.tsx            Trans.: header tray icon → Import transactions (`import/setup`); "N transactions to review" bar
+│                               (when the inbox has items), else a one-time import hint (× or opening it sets setting `hint_import`), All / Household / Personal
+│                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, + button,
+│                               search (text + filter chips: Household or Personal, Favourites, Repeat (`recurrence_id`), Split (a debit to a People account), and a date range in a sheet
+│                               (`components/mm/DateRangePicker`, shared with Export); a filter alone lists matches; the list shows the latest 300,
+│                               the totals cover every match (`txRowTotals`), with "Showing the latest 300 of N"); Summary → Export this period
+│                               = `transactionsCsv` (same format as More → Export)
+├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
+├── (tabs)/accounts.tsx         Assets / Liabilities / Total; Cash, one section per bank (logo, + → account/card), other groups
+│                               (+ each), People ("owes you" / "you owe" / "settled"), "add" chips for empty groups and a new
+│                               bank; hold to edit, tap a bank to edit it
+├── (tabs)/more.tsx             Categories, budgets, Repeat transaction setting, Favourites (no Accounts row: it's a tab), main currency,
+│                               month/week start, Data storage, Backup & restore (Import transactions moved to the Trans. tab),
+│                               Export to spreadsheet (`settings/export`: date range → `transactionsCsv`), erase,
+│                               Check for updates + version line (`utils/appUpdates.ts` / `.web.ts`; web too since 2026-11-10)
+├── transaction/new.tsx         ?mode=&date=&accountId=&toId=&amount=&copy=&note=&income=&fromId=&importId=&choice=&purpose=
+│                               (income=refund|payback + fromId = person: Settle up; purpose=repeat: + on Repeat transaction setting;
+│                               importId + choice: an inbox item, marked added on save)
+├── transaction/[id].tsx        Edit in place, ☆ favourite toggle (yellow ★ = starred, `setStarred`), Copy, Delete, photo viewer
+├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button;
+│                               a person: Settle up (they owe you → Paid back; you owe → transfer to them)
+├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank;
+│                               a person's initial balance = "Already owes you (− if you owe)"
+├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
+├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
+├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions
+├── import/index.tsx            Import inbox (?text=&sender=&source= deep link ledger://import from iPhone Shortcuts): tick list,
+│                               chips for type/category/account/scope, Add N / Dismiss, "Already in your books?" (Same / Add anyway)
+├── import/setup.tsx            Import transactions (Trans. tab tray icon): inbox link, a switch per feature on this phone (guide under it), paste a message
+├── setup/import.tsx            "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
+│                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
+└── settings/                   budgets, categories, repeat (+ adds one), favorites (starred transactions, newest first; + → favorites-add picker),
+                                storage (device vs Google Drive; `useGoogleConnect`; the web sign-in returns here, `resumeRedirect`),
+                                backup (Back up now / Restore; restore keeps this phone's import choices, `restoreBackupOnDevice`),
+                                export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
+```
+
+## Code layout
+`README.md` is the short overview (features, architecture, setup, releasing); keep it in step when those change.
+- `domain/` — pure TypeScript, unit-tested: `money`, `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
+  `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision, `prefer` = user's chosen copy),
+  `driveErrors` (Drive HTTP errors → plain sentences: storage full, busy, signed out, no access, not found, Google down),
+  `split` (`IncomeKind`, `SplitShare`, `equalShare`, `myShare`, `postingValues`: splits → extra lines, payback → transfer)
+- `domain/importing/` — `alerts` (`parseAlert`: any bank's SMS/push/email alert → `Candidate`), `dates` (bank date formats),
+  `merchant` (`merchantKey`, `merchantLabel`, `knownCategory`, `looksLikeTransfer`), `match` (fingerprints, ±3-day window)
+- `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
+  `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, plus v1 `reports`/`reconcile`/`payees`/`audit`;
+  `schema` (migrations), `seed` (default chart, `ACCOUNT_GROUPS`, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
+  `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `people`
+  (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
+  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`capture_*` stay per phone; retired passcode keys are dropped), `toCsv`
+  (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
+- `components/ui/` — small building blocks every screen shares (added 2026-11-13; import from `components/ui`):
+  `SectionLabel` (grey capitals above a group), `ListItem` (settings-style row: icon, label, sub, value, chevron or spinner),
+  `FormRow` (label left, field right), `PrimaryButton`, `FooterBar` (holds a form's Save button clear of the phone's bottom bar),
+  `EmptyText`, `Chevron`. Use these before writing the markup again in a screen.
+- `db/moneyAccounts.ts` `pickedAccountId(db, picked)` — the account an entry posts to when an account is picked in a sheet
+  (a debit card resolves to its bank account's row); used by the entry form and the import inbox.
+- `components/mm/` — Money Manager UI: `EntryForm` (Income [Income / Refund / Paid back] / Expense [Split] / Transfer, keypad,
+  category grid, repeat, instalments, photos), `People` (`SplitSheet`, `PersonSheet`, `owesLabel`), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row with Refund / Split / ★ tags, `STAR`, FAB), `PromptModal`, `entryValues` (form defaults), `theme`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
+- `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`;
+  `hooks/useGoogleConnect.ts` — connect / switch Google account (`connect`, web `resumeRedirect`, account-switch prompts)
+- `utils/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
+  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file),
+  `appUpdates.ts` (Check for updates + version line), `webAlerts.ts` (web Alert queue). Web versions: see "Web app (iPhone / iPad / Mac)"
+- `worker/index.ts` — Cloudflare Worker for `/api/google/{token,refresh,revoke}`: adds the Web client secret (Worker secret
+  `GOOGLE_CLIENT_SECRET`, client id in `wrangler.jsonc` vars), checks `Origin`, stores nothing; `domain/googleOAuth.ts` — shared pure
+  helpers (consent URL, redirect parsing, ID-token email, error sentences, `REDIRECT_PATH` = `/settings/storage`)
+- `scripts/build-web.mjs` — `npm run build:web`: expo export → build id in `index.html` (`<meta name="ledger-build">`) and
+  `dist/version.json` → workbox
+
+## Web app (iPhone / iPad / Mac) — same features as the Android app since 2026-11-10
+Platform files (`*.web.ts(x)`) replace the native pieces; everything else is shared code.
+- **Google Drive sync**: `utils/googleAuth.web.ts`. Full-page redirect to Google (popups can't work: COOP `same-origin`, needed by
+  SQLite, cuts a popup off from its opener), authorization code + PKCE, `access_type=offline`, `prompt=select_account consent`,
+  scopes `openid email drive.appdata`. Google returns to `/settings/storage?code=&state=` (SPA fallback; `unstable_settings`
+  `initialRouteName: '(tabs)'` on web only, so the back arrow works); the screen calls `resumeRedirect` → `takeRedirectSignIn`
+  (state checked against `ledger.google.pending`, code → `/api/google/token`, Drive scope must be granted) → the same `finish` as
+  native. Refresh + access token in localStorage (`ledger.google`, per home-screen app); access tokens refreshed via
+  `/api/google/refresh`; `invalid_grant` = signed out. `isCompletingSignIn()` makes `utils/sync.ts` skip syncs until the redirect is
+  finished (else a sync of the previous account could land under the new one). A sign-in that returns into Safari instead of the
+  home-screen app lands in other storage: "Open Ledger from its home-screen icon and try again".
+- **One-time setup (done 2026-11-10; secret verified: Google answers invalid_grant, not invalid_client, to a fake code)**: Google Cloud → Google Auth Platform → Clients → the **Web** client →
+  Authorised redirect URIs: add `https://ledger-aerodactyl21.looiskylar.workers.dev/settings/storage` (and
+  `http://127.0.0.1:8787/settings/storage` for local `wrangler dev`); copy (or "Add secret") the client secret →
+  `npx wrangler secret put GOOGLE_CLIENT_SECRET` in a real terminal (via Claude's `!` it can't prompt and stores an **empty** secret →
+  503 `not_configured`), or Cloudflare dashboard → Worker → Settings → Variables and Secrets. Secret rotation: same command.
+- **Receipt photos**: `utils/photos.web.ts`, IndexedDB `ledger-receipts` / store `photos` (key = file name, value = JPEG Blob,
+  longest side ≤ 2000 px, quality 0.7); object URLs made at start-up (`loadReceiptPhotos` in `_layout` `onInit`) so `receiptUri`
+  stays synchronous. Picker = `<input type=file accept=image/*>` (+ `capture` for the camera), opened straight from the tap.
+  Not in backups or sync (as native).
+- **Share**: `utils/share.web.ts`: touch devices use the Web Share API with the file (Save to Files, Drive, AirDrop…), else download.
+- **Updates**: service worker (`skipWaiting`/`clientsClaim`); More → Check for updates fetches `/version.json` (not precached) and
+  compares it with the page's `ledger-build` meta; if newer, `reg.update()` + wait for the new worker, then Restart = reload.
+- **Dialogs**: `Alert.alert` → `useWebAlerts` queue → `components/AlertHost.web.tsx` (iPhone-style dialog; Escape/backdrop only with
+  a Cancel button or `cancelable`). The native `AlertHost.tsx` renders nothing.
+- **App feel** (`public/index.html` `#ledger-app-feel`): no tap highlight, no double-tap zoom, no page bounce, no text selection or
+  copy menu on long-press (inputs and `selectable` Text excepted). Text fields are ≥ 16 px (iOS zooms into smaller ones).
+- Native only: iPhone Shortcuts import (`ledger://` deep links can't open a home-screen web app; Android doesn't have it either).
+
+## Cloud storage (More → Data storage)
+- The user chooses **On this device** (default) or **Google Drive**; Drive can be switched to another Google account.
+  Each account has its own books. Switching first pushes unsynced changes to the current account (refused if that fails),
+  then asks: account with data → Load its data / Overwrite it with this phone's data (confirmed); never-used account →
+  Start empty (`startEmptyBooks`, keeps this phone's import choices, → onboarding) / Copy this phone's data. The first connection from
+  "On this device" uploads, or shows the conflict prompt if the account has data. `decideSync(…, prefer)` applies the choice.
+- Whole-database snapshot (`db/sync.ts`, same data as a backup + version) in the account's hidden `appDataFolder` as `ledger-sync.json`;
+  version/device id are in the Drive file's `appProperties`, so checking for changes needs no download.
+- `domain/sync.ts` `decideSync` (tested) → none / push / pull / conflict (both sides changed: user picks a copy).
+  `utils/sync.ts` runs it; `components/SyncRunner.tsx` syncs on launch, on foreground and ~4 s after each write.
+- Device-only state lives in SecureStore (`utils/syncState.ts`, `googleAuth.ts` tokens), never in the database;
+  `capture_*` import choices are kept across a pull (`keepingDeviceSettings`). Receipt photos are not synced; snapshots are not encrypted.
+- Sign-in: `@react-native-google-signin/google-signin` (native Google sign-in; Google blocks browser redirects into Android apps).
+  Not in Expo Go. Google Cloud: Drive API enabled; consent screen "In production" (`drive.appdata` is non-sensitive, no review);
+  OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**
+  (its id goes in `app.json` `expo.extra.google.webClientId`). iPhone: add an **iOS** client (bundle id as installed by SideStore),
+  put its id in `expo.extra.google.iosClientId` and add the `@react-native-google-signin/google-signin` config plugin with
+  `iosUrlScheme` (= reversed iOS client id), then rebuild the `.ipa`; until then `isGoogleConfigured()` is false on iOS. The web build
+  signs in with the **Web** client by redirect (see "Web app"), so the iPhone/iPad/Mac web apps and Android share one Drive copy.
+- Google Cloud set up 2026-10-23 (project "Ledger", published "In production", brand verification not done and not
+  needed). Web client id is in `app.json`; privacy/terms page `public/privacy.html` for the consent screen.
+  Sign-in verified on Android; account switching not yet tested on a phone.

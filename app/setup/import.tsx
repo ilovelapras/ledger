@@ -6,6 +6,7 @@ import { markCaptureOffered, setCaptureOn, unofferedCapture } from '../../db/cap
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { availableCapture } from '../../utils/capture';
 import { MM } from '../../components/mm/theme';
+import { PrimaryButton } from '../../components/ui';
 
 const LATER = 'You can change this anytime from the tray icon at the top of the Trans. tab.';
 
@@ -77,14 +78,12 @@ export default function ImportOptIn() {
         </Text>
       </View>
 
-      <Pressable
+      <PrimaryButton
+        label={on.size ? `Turn on ${on.size === 1 ? 'this' : `these ${on.size}`}` : 'Choose any to turn on'}
         onPress={() => void finish(true)}
         disabled={busy || on.size === 0}
-        className="h-12 items-center justify-center rounded-lg"
-        style={{ backgroundColor: on.size ? MM.accent : '#f3a5a7' }}
-      >
-        <Text className="text-base font-semibold text-white">{on.size ? `Turn on ${on.size === 1 ? 'this' : `these ${on.size}`}` : 'Choose any to turn on'}</Text>
-      </Pressable>
+        color={on.size ? MM.accent : '#f3a5a7'}
+      />
       <Pressable onPress={() => void finish(false)} disabled={busy} className="h-11 items-center justify-center">
         <Text className="text-base font-medium" style={{ color: MM.muted }}>
           Not now

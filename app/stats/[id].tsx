@@ -11,6 +11,7 @@ import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
 import { BarChart, compact, PercentBadge } from '../../components/mm/Charts';
 import { MM } from '../../components/mm/theme';
+import { EmptyText, SectionLabel } from '../../components/ui';
 
 /** Category drill-down: subcategories, 6-month trend, transactions. */
 export default function CategoryStats() {
@@ -77,13 +78,13 @@ export default function CategoryStats() {
         />
       </View>
 
-      <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Transactions</Text>
+      <SectionLabel>Transactions</SectionLabel>
       {data.rows.map((r) => (
         <TxListItem key={r.id} row={r} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${r.id}`)} />
       ))}
       {data.rows.length === 0 ? (
         <Pressable onPress={() => router.back()}>
-          <Text className="py-8 text-center text-sm text-gray-500">No transactions.</Text>
+          <EmptyText className="py-8">No transactions.</EmptyText>
         </Pressable>
       ) : null}
     </ScrollView>

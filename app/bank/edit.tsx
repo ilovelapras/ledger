@@ -2,19 +2,18 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bankBrand, SG_BANKS } from '../../domain/banks';
 import { createBank, getBank, removeBank, UNKNOWN_BANK_NAME, updateBank } from '../../db/banks';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { MM } from '../../components/mm/theme';
+import { FooterBar, PrimaryButton, SectionLabel } from '../../components/ui';
 
 /** Add or edit a bank: pick it from the Singapore banks (its logo) or type another name. Params: id (edit). */
 export default function EditBank() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const db = useDb();
   const mutate = useMutation();
-  const insets = useSafeAreaInsets();
   const existing = useMemo(() => (id ? getBank(db, Number(id)) : null), [db, id]);
   const [logo, setLogo] = useState<string | null>(existing?.logo ?? null);
   const [name, setName] = useState(existing?.name ?? '');
@@ -69,7 +68,7 @@ export default function EditBank() {
             accessibilityLabel="Bank name"
           />
         </View>
-        <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Bank</Text>
+        <SectionLabel>Bank</SectionLabel>
         <View className="flex-row flex-wrap">
           {[...SG_BANKS.map((b) => ({ key: b.key as string | null, label: b.name })), { key: null, label: 'Other' }].map((b) => {
             const on = b.key === logo;
@@ -101,11 +100,9 @@ export default function EditBank() {
           </Pressable>
         ) : null}
       </ScrollView>
-      <View className="border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
-        <Pressable onPress={save} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>
-          <Text className="text-base font-semibold text-white">{existing ? 'Save' : 'Next'}</Text>
-        </Pressable>
-      </View>
+      <FooterBar>
+        <PrimaryButton label={existing ? 'Save' : 'Next'} onPress={save} />
+      </FooterBar>
     </View>
   );
 }

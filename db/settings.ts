@@ -62,12 +62,6 @@ export function setBaseCurrency(db: Db, code: string): void {
   });
 }
 
-/** Next sequential reference for a kind, e.g. PAY-000042. Does not consume the number. */
-export function peekReference(db: Db, kind: TxKind): string {
-  const n = Number(getSetting(db, `seq_${kind}`) ?? '0') + 1;
-  return `${KIND_PREFIX[kind]}-${String(n).padStart(6, '0')}`;
-}
-
 export function consumeReference(db: Db, kind: TxKind): string {
   const n = Number(getSetting(db, `seq_${kind}`) ?? '0') + 1;
   setSetting(db, `seq_${kind}`, String(n));

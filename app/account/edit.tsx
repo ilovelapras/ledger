@@ -5,7 +5,6 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bankBrand, investmentBrand, SG_INVESTMENTS } from '../../domain/banks';
 import { CURRENCIES, parseMoney, parseRate, toDecimalString } from '../../domain/money';
 import { getAccount } from '../../db/accounts';
@@ -32,6 +31,7 @@ import { BankLogo } from '../../components/mm/AccountIcon';
 import { PickerField } from '../../components/mm/PickerField';
 import { PromptModal } from '../../components/mm/PromptModal';
 import { MM } from '../../components/mm/theme';
+import { Chevron, FooterBar, FormRow, PrimaryButton, SectionLabel } from '../../components/ui';
 
 const day = z
   .string()
@@ -72,7 +72,6 @@ export default function EditAccount() {
   const params = useLocalSearchParams<{ id?: string; grp?: string; bankId?: string; linkTo?: string }>();
   const db = useDb();
   const mutate = useMutation();
-  const insets = useSafeAreaInsets();
   const { baseCurrency } = useSettings();
   const existing = useMemo(() => (params.id ? getAccount(db, Number(params.id)) : null), [db, params.id]);
   const used = useMemo(() => !!existing && isAccountUsed(db, existing.id), [db, existing]);
@@ -224,7 +223,7 @@ export default function EditAccount() {
             <Field label="Bank">
               {bank ? <BankLogo logo={bank.logo} size={24} /> : null}
               <Text className={`ml-2 text-base ${bank ? 'text-gray-900' : 'text-gray-400'}`}>{bank?.name ?? 'Choose'}</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9ca3af" style={{ marginLeft: 6 }} />
+              <Chevron style={{ marginLeft: 6 }} />
             </Field>
           </Pressable>
         ) : null}
@@ -248,7 +247,7 @@ export default function EditAccount() {
             <Field label="Platform">
               {v.brand ? <BankLogo logo={v.brand} size={24} /> : null}
               <Text className={`ml-2 text-base ${v.brand ? 'text-gray-900' : 'text-gray-400'}`}>{investmentBrand(v.brand)?.name ?? 'None'}</Text>
-              <Ionicons name="chevron-forward" size={16} color="#9ca3af" style={{ marginLeft: 6 }} />
+              <Chevron style={{ marginLeft: 6 }} />
             </Field>
           </Pressable>
         ) : null}
@@ -266,7 +265,7 @@ export default function EditAccount() {
 
         {isBank ? (
           <>
-            <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Currencies · initial balance</Text>
+            <SectionLabel>Currencies · initial balance</SectionLabel>
             {currencies.map((c, i) => (
               <View key={c.currency} className="border-b border-gray-100">
                 <View className="min-h-[52px] flex-row items-center px-4">
@@ -371,20 +370,20 @@ export default function EditAccount() {
 
         {isCard ? (
           <>
-            <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Credit card</Text>
+            <SectionLabel>Credit card</SectionLabel>
             <DayField control={control} name="statementDay" label="Statement day" />
             <DayField control={control} name="paymentDay" label="Payment due day" />
           </>
         ) : null}
         {needsBank ? (
           <>
-            {isCard ? null : <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">{isDebit ? 'Debit card' : 'Loan'}</Text>}
+            {isCard ? null : <SectionLabel>{isDebit ? 'Debit card' : 'Loan'}</SectionLabel>}
             <Pick label="Bank account" value={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : 'Choose'} onPress={() => setSheet('payfrom')} />
           </>
         ) : null}
         {isInvestment ? (
           <>
-            <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Investment (optional)</Text>
+            <SectionLabel>Investment (optional)</SectionLabel>
             <Pick label="Bank account" value={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : 'None'} onPress={() => setSheet('payfrom')} />
             <Field label="Maturity date">
               {v.maturityDate || Platform.OS === 'android' ? (
@@ -435,12 +434,9 @@ export default function EditAccount() {
           </Pressable>
         ) : null}
       </ScrollView>
-      {/* Clears the Android navigation bar (3-button or gesture) and the iPhone home indicator; 20 pt when there is none. */}
-      <View className="border-t border-gray-200 px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
-        <Pressable onPress={() => void submit()} className="h-12 items-center justify-center rounded-lg" style={{ backgroundColor: MM.accent }}>
-          <Text className="text-base font-semibold text-white">Save</Text>
-        </Pressable>
-      </View>
+      <FooterBar>
+        <PrimaryButton label="Save" onPress={() => void submit()} />
+      </FooterBar>
 
       <ChoiceSheet
         visible={sheet === 'group'}
@@ -549,12 +545,12 @@ function bankAccountLabel(name: string, bankId: number | null, db: Db): string {
   return b ? `${b.name} · ${name}` : name;
 }
 
+/** A form row with the wider label this screen needs ("Include in totals", "Initial balance / Principal amount"). */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <View className="min-h-[52px] flex-row items-center border-b border-gray-100 px-4">
-      <Text className="w-36 text-sm text-gray-500">{label}</Text>
-      <View className="flex-1 flex-row items-center justify-end">{children}</View>
-    </View>
+    <FormRow label={label} labelClassName="w-36">
+      {children}
+    </FormRow>
   );
 }
 
@@ -565,7 +561,7 @@ function Pick({ label, value, onPress }: { label: string; value: string; onPress
         <Text numberOfLines={1} className="flex-shrink text-base text-gray-900">
           {value}
         </Text>
-        <Ionicons name="chevron-forward" size={16} color="#9ca3af" style={{ marginLeft: 6 }} />
+        <Chevron style={{ marginLeft: 6 }} />
       </Field>
     </Pressable>
   );

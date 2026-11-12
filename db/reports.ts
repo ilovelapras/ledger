@@ -127,23 +127,3 @@ export function bookRate(db: Db, accountId: number, asOf: string): string | null
   if (Math.sign(base) !== Math.sign(t.native)) return null;
   return impliedRate(Math.abs(t.native), account.currency, Math.abs(base), getSettings(db).baseCurrency);
 }
-
-export interface MonthTotals {
-  month: string; // YYYY-MM
-  income: number;
-  expense: number;
-}
-
-export function monthlyIncomeExpense(db: Db, from: string, to: string): MonthTotals[] {
-  return db.getAllSync<MonthTotals>(
-    `SELECT substr(t.date, 1, 7) AS month,
-            SUM(CASE WHEN a.type = 'income' THEN e.credit - e.debit ELSE 0 END) AS income,
-            SUM(CASE WHEN a.type = 'expense' THEN e.debit - e.credit ELSE 0 END) AS expense
-     FROM entries e
-     JOIN transactions t ON t.id = e.transaction_id
-     JOIN accounts a ON a.id = e.account_id
-     WHERE t.status = 'posted' AND t.date BETWEEN ? AND ? AND a.type IN ('income','expense')
-     GROUP BY month ORDER BY month`,
-    [from, to]
-  );
-}

@@ -7,6 +7,7 @@ import { addPerson, listPeople, type Person } from '../../db/people';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { BottomSheet } from './Sheets';
 import { MM } from './theme';
+import { EmptyText } from '../ui';
 
 /** "owes you $75" / "you owe $20" / "settled". */
 export function owesLabel(p: Pick<Person, 'balance' | 'currency'>): { text: string; color: string } {
@@ -69,7 +70,7 @@ export function PersonSheet({ visible, onClose, onPick }: { visible: boolean; on
             </Pressable>
           );
         })}
-        {people.length === 0 ? <Text className="px-6 py-6 text-center text-sm text-gray-500">Add the friend who paid you back.</Text> : null}
+        {people.length === 0 ? <EmptyText className="px-6 py-6">Add the friend who paid you back.</EmptyText> : null}
       </ScrollView>
     </BottomSheet>
   );
@@ -159,7 +160,7 @@ export function SplitSheet({
             </View>
           );
         })}
-        {people.length === 0 ? <Text className="px-6 py-4 text-center text-sm text-gray-500">Add the friends who share this bill.</Text> : null}
+        {people.length === 0 ? <EmptyText className="px-6 py-4">Add the friends who share this bill.</EmptyText> : null}
         <View className="flex-row items-center justify-between px-4 py-3">
           <Pressable onPress={equally} disabled={!shares.size} hitSlop={6}>
             <Text className="text-sm font-medium" style={{ color: shares.size ? MM.accent : '#d1d5db' }}>

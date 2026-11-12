@@ -17,6 +17,7 @@ import { groupInfo } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount, categoryLabel, PeriodHeader, ScopeTag, usePeriodPrefs } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
+import { EmptyText } from '../../components/ui';
 
 /**
  * Params: id (any money account; a bank account or one of its currencies), cur (currency to show first).
@@ -181,7 +182,7 @@ export default function AccountScreen() {
             </Pressable>
           );
         }}
-        ListEmptyComponent={<Text className="py-10 text-center text-sm text-gray-500">No transactions this month.</Text>}
+        ListEmptyComponent={<EmptyText>No transactions this month.</EmptyText>}
       />
       {isCard ? (
         <Pressable

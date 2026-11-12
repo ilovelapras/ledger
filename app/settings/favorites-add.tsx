@@ -7,6 +7,7 @@ import { listTxRows } from '../../db/stats';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { STAR, TxListItem } from '../../components/mm/Common';
 import { MM } from '../../components/mm/theme';
+import { EmptyText } from '../../components/ui';
 
 /** Favourites → +: pick past transactions to star (newest first, searchable); tap again to unstar. */
 export default function AddFavorites() {
@@ -51,7 +52,7 @@ export default function AddFavorites() {
           </View>
         ))}
         {rows.length === 0 ? (
-          <Text className="px-8 py-12 text-center text-sm text-gray-500">{query.trim() ? 'No transactions match.' : 'No transactions yet.'}</Text>
+          <EmptyText className="px-8 py-12">{query.trim() ? 'No transactions match.' : 'No transactions yet.'}</EmptyText>
         ) : null}
       </ScrollView>
     </View>

@@ -14,6 +14,7 @@ import {
   getCardStatus,
   listBankAccounts,
   listCurrencyRows,
+  pickedAccountId,
   postingAccount,
   setAccountCurrencies,
   getInitialBalance,
@@ -414,6 +415,10 @@ describe('banks and multi-currency bank accounts (schema v5)', () => {
     setAccountCurrencies(db, acct, [{ currency: 'SGD', initial: 500_00 }, { currency: 'USD', initial: 20_00, rate: '1.3' }], '2026-10-20');
     const debit = createMoneyAccount(db, { name: 'Visa Debit', grp: 'debit_card', currency: 'USD', includeInTotals: true, paymentAccountId: acct });
     expect(moneyAccountBalances(db, '2026-10-20').find((b) => b.account.id === debit)).toMatchObject({ native: 20_00, mirrorOf: acct });
+    // Picking the card in a form posts to the bank account's row in the card's currency; other accounts post to themselves.
+    const usdRow = listCurrencyRows(db, acct).find((r) => r.currency === 'USD')!;
+    expect(pickedAccountId(db, listMoneyAccounts(db).find((m) => m.id === debit)!)).toBe(usdRow.id);
+    expect(pickedAccountId(db, usdRow)).toBe(usdRow.id);
     expect(() => removeBank(db, bankId)).toThrow(/accounts under this bank/);
     expect(removeMoneyAccount(db, debit)).toBe('deleted');
     expect(removeMoneyAccount(db, acct)).toBe('deleted');

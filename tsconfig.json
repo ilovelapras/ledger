@@ -2,12 +2,6 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "baseUrl": ".",
-    "paths": {
-      "@/*": [
-        "./*"
-      ]
-    },
     "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
@@ -20,8 +14,7 @@
       "react-native",
       "jest",
       "node"
-    ],
-    "ignoreDeprecations": "6.0"
+    ]
   },
   "include": [
     "**/*.ts",

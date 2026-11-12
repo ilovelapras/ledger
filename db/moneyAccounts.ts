@@ -74,6 +74,15 @@ export function postingAccount(db: Db, id: number, currency?: string): Account |
   return rows.find((r) => r.currency === currency) ?? rows.find((r) => r.currency === a.currency) ?? rows[0] ?? null;
 }
 
+/**
+ * The account an entry posts to when `picked` is chosen in an account picker. A debit card is only a way to
+ * spend from its bank account, so it resolves to that account's row in the card's currency (else its main one).
+ */
+export function pickedAccountId(db: Db, picked: Pick<Account, 'id' | 'grp' | 'payment_account_id' | 'currency'>): number {
+  const bank = picked.grp === 'debit_card' && picked.payment_account_id != null ? postingAccount(db, picked.payment_account_id, picked.currency) : null;
+  return (bank ?? picked).id;
+}
+
 export interface CurrencyInput {
   currency: string;
   /** Initial balance in this currency (natural sign). */

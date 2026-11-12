@@ -24,6 +24,7 @@ import { MM } from '../../components/mm/theme';
 import { DateRangePicker, rangeLabel, type RangeChoice } from '../../components/mm/DateRangePicker';
 import { BottomSheet } from '../../components/mm/Sheets';
 import { shareTextFile } from '../../utils/share';
+import { Chevron, EmptyText } from '../../components/ui';
 
 type View_ = 'daily' | 'calendar' | 'weekly' | 'monthly' | 'summary';
 const TABS: { value: View_; label: string }[] = [
@@ -174,7 +175,7 @@ function DailyView({ period, days, scope }: { period: Period; days: DayTotals[];
       renderItem={({ item }) => (
         <TxListItem row={item} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${item.id}`)} />
       )}
-      ListEmptyComponent={<Empty text="No transactions this month." />}
+      ListEmptyComponent={<EmptyText className="px-6 py-12">No transactions this month.</EmptyText>}
       contentContainerStyle={{ paddingBottom: 96 }}
     />
   );
@@ -397,7 +398,7 @@ function Card({ title, children, onPress }: { title: string; children: React.Rea
     <Pressable onPress={onPress} disabled={!onPress} className="mx-3 mt-3 rounded-xl bg-white p-4">
       <View className="mb-2 flex-row items-center justify-between">
         <Text className="text-base font-semibold text-gray-900">{title}</Text>
-        {onPress ? <Ionicons name="chevron-forward" size={16} color="#9ca3af" /> : null}
+        {onPress ? <Chevron /> : null}
       </View>
       {children}
     </Pressable>
@@ -486,7 +487,7 @@ function SearchView({ query, setQuery, baseCurrency }: { query: string; setQuery
         keyExtractor={(r) => String(r.id)}
         renderSectionHeader={({ section }) => <DayHeader date={section.title} currency={baseCurrency} />}
         renderItem={({ item }) => <TxListItem row={item} baseCurrency={baseCurrency} showScope onPress={() => router.push(`/transaction/${item.id}`)} />}
-        ListEmptyComponent={<Empty text={active ? 'Nothing found.' : 'Type at least 2 letters, or pick a filter.'} />}
+        ListEmptyComponent={<EmptyText className="px-6 py-12">{active ? 'Nothing found.' : 'Type at least 2 letters, or pick a filter.'}</EmptyText>}
         contentContainerStyle={{ paddingBottom: 48 }}
       />
     </View>
@@ -513,8 +514,4 @@ function FilterChip({ label, on, onPress, icon, iconColor = '#374151' }: {
       <Text className="text-sm" style={{ color: on ? '#fff' : '#374151' }}>{label}</Text>
     </Pressable>
   );
-}
-
-function Empty({ text }: { text: string }) {
-  return <Text className="px-6 py-12 text-center text-sm text-gray-500">{text}</Text>;
 }

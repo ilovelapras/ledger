@@ -7,6 +7,7 @@ import { FREQ_LABELS } from '../../domain/recurrence';
 import { deleteRecurrence, listRecurrences, stopRecurrence } from '../../db/recurrences';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { MM } from '../../components/mm/theme';
+import { EmptyText } from '../../components/ui';
 
 const KIND = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' } as const;
 
@@ -52,9 +53,9 @@ export default function RepeatSettings() {
         );
       })}
       {rows.length === 0 ? (
-        <Text className="px-8 py-12 text-center text-sm text-gray-500">
+        <EmptyText className="px-8 py-12">
           No repeating transactions. Tap + to add one (e.g. rent every month), or set Repeat when adding an entry. Each one is recorded automatically on its dates when you open the app.
-        </Text>
+        </EmptyText>
       ) : null}
     </ScrollView>
   );

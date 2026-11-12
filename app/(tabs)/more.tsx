@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
 import { CURRENCIES } from '../../domain/money';
 import { resetAll } from '../../db/backup';
 import { migrate } from '../../db/schema';
@@ -12,8 +10,7 @@ import { ChoiceSheet } from '../../components/mm/Sheets';
 import { MM } from '../../components/mm/theme';
 import { checkForUpdate as fetchUpdate, restartApp, updatesEnabled, versionLabel } from '../../utils/appUpdates';
 import { loadSyncState } from '../../utils/syncState';
-
-type IconName = ComponentProps<typeof Ionicons>['name'];
+import { ListItem, SectionLabel } from '../../components/ui';
 
 export default function More() {
   const db = useDb();
@@ -74,15 +71,15 @@ export default function More() {
   return (
     <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
       <Section title="Settings">
-        <Item icon="pricetags-outline" label="Expense categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'expense' } })} />
-        <Item icon="cash-outline" label="Income categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'income' } })} />
-        <Item icon="pie-chart-outline" label="Budget setting" onPress={() => router.push('/settings/budgets')} />
-        <Item icon="repeat-outline" label="Repeat transaction setting" onPress={() => router.push('/settings/repeat')} />
-        <Item icon="star-outline" label="Favourites" onPress={() => router.push('/settings/favorites')} />
+        <ListItem icon="pricetags-outline" label="Expense categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'expense' } })} />
+        <ListItem icon="cash-outline" label="Income categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'income' } })} />
+        <ListItem icon="pie-chart-outline" label="Budget setting" onPress={() => router.push('/settings/budgets')} />
+        <ListItem icon="repeat-outline" label="Repeat transaction setting" onPress={() => router.push('/settings/repeat')} />
+        <ListItem icon="star-outline" label="Favourites" onPress={() => router.push('/settings/favorites')} />
       </Section>
 
       <Section title="Preferences">
-        <Item
+        <ListItem
           icon="globe-outline"
           label="Main currency"
           value={s.baseCurrency}
@@ -92,20 +89,20 @@ export default function More() {
               : setSheet('currency')
           }
         />
-        <Item icon="calendar-outline" label="Month starts on" value={ordinal(s.monthStartDay)} onPress={() => setSheet('monthStart')} />
-        <Item icon="today-outline" label="Week starts on" value={s.weekStart === 1 ? 'Monday' : 'Sunday'} onPress={() => setSheet('weekStart')} />
+        <ListItem icon="calendar-outline" label="Month starts on" value={ordinal(s.monthStartDay)} onPress={() => setSheet('monthStart')} />
+        <ListItem icon="today-outline" label="Week starts on" value={s.weekStart === 1 ? 'Monday' : 'Sunday'} onPress={() => setSheet('weekStart')} />
       </Section>
 
       <Section title="Data">
-        <Item icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
-        <Item icon="save-outline" label="Backup & restore" onPress={() => router.push('/settings/backup')} />
-        <Item
+        <ListItem icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
+        <ListItem icon="save-outline" label="Backup & restore" onPress={() => router.push('/settings/backup')} />
+        <ListItem
           icon="grid-outline"
           label="Export to spreadsheet"
           sub="Transactions for Excel or Google Sheets"
           onPress={() => router.push('/settings/export')}
         />
-        <Item icon="trash-outline" label="Erase all data" danger onPress={reset} />
+        <ListItem icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>
       <Text className="px-6 pt-2 text-xs text-gray-500">
         {Platform.OS === 'web'
@@ -113,7 +110,7 @@ export default function More() {
           : 'Your data stays on this phone. Back up regularly: reinstalling a sideloaded app can erase it.'}
       </Text>
       <Section title="App">
-        <Item icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
+        <ListItem icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
       </Section>
       <Text className="mt-6 text-center text-xs text-gray-400">{versionLabel()}</Text>
 
@@ -169,24 +166,8 @@ function ordinal(n: number): string {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View className="mt-4">
-      <Text className="px-4 pb-1 text-xs font-semibold uppercase text-gray-500">{title}</Text>
+      <SectionLabel className="px-4 pb-1">{title}</SectionLabel>
       <View className="bg-white">{children}</View>
     </View>
-  );
-}
-
-function Item({ icon, label, sub, value, onPress, danger }: { icon: IconName; label: string; sub?: string; value?: string; onPress: () => void; danger?: boolean }) {
-  return (
-    <Pressable onPress={onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
-      <Ionicons name={icon} size={20} color={danger ? MM.expense : '#374151'} />
-      <View className="ml-3 flex-1">
-        <Text className="text-[15px]" style={{ color: danger ? MM.expense : '#111827' }}>
-          {label}
-        </Text>
-        {sub ? <Text className="text-xs text-gray-500">{sub}</Text> : null}
-      </View>
-      {value ? <Text className="mr-1 text-sm text-gray-500">{value}</Text> : null}
-      <Ionicons name="chevron-forward" size={16} color="#9ca3af" />
-    </Pressable>
   );
 }

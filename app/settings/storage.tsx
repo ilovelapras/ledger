@@ -6,6 +6,7 @@ import { useSync, useSyncStatus } from '../../hooks/useSync';
 import { isGoogleConfigured, signOutOfGoogle } from '../../utils/googleAuth';
 import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
 import { MM } from '../../components/mm/theme';
+import { ListItem, SectionLabel } from '../../components/ui';
 
 export default function StorageSettings() {
   const sync = useSync();
@@ -46,7 +47,7 @@ export default function StorageSettings() {
 
   return (
     <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
-      <Text className="px-4 pb-1 pt-4 text-xs font-semibold uppercase text-gray-500">Where your data is stored</Text>
+      <SectionLabel>Where your data is stored</SectionLabel>
       <View className="bg-white">
         <Option
           icon="phone-portrait-outline"
@@ -78,12 +79,12 @@ export default function StorageSettings() {
 
       {onDrive ? (
         <>
-          <Text className="px-4 pb-1 pt-6 text-xs font-semibold uppercase text-gray-500">Google Drive</Text>
+          <SectionLabel className="px-4 pb-1 pt-6">Google Drive</SectionLabel>
           <View className="bg-white">
             <Row label="Account" value={state.email ?? '—'} />
             <Row label="Last synced" value={state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleString() : 'Not yet'} />
-            <Action label="Sync now" icon="sync-outline" busy={busy} onPress={syncNowPressed} />
-            <Action label="Use a different Google account" icon="swap-horizontal-outline" busy={signingIn} onPress={connect} />
+            <ListItem label="Sync now" icon="sync-outline" busy={busy} onPress={syncNowPressed} />
+            <ListItem label="Use a different Google account" icon="swap-horizontal-outline" busy={signingIn} onPress={connect} />
           </View>
           {error ? <Text className="px-4 pt-3 text-xs" style={{ color: MM.expense }}>{`Last sync failed: ${error}`}</Text> : null}
           <Text className="px-4 pt-3 text-xs text-gray-500">
@@ -116,15 +117,5 @@ function Row({ label, value }: { label: string; value: string }) {
         {value}
       </Text>
     </View>
-  );
-}
-
-function Action({ label, icon, busy, onPress }: { label: string; icon: React.ComponentProps<typeof Ionicons>['name']; busy: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={busy ? undefined : onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
-      <Ionicons name={icon} size={20} color="#374151" />
-      <Text className="ml-3 flex-1 text-[15px] text-gray-900">{label}</Text>
-      {busy ? <ActivityIndicator /> : <Ionicons name="chevron-forward" size={16} color="#9ca3af" />}
-    </Pressable>
   );
 }
