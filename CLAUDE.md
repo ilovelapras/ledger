@@ -348,6 +348,24 @@ on the iPhone web app too) = `gmail.readonly` consent (restricted scope: unverif
 email alerts on. **Broker/exchange APIs** = the user creates a read-only key/token in the provider's portal and pastes it in;
 SecureStore only. **iPhone native only**: Shortcuts automations (Message / Wallet transaction triggers; not verified yet) → `ledger://import`.
 
+**The user's providers (2026-11-12)** and the route for each:
+- Banks (no API; Android notification listener + email alerts; PDF statements as backup). The user must lower the alert thresholds:
+  **DBS/POSB** digibank → More → App & Security Settings → Manage Notifications (card alerts default S$500, transfers S$100;
+  push/email/SMS). **OCBC** app → More → Profile & app settings → Manage notifications → Card transactions → threshold (can be
+  S$0.01; push + email once push is registered). **Standard Chartered**: no SMS since 2021, email and/or push via SC Mobile
+  (enable Inbox Notifications in SC Mobile); card threshold default S$500, changed in Online Banking. **MariBank** app → Me →
+  General Settings → Personal Banking Notifications → Product Transaction Alerts (card ≥ S$100, savings outgoing ≥ S$0.01 by
+  default). Unknown until samples: whether pushes carry amount + merchant (some "secure" pushes may not) and whether money *in* is alerted.
+- Brokers with an API: **moomoo** (OAuth 2.1 + PKCE, scope `trade:read` = assets, positions, orders, fills: read-only, browser
+  consent like Google; or AppKey + private key), **Longbridge** (OAuth 2.0, or legacy app key/secret + access token that expires
+  after 90 days; positions, balance, cash flow; free), **IBKR** (Flex Web Service token + query id, read-only), **uSmart** (Open API
+  for customers with assets, apply on their site; SG endpoints e.g. `/asset-center-sg/open-api/stock-holding`), **IG** (REST API key
+  from a live account; login needs username + password + key, i.e. Ledger would hold the IG password: ask first; IG Markets is a
+  separate mobile-only platform from IG Trading, API access likely IG Trading only — confirm with IG).
+- No API: **Syfe** (monthly PDF statement in the app: month-end holdings + all executed transactions → PDF import),
+  **Chocolate Finance** (nothing found → "Update balance").
+- Only one device needs to fetch: results are transactions in the books, which reach the other phone through Drive sync.
+
 ## Next Steps
 **Shipped (2026-11-07): the review fixes** — `eas update` group 95c8bb47-9ca4-4aa2-a3a9-31b078142e2d (runtime 1.2.0, Android + iOS),
 web deployed (version c4737f17), `main` pushed. The user applies it with More → Check for updates → Restart; after that the
