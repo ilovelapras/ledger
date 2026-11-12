@@ -47,6 +47,39 @@ describe('import inbox', () => {
     expect(addCandidates(db, [bus, { ...bus }])).toBe(2);
   });
 
+  it('keeps two same-amount purchases apart unless they really are one', () => {
+    const { db } = setup();
+    const ocbc = (text: string, source: Candidate['source'] = 'notification') =>
+      parseAlert(text, { source, sender: source === 'email' ? 'notifications@ocbc.com' : 'com.ocbc.mobile', today: TODAY })!;
+    const lunch = (time: string) => ocbc(`Your OCBC card ending 4321 was charged SGD 5.00 at KOUFU on 27 Oct 2026 ${time}.`);
+    // Same alert twice: one item. A second lunch at the same stall later that day: two.
+    expect(addCandidates(db, [lunch('12:05')])).toBe(1);
+    expect(addCandidates(db, [lunch('12:05')])).toBe(0);
+    expect(addCandidates(db, [lunch('18:40')])).toBe(1);
+    // Emails of S$5.00 at another shop, the same day and two days later: other purchases, not the lunches' emails.
+    expect(addCandidates(db, [ocbc('Your OCBC card ending 4321 was charged SGD 5.00 at STARBUCKS on 27 Oct 2026.', 'email')])).toBe(1);
+    expect(addCandidates(db, [ocbc('Your OCBC card ending 4321 was charged SGD 5.00 at KOUFU on 29 Oct 2026.', 'email')])).toBe(1);
+    // The statement line of the first lunch, posted three days later: the same purchase.
+    expect(addCandidates(db, [{ ...lunch('12:05'), source: 'pdf', date: '2026-10-30', time: null }])).toBe(0);
+    expect(countPending(db)).toBe(4);
+  });
+
+  it('merges a Google Wallet tap with the bank’s alert for it, but not two taps', () => {
+    const { db } = setup();
+    const wallet = (merchant: string, today: string) =>
+      parseAlert(`${merchant}\nSGD12.40 with Cashback debit card ••7777`, { source: 'notification', sender: 'com.google.android.apps.walletnfcrel', today })!;
+    expect(addCandidates(db, [wallet('IDATEN UDON - GENEO', '2026-10-31')])).toBe(1);
+    const sc = parseAlert('StanChart\nThank you for charging +SGD 12.40 to yr debit card ****7777 on 31-Oct-2612:31 PM at IDATEN UDON - GENEO.', {
+      source: 'notification', sender: 'SC Mobile Singapore', today: TODAY,
+    })!;
+    expect(addCandidates(db, [sc])).toBe(0);
+    const [item] = listPending(db);
+    expect(item).toMatchObject({ time: '12:31', account_hint: '7777' });
+    // Another tap of the same amount the next day is another purchase.
+    expect(addCandidates(db, [wallet('IDATEN UDON - GENEO', '2026-11-01')])).toBe(1);
+    expect(countPending(db)).toBe(2);
+  });
+
   it('suggests well-known categories, then learns account, category and scope from what the user adds', () => {
     const { db, card } = setup();
     addCandidates(db, [grab()]);

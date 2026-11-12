@@ -1,6 +1,6 @@
 import { parseAlert } from '../importing/alerts';
 import { findDate, findTime, withYear } from '../importing/dates';
-import { fingerprints } from '../importing/match';
+import { fingerprints, sameMerchant } from '../importing/match';
 import { knownCategory, looksLikeTransfer, merchantKey, merchantLabel } from '../importing/merchant';
 
 const TODAY = '2026-11-01';
@@ -125,6 +125,23 @@ describe('merchants', () => {
     expect(knownCategory('FWD SINGAPORE - D2C GI')).toBe('Insurance');
     expect(looksLikeTransfer('PAYMENT - THANK YOU')).toBe(true);
     expect(looksLikeTransfer('NTUC FAIRPRICE')).toBe(false);
+  });
+
+  it('compares merchant names the way different sources print them', () => {
+    expect(sameMerchant('SINKEECHICKENRICE-PGP', 'SIN KEE CHICKEN RICE')).toBe(true);
+    expect(sameMerchant('IDATEN UDON - GENEO', 'IDATEN UDON SINGAPORE SG')).toBe(true);
+    expect(sameMerchant('GRAB*FOOD', 'GRAB FOOD SINGAPORE')).toBe(true);
+    expect(sameMerchant('KOUFU PTE LTD', 'STARBUCKS VIVOCITY')).toBe(false);
+    expect(sameMerchant('SINGAPORE AIRLINES', 'SINGAPORE POOLS')).toBe(false);
+    expect(sameMerchant('', 'STARBUCKS')).toBe(true);
+  });
+
+  it('tells two purchases at different times apart, but not the same alert seen twice', () => {
+    const lunch = alert('Your OCBC card ending 4321 was charged SGD 5.00 at KOUFU on 30 Oct 2026 12:05.')!;
+    expect(lunch.time).toBe('12:05');
+    const [first] = fingerprints([lunch]);
+    expect(fingerprints([{ ...lunch }])[0]).toBe(first);
+    expect(fingerprints([{ ...lunch, time: '12:40' }])[0]).not.toBe(first);
   });
 
   it('numbers identical lines so both are kept', () => {

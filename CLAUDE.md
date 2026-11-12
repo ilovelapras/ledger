@@ -297,11 +297,18 @@ Platform files (`*.web.ts(x)`) replace the native pieces; everything else is sha
 - Native only: iPhone Shortcuts import (`ledger://` deep links can't open a home-screen web app; Android doesn't have it either).
 
 ## Automatic capture (import inbox) — plan `~/.claude/plans/twinkly-humming-cocoa.md`
-Every source → `Candidate` → `addCandidates` (`db/imports.ts`; same fingerprint skipped, the same transaction from another
-source within ±3 days merged) → inbox → `confirmItems` (form values → `formToEntries` → `createTransaction`) or the entry form
+Every source → `Candidate` → `addCandidates` (`db/imports.ts`; dedupe below) → inbox → `confirmItems` (form values → `formToEntries` → `createTransaction`) or the entry form
 (`transaction/new?importId=&choice=`, `markAdded` on save). Nothing is booked without the user. Suggestions: account from
 `import_links`, category from `import_rules`, else `knownCategory`; card "PAYMENT - THANK YOU" → transfer from the card's bank.
 `listPending` flags a posted transaction on the same account/amount within ±3 days (`matchId`). Old handled items purged after 90 days.
+**Dedupe (2026-11-13; rule: when unsure keep both, never drop silently):**
+- Exact repeat: `fingerprint` (bank, card digits, date, **time**, direction, currency, amount, merchant key, batch occurrence).
+- Same purchase reported another way: `nearTwin` merges into the existing item (fills blanks) when it comes from another
+  source, or another app (`bank IS NOT ?`: a Google Wallet tap has no bank), with the same amount/currency/direction and a
+  compatible bank/card. The window is ±1 day (`LIVE_MATCH_DAYS`), or ±3 (`MATCH_DAYS`) when a PDF statement line is involved.
+  The merchants must look alike (`sameMerchant` in `domain/importing/match.ts`).
+- Known residual (would need a "sources seen" column): two same-merchant, same-amount, same-day spends where the email
+  arrives for both but the push for only one → the 2nd email merges into the 1st item.
 - Opt-in: features live in `utils/capture.ts` `CAPTURE_FEATURES` (key, title, description, needs, `available()`, `enable()`);
   per-phone `capture_<key>` + `capture_offered` settings (`db/capture.ts`), kept across restore/pull (`DEVICE_SETTING_PREFIX`).
   A new feature added there is offered once (setup screen), then lives under the Trans. tab's tray icon (Import transactions). Paste needs no opt-in.
@@ -316,9 +323,9 @@ source within ±3 days merged) → inbox → `confirmItems` (form values → `fo
       (`ownAccountNamed` in `db/imports.ts`, transfer wording required); insurers → Insurance. 170 tests.
 - [ ] Phase 2 (native, new APK 1.3.0): Android notification listener (local Expo module) + PDF statements (pdf.js; per-bank parsers
       from the user's real statements in git-ignored `fixtures-private/`, anonymised fixtures committed). Listener: pass
-      `title + '\n' + text` with `sender` = package name. Still to settle: a Google Wallet tap and the bank's own alert for the
-      same spend are both `source = 'notification'`, but `nearTwin` only merges across different sources → give Wallet its own
-      source (or compare senders). Samples still missing: MariBank, money received (PayNow in, salary), DBS card spend.
+      `title + '\n' + text` with `sender` = package name; when the text has no time (Google Wallet) pass the notification's own
+      time (`when`) as `time`, so two same-amount taps on one day stay two; skip re-posted notifications by Android's key.
+      Samples still missing: MariBank, money received (PayNow in, salary), DBS card spend.
       Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
 - [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
 

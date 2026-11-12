@@ -6,13 +6,17 @@ const NOISE = new Set([
   'nets', 'visa', 'mastercard', 'debit', 'credit', 'card', 'pos', 'purchase', 'txn', 'transaction', 'ref', 'trf', 'sin',
 ]);
 
-export function merchantKey(description: string): string {
-  const words = description
+/** The words of a merchant name that identify it (no numbers, no "PTE LTD SINGAPORE SG"). */
+export function merchantWords(description: string): string[] {
+  return description
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .split(' ')
     .filter((w) => w.length > 1 && !/\d/.test(w) && !NOISE.has(w));
-  return words.slice(0, 3).join(' ');
+}
+
+export function merchantKey(description: string): string {
+  return merchantWords(description).slice(0, 3).join(' ');
 }
 
 /** Shorter, nicer note for the transaction: "GRAB*FOOD 1234 SINGAPORE SG" → "Grab Food". */

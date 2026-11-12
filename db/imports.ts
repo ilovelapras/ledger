@@ -2,7 +2,7 @@
 // dismisses them. Adding goes through the same form → posting path as the entry form, so every entry balances.
 
 import { SG_BANKS, SG_INVESTMENTS } from '../domain/banks';
-import { MATCH_DAYS, fingerprints, shiftDate } from '../domain/importing/match';
+import { LIVE_MATCH_DAYS, MATCH_DAYS, fingerprints, sameMerchant, shiftDate } from '../domain/importing/match';
 import { knownCategory, looksLikeTransfer, merchantKey, merchantLabel } from '../domain/importing/merchant';
 import type { Candidate, ImportSource } from '../domain/importing/types';
 import { toDecimalString } from '../domain/money';
@@ -86,20 +86,27 @@ export function addCandidates(db: Db, candidates: Candidate[]): number {
   return added;
 }
 
-/** The same transaction already reported by another source (alert vs email vs statement), a few days apart. */
+/**
+ * The same transaction already reported another way: another source (alert vs email vs statement), or another app on
+ * the phone (a Google Wallet tap, which names no bank, vs the bank's own alert). Two reports from one source and bank
+ * are two purchases. Live reports match within a day, a statement line within a few (it posts later). The merchant
+ * names must look alike: two S$5 lunches at different stalls stay two items.
+ */
 function nearTwin(db: Db, c: Candidate): number | null {
-  const row = db.getFirstSync<{ id: number }>(
-    `SELECT id FROM import_items
-     WHERE source <> ? AND amount = ? AND currency = ? AND direction = ? AND date BETWEEN ? AND ?
+  const rows = db.getAllSync<{ id: number; description: string }>(
+    `SELECT id, description FROM import_items
+     WHERE (source <> ? OR bank IS NOT ?) AND amount = ? AND currency = ? AND direction = ? AND date BETWEEN ? AND ?
+       AND ABS(julianday(date) - julianday(?)) <= CASE WHEN source = 'pdf' OR ? = 'pdf' THEN ? ELSE ? END
        AND (bank IS NULL OR ? IS NULL OR bank = ?)
        AND (account_hint IS NULL OR ? IS NULL OR account_hint = ?)
-     ORDER BY ABS(julianday(date) - julianday(?)) LIMIT 1`,
+     ORDER BY ABS(julianday(date) - julianday(?)), id`,
     [
-      c.source, c.amount, c.currency, c.direction, shiftDate(c.date, -MATCH_DAYS), shiftDate(c.date, MATCH_DAYS),
+      c.source, c.bank, c.amount, c.currency, c.direction, shiftDate(c.date, -MATCH_DAYS), shiftDate(c.date, MATCH_DAYS),
+      c.date, c.source, MATCH_DAYS, LIVE_MATCH_DAYS,
       c.bank, c.bank, c.accountHint, c.accountHint, c.date,
     ]
   );
-  return row?.id ?? null;
+  return rows.find((r) => sameMerchant(r.description, c.description))?.id ?? null;
 }
 
 export function countPending(db: Db): number {
