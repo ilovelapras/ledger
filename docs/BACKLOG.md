@@ -7,15 +7,16 @@ Status: **done**, **part** (started; what remains is stated), **open**, **decide
 
 ## Start here (next session)
 
-The work of 2026-11-13 is in the working tree: **not committed, not pushed, not released.**
+The work of 2026-11-13 is committed and pushed to `main` (c0f14c6) but **not released** (no web deploy, no
+`eas update` yet).
 
-1. Look over the changes: `git status`, `git diff --stat`.
+1. Look over the changes: `git show --stat c0f14c6`.
 2. Check the screens that now use `components/ui/` on a phone or in the web build (`npm run preview`). The change
    was meant to look identical; it was verified by type-check, tests and a web export, **not by eye**. Screens to open:
    More, Data storage, Backup & restore, Add/Edit account, Add bank, new entry (Save button and footer), onboarding,
    import setup and inbox, Stats (empty states), a category drill-down, Favourites, Repeat.
-3. Commit on a branch, merge to `main`, push. The first push runs the new CI workflow: confirm it goes green on
-   GitHub → Actions → "CI" (it has never run yet).
+3. Confirm the first run of the new CI workflow went green: GitHub → Actions → "CI" (the `gh` CLI is not installed
+   on this PC).
 4. `npm run release -- "shared UI primitives, cleanup"` ships it (no native change: no new APK needed).
 5. Then pick the next item below. Suggested order: S2 lint → U1/U2/U3 colour tokens → S4 split the big screens →
    U5/U8 import inbox and Connections screen.

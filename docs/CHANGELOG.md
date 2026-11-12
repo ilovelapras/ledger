@@ -74,7 +74,7 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       Web deployed 2026-11-10 (Worker version 86f98362, build 2026-11-09T16:48:46Z); no `eas update` (no Android-visible change).
 - [x] Session 2026-11-12: one-command shipping, `npm run release` / `npm run build:apk` (`scripts/release.mjs`, see Shipping updates);
       tag `apk-1.2.0` on 80029ab (the commit APK 1.2.0 and the `.ipa` were built from)
-- [x] Session 2026-11-13 (repo review; **not committed, not released**: see "Start here" in `docs/BACKLOG.md`): `README.md`;
+- [x] Session 2026-11-13 (repo review; pushed to `main` as c0f14c6, **not released**: see "Start here" in `docs/BACKLOG.md`): `README.md`;
       `CLAUDE.md` split into `docs/` (rules and a map stay in `CLAUDE.md`); CI workflow `.github/workflows/ci.yml` (type-check +
       tests on push to `main` and on pull requests); shared UI primitives in `components/ui/` used by 19 files, no visual change
       intended; `pickedAccountId` replaces the debit-card rule duplicated in the entry form and the import inbox; unreferenced v1
