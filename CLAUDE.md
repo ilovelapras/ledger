@@ -327,6 +327,27 @@ inbox (which brings in individual transactions). Not started; plan before buildi
 - Where it runs: on launch / pull-to-refresh on the phone (no server, stays free); some APIs need CORS-free native fetch (no web).
 - Fallback where no API exists: statement/alert import (Phase 2) or a quick "Update balance" entry on the account page.
 
+**Research 2026-11-12** (web sources; re-check before building). An app can't read another app's data (Android/iOS sandbox); the
+routes are: their notifications, their emails, or the provider's own API with a key the user creates.
+| Provider | Route for a personal app | Notes |
+|---|---|---|
+| DBS/POSB, OCBC, UOB (banks) | none (APIs are corporate: DBS RAPID, OCBC, UOB Infinity) | use notifications / email / PDF statements |
+| SGFinDex (banks, CDP, CPF, HDB, insurers) | not possible | consumer must integrate Singpass (ACRA-registered entity + GovTech approval); month-end balances only, no transactions |
+| Aggregators (Finverse etc.) | not free | business contract, per-connection/transaction fees |
+| IBKR | Flex Web Service: token (6 h–1 y expiry) + query id; SendRequest → GetStatement | read-only by design; positions, trades, cash; best fit |
+| Tiger Brokers | OpenAPI: funded account → activate in Developer Center → tiger_id + private key (or OAuth2) | key can trade: store with care |
+| moomoo | OpenAPI: complete API questionnaire + agreements; REST or the OpenD gateway | positions, funds, cash logs, deals; check auth details |
+| Coinhako | public API in beta; key by emailing hello@coinhako.com; ECDSA-signed requests | balances, wallets, deposits/withdrawals |
+| Other crypto exchanges | read-only API keys are common | read-only scope only, never withdrawal |
+| Syfe, StashAway, Endowus, Chocolate Finance, GXS | no public API found | "Update balance" or statement/email import |
+| Apple FinanceKit | not possible | Apple Card (US) only, needs the paid account + entitlement |
+Permissions/requirements per route: **Android notifications** = Ledger needs Notification access (Settings toggle; a sideloaded APK
+first needs App info → ⋮ → Allow restricted settings, Android 13+), battery optimisation off for Ledger, and each bank app's
+transaction push alerts on (Android 15 hides OTP notifications from untrusted listeners: fine, we don't want them). **Gmail** (works
+on the iPhone web app too) = `gmail.readonly` consent (restricted scope: unverified-app warning, ≤ 100 users, fine) + the bank's
+email alerts on. **Broker/exchange APIs** = the user creates a read-only key/token in the provider's portal and pastes it in;
+SecureStore only. **iPhone native only**: Shortcuts automations (Message / Wallet transaction triggers; not verified yet) → `ledger://import`.
+
 ## Next Steps
 **Shipped (2026-11-07): the review fixes** — `eas update` group 95c8bb47-9ca4-4aa2-a3a9-31b078142e2d (runtime 1.2.0, Android + iOS),
 web deployed (version c4737f17), `main` pushed. The user applies it with More → Check for updates → Restart; after that the
