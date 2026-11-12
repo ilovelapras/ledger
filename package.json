@@ -59,7 +59,9 @@
     "deploy:web": "npm run build:web && wrangler deploy",
     "postinstall": "patch-package",
     "deploy": "npm run build:web && wrangler deploy",
-    "preview": "npm run build:web && wrangler dev"
+    "preview": "npm run build:web && wrangler dev",
+    "release": "node scripts/release.mjs",
+    "build:apk": "node scripts/release.mjs apk"
   },
   "private": true,
   "jest": {

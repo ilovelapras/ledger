@@ -251,7 +251,10 @@ app/
       (onboarding, dialogs, update check + restart, photo pick/save/reload/cleanup, backup download, sign-in redirect + resume +
       cancel + stray return, back arrow). **Web sign-in needs the user's one-time Google Cloud + Worker secret steps.**
       Web deployed 2026-11-10 (Worker version 86f98362, build 2026-11-09T16:48:46Z); no `eas update` (no Android-visible change).
-- [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen)
+- [x] Session 2026-11-12: one-command shipping, `npm run release` / `npm run build:apk` (`scripts/release.mjs`, see Shipping updates);
+      tag `apk-1.2.0` on 80029ab (the commit APK 1.2.0 and the `.ipa` were built from)
+- [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
+      receipt photo, Back up now → Files, keyboard + keypad bottom row
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the
@@ -332,7 +335,7 @@ Passcode row is gone from More and Ledger opens without a PIN. If it seems missi
 **Next (2026-11-01):** release 1.2.0 (see Progress), together with automatic capture Phase 2 if the user's samples arrive first.
 Then: automatic balances from bank / investment app APIs (see "Next: automatic balances…" under Automatic capture).
 Still open from before: native iPhone app (see "iPhone native app (free)"): user installs the `.ipa` via SideStore → note the
-bundle id SideStore shows → iOS OAuth client → build with Drive sync. Then `npm run release` (step 1), security fixes (step 6, done 2026-11-07).
+bundle id SideStore shows → iOS OAuth client → build with Drive sync. (On hold since web parity: it only adds Shortcuts import.)
 
 **Decision (2026-10-22): free / most economical for both platforms — personal app.** No Apple Developer Program ($99/yr), no
 paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status found on 2026-10-22: Google Drive sync is **off**
@@ -340,10 +343,8 @@ paid services. Android = APK + `eas update`; iPhone = the web app (PWA). Status 
 manual More → Backup works on both (Android share sheet → Drive app; iPhone download → Files / iCloud Drive). The phone was on
 APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and updates work. (Drive is now on: see Round 5.)
 
-1. **Easy, frequent updates (free) — partly done:**
-   - Done: More tab "Ledger 1.1.0 · update <date>" + **Check for updates** (see Shipping updates).
-   - To do: `npm run release -- "message"`: `npm test` + `npx tsc --noEmit`, then `npm run deploy:web` (iPhone) and
-     `npx eas-cli update --channel preview --environment preview -m "…" --non-interactive` (Android). JS-only changes need no APK.
+1. **Easy, frequent updates (free) — done 2026-11-12:** More → Check for updates, and `npm run release` / `npm run build:apk`
+   (see Shipping updates).
    - Optional: GitHub Actions on push to `main` running the same (secrets `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN`; free).
 2. **Google Drive sync on Android — done 2026-10-23** (steps kept for reference, e.g. a new keystore or a native iOS client):
    1. expo.dev → project ledger → Credentials → Android → `com.ilovelapras.ledger` → copy the keystore **SHA-1**.
@@ -399,16 +400,26 @@ APK 1.0.0 (runtime 1.0.0), so 1.1.0 updates never reached it; now on 1.1.0 and u
   Sign-in verified on Android; account switching not yet tested on a phone.
 
 ## Shipping updates (how the user gets changes)
-**The user updates the Android app themselves: More → Check for updates → Restart.** After every code change:
-1. `npm test` + `npx tsc --noEmit`, commit.
-2. Android: `npx eas-cli update --channel preview --environment preview -m "…" --non-interactive` (JS/config only; no APK).
-3. iPhone web app: `npm run deploy:web` (it updates itself on the next open; the home-screen icon only changes after re-adding it).
-4. Tell the user: "Update ready: More → Check for updates → Restart" (and to reopen the iPhone web app).
+**The user updates the Android app themselves: More → Check for updates → Restart.**
+**Claude: ship every finished change with `npm run release`, never by running the steps by hand** (user's request, 2026-11-12).
+1. Commit on `main` (merge the branch first), then `npm run release -- "what changed"` (`scripts/release.mjs`). It stops if:
+   not on `main`, uncommitted changes, behind `origin/main`, not signed in (Expo → user runs `! npx eas-cli login`; Cloudflare →
+   `! npx wrangler login`), `npm test` / `tsc` fail, or a change needs a new APK (step 2). Then it runs `npm run deploy:web` →
+   `eas update` (channel `preview`, runtime = `expo.version`, Android + sideloaded iPhone) → annotated tag `release-YYYYMMDD-HHMM`
+   (message, web version id, update group: no need to note those ids here by hand) → pushes `main` + tags.
+   `--dry-run` = checks only. `--web-only` / `--app-only` = one side (a web-only fix needs no `eas update`).
+2. Native check: compares HEAD with tag `apk-<expo.version>`, the commit the installed APK was built from (`apk-1.2.0` = 80029ab).
+   Flags: new/changed packages with native code (lockfile versions; `node_modules/<pkg>` has android/ios, a podspec or
+   expo-module.config.json), new/changed `app.json` settings outside `extra`/`web` (removals are fine), changed icon/splash files,
+   patches touching android/ios. An update needing native code the APK lacks can crash it on open. If flagged: bump
+   `expo.version`, commit, `npm run build:apk` (EAS build `--wait`, then tags `apk-<version>` + pushes it) and the iOS workflow,
+   then release. Pass `--native-ok` only after checking every flagged item is JS-only.
+3. Tell the user: "Update ready: More → Check for updates → Restart" (and to reopen the iPhone web app).
 - Check for updates (`app/(tabs)/more.tsx`, expo-updates `checkForUpdateAsync` / `fetchUpdateAsync` / `reloadAsync`) says
   "Up to date" or offers Restart; the line under More shows "Ledger 1.1.0 · update <date>" or "· built-in" (the APK's own code).
   Without the button an update only applies on the second launch after it was downloaded (force stop → open, twice).
 - Updates only reach an APK with the same runtime (= `expo.version`: 1.2.0 since 2026-11-02, SDK 58). Native changes (new module/plugin, icon, splash,
-  permissions) → bump `expo.version`, build a new APK (`npx eas-cli build -p android --profile preview`), user installs it **over**
+  permissions) → bump `expo.version`, build a new APK (`npm run build:apk`), user installs it **over**
   the old one (never uninstall: that erases the data). An APK at an older version gets no updates at all.
 - If the user says an update "isn't there": check Settings → Apps → Ledger version / the More footer line, not the features
   (OTA features look the same on old and new APKs).
@@ -475,6 +486,7 @@ cd C:\Users\loois\ledger
 npm test                 # domain + database tests
 npx tsc --noEmit         # type-check
 npx expo start --clear   # scan the QR code with Expo Go (iPhone camera / Android Expo Go app)
-npx eas-cli build -p android --profile preview   # installable APK (free tier: 15 Android builds)
-npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare (wrangler deploy)
+npm run release -- "what changed"   # ship: checks + web deploy + eas update + tag (see Shipping updates)
+npm run build:apk        # new APK after a native change (bump expo.version first; free tier: 15 Android builds)
+npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare (wrangler deploy); release runs it
 ```
