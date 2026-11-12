@@ -384,7 +384,11 @@ SecureStore only. **iPhone native only**: Shortcuts automations (Message / Walle
 - **Google Wallet**: no API to read a user's payments (the Wallet API issues passes; transaction APIs are for payment partners).
   But after each phone tap it posts a notification with merchant, amount and card (a few minutes later, silent) → the same
   notification listener, one parser for every card in Wallet; card → account via `import_links`; the bank's own alert for the same
-  spend is merged (±3 days). Only phone taps (not physical card, online, PayNow); may show a pre-auth amount (hotel, fuel).
+  spend is merged (`nearTwin`, ±1 day). Only phone taps (not physical card, online, PayNow); may show a pre-auth amount (hotel, fuel).
+  Wallet's detail screen (exact time, Google's virtual card number, transaction ID) can't be read: app sandbox. **Never use an
+  Accessibility service** to read other apps: OCBC, DBS and UOB block their apps while a sideloaded app holds Accessibility
+  (anti-malware since 2023). Use the notification's own time; the listener should log all notification extras once, in case
+  Wallet puts the transaction ID there (a perfect dedupe key).
 - Only one device needs to fetch: results are transactions in the books, which reach the other phone through Drive sync.
 
 ## Next Steps
