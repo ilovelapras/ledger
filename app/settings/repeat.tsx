@@ -6,8 +6,8 @@ import { displayDate } from '../../domain/dates';
 import { FREQ_LABELS } from '../../domain/recurrence';
 import { deleteRecurrence, listRecurrences, stopRecurrence } from '../../db/recurrences';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { MM } from '../../components/mm/theme';
 import { EmptyText } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 const KIND = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' } as const;
 
@@ -23,12 +23,12 @@ export default function RepeatSettings() {
     ]);
 
   return (
-    <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
       <Stack.Screen
         options={{
           headerRight: () => (
             <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { purpose: 'repeat' } })} hitSlop={10} className="px-2" accessibilityLabel="Add repeat transaction">
-              <Ionicons name="add" size={26} color="#111827" />
+              <Ionicons name="add" size={26} color={colors.ink} />
             </Pressable>
           ),
         }}
@@ -36,17 +36,17 @@ export default function RepeatSettings() {
       {rows.map((r) => {
         const title = r.description || KIND[r.kind];
         return (
-          <Pressable key={r.id} onPress={() => manage(r.id, !!r.active, title)} className="border-b border-gray-100 bg-white px-4 py-3 active:bg-gray-50">
+          <Pressable key={r.id} onPress={() => manage(r.id, !!r.active, title)} className="border-b border-hairline bg-surface px-4 py-3 active:bg-surface-2">
             <View className="flex-row items-center justify-between">
-              <Text className={`text-[15px] ${r.active ? 'text-gray-900' : 'text-gray-400'}`}>{title}</Text>
-              <Text className="text-[15px]" style={{ color: r.kind === 'receipt' ? MM.income : r.kind === 'payment' ? MM.expense : MM.transfer }}>
+              <Text className={`text-[15px] ${r.active ? 'text-ink' : 'text-muted'}`}>{title}</Text>
+              <Text className="text-[15px]" style={{ color: r.kind === 'receipt' ? colors.income : r.kind === 'payment' ? colors.expense : colors.transfer }}>
                 {r.amount}
               </Text>
             </View>
-            <Text className="mt-0.5 text-xs text-gray-500">
+            <Text className="mt-0.5 text-xs text-muted">
               {`${KIND[r.kind]} · ${FREQ_LABELS[r.freq]} · from ${displayDate(r.start_date)}${r.end_date ? ` to ${displayDate(r.end_date)}` : ''}`}
             </Text>
-            <Text className="text-xs" style={{ color: r.next_date ? MM.income : MM.muted }}>
+            <Text className="text-xs" style={{ color: r.next_date ? colors.income : colors.muted }}>
               {r.next_date ? `Next: ${displayDate(r.next_date)}` : 'Stopped'}
             </Text>
           </Pressable>

@@ -8,8 +8,8 @@ import { isCaptureOn, markCaptureOffered, setCaptureOn } from '../../db/capture'
 import { addCandidates, countPending } from '../../db/imports';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { availableCapture, type CaptureFeature } from '../../utils/capture';
-import { MM } from '../../components/mm/theme';
 import { Chevron, SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 const SHORTCUT_URL = 'ledger://import?source=shortcut&text=';
 
@@ -44,30 +44,30 @@ export default function ImportSetup() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <Pressable onPress={() => router.push('/import')} className="mt-4 flex-row items-center bg-white px-4 py-3.5 active:bg-gray-50">
-        <Ionicons name="file-tray-full-outline" size={20} color="#374151" />
-        <Text className="ml-3 flex-1 text-[15px] text-gray-900">Inbox</Text>
-        <Text className="mr-1 text-sm text-gray-500">{pending ? `${pending} to review` : 'Empty'}</Text>
+    <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <Pressable onPress={() => router.push('/import')} className="mt-4 flex-row items-center bg-surface px-4 py-3.5 active:bg-surface-2">
+        <Ionicons name="file-tray-full-outline" size={20} color={colors.ink2} />
+        <Text className="ml-3 flex-1 text-[15px] text-ink">Inbox</Text>
+        <Text className="mr-1 text-sm text-muted">{pending ? `${pending} to review` : 'Empty'}</Text>
         <Chevron />
       </Pressable>
 
       <Section title="Automatic import on this phone">
         {features.length ? (
           features.map((f) => (
-            <View key={f.key} className="mb-2 rounded-xl bg-white p-4">
+            <View key={f.key} className="mb-2 rounded-xl bg-surface p-4">
               <View className="flex-row items-start">
                 <View className="mr-3 flex-1">
-                  <Text className="text-[15px] font-semibold text-gray-900">{f.title}</Text>
-                  <Text className="mt-1 text-sm text-gray-600">{f.description}</Text>
+                  <Text className="text-[15px] font-semibold text-ink">{f.title}</Text>
+                  <Text className="mt-1 text-sm text-muted">{f.description}</Text>
                 </View>
-                <Switch value={on.has(f.key)} onValueChange={(v) => void turn(f, v)} trackColor={{ true: MM.accent }} />
+                <Switch value={on.has(f.key)} onValueChange={(v) => void turn(f, v)} trackColor={{ true: colors.brand }} />
               </View>
               {on.has(f.key) && f.key === 'shortcuts' ? <ShortcutGuide /> : null}
             </View>
           ))
         ) : (
-          <Text className="text-sm text-gray-600">
+          <Text className="text-sm text-muted">
             Nothing to switch on in this version on this device. Bank app notifications, PDF statements and Gmail alerts are
             coming in a later update; until then, paste messages below.
           </Text>
@@ -75,7 +75,7 @@ export default function ImportSetup() {
       </Section>
 
       <Section title="Paste a bank message">
-        <Text className="text-sm text-gray-600">
+        <Text className="text-sm text-muted">
           Copy a transaction alert (SMS, email or app notification) from DBS, POSB, OCBC, UOB, Citi, HSBC, Standard
           Chartered or another bank and paste it here.
         </Text>
@@ -87,16 +87,16 @@ export default function ImportSetup() {
           }}
           multiline
           placeholder="e.g. A transaction of SGD 12.50 was made with your UOB Card ending 1234 on 01/11/26 at GRAB*FOOD."
-          placeholderTextColor="#9ca3af"
-          className="mt-3 min-h-[96px] rounded-lg border border-gray-200 bg-white p-3 text-[15px] text-gray-900"
+          placeholderTextColor={colors.faint}
+          className="mt-3 min-h-[96px] rounded-lg border border-line bg-surface p-3 text-[15px] text-ink"
           style={{ textAlignVertical: 'top' }}
         />
-        {message ? <Text className="mt-2 text-xs" style={{ color: MM.accent }}>{message}</Text> : null}
+        {message ? <Text className="mt-2 text-xs" style={{ color: colors.brand }}>{message}</Text> : null}
         <Pressable
           onPress={read}
           disabled={!text.trim()}
           className="mt-3 items-center rounded-lg py-3"
-          style={{ backgroundColor: text.trim() ? MM.accent : '#f3a5a7' }}
+          style={{ backgroundColor: text.trim() ? colors.brand : '#f3a5a7' }}
         >
           <Text className="font-semibold text-white">Add to inbox</Text>
         </Pressable>
@@ -108,8 +108,8 @@ export default function ImportSetup() {
 
 function ShortcutGuide() {
   return (
-    <View className="mt-3 border-t border-gray-100 pt-3">
-      <Text className="text-sm text-gray-600">Set it up once per bank:</Text>
+    <View className="mt-3 border-t border-hairline pt-3">
+      <Text className="text-sm text-muted">Set it up once per bank:</Text>
       <Steps
         steps={[
           'Open Shortcuts → Automation → + (New Automation).',
@@ -120,10 +120,10 @@ function ShortcutGuide() {
           'Add the action "Open URLs" (it uses the Text) and tap Done.',
         ]}
       />
-      <Text selectable className="mt-1 rounded-lg bg-gray-50 p-3 font-mono text-[13px] text-gray-900">
+      <Text selectable className="mt-1 rounded-lg bg-surface-2 p-3 font-mono text-[13px] text-ink">
         {SHORTCUT_URL}
       </Text>
-      <Text className="mt-2 text-xs text-gray-500">Each alert then opens Ledger and waits in the inbox until you add it.</Text>
+      <Text className="mt-2 text-xs text-muted">Each alert then opens Ledger and waits in the inbox until you add it.</Text>
     </View>
   );
 }
@@ -142,8 +142,8 @@ function Steps({ steps }: { steps: string[] }) {
     <View className="mt-3">
       {steps.map((s, i) => (
         <View key={i} className="mb-2 flex-row">
-          <Text className="w-6 text-sm font-semibold text-gray-700">{`${i + 1}.`}</Text>
-          <Text className="flex-1 text-sm text-gray-700">{s}</Text>
+          <Text className="w-6 text-sm font-semibold text-ink-2">{`${i + 1}.`}</Text>
+          <Text className="flex-1 text-sm text-ink-2">{s}</Text>
         </View>
       ))}
     </View>

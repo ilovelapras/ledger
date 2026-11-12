@@ -13,7 +13,7 @@ import { buildFormContext } from './formContext';
 import { listBankAccounts, postingAccount } from './moneyAccounts';
 import { personInText } from './people';
 import { bookRate } from './reports';
-import { createTransaction, getTransaction } from './transactions';
+import { createTransaction, getTransaction, voidTransaction } from './transactions';
 
 /** Added and dismissed items are kept this long (so the same alert isn't offered again), then deleted. */
 const KEEP_DAYS = 90;
@@ -345,6 +345,30 @@ export function markMatched(db: Db, importId: number, txId: number): void {
 export function dismissItems(db: Db, ids: number[]): void {
   inTransaction(db, () => {
     for (const id of ids) db.runSync(`UPDATE import_items SET status = 'dismissed', raw = NULL WHERE id = ? AND status = 'pending'`, [id]);
+  });
+}
+
+/** What Undo needs to put a handled item back: its id and the bank text it had (cleared once an item is handled). */
+export interface HandledItem {
+  id: number;
+  raw: string | null;
+}
+
+/**
+ * Undo for Dismiss, "Same" and Add: the items wait in the inbox again, with their bank text.
+ * `removeTransactions` (undoing Add) also deletes the transactions that were made from them; leave it off for
+ * "Same", where the transaction is the user's own.
+ */
+export function reopenItems(db: Db, items: HandledItem[], opts: { removeTransactions?: boolean } = {}): void {
+  inTransaction(db, () => {
+    for (const { id, raw } of items) {
+      const it = getImportItem(db, id);
+      if (!it || it.status === 'pending') continue;
+      if (opts.removeTransactions && it.status === 'added' && it.transaction_id != null) {
+        if (getTransaction(db, it.transaction_id)?.status === 'posted') voidTransaction(db, it.transaction_id, 'Import undone');
+      }
+      db.runSync(`UPDATE import_items SET status = 'pending', transaction_id = NULL, raw = ? WHERE id = ?`, [raw, id]);
+    }
   });
 }
 

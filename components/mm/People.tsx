@@ -6,14 +6,14 @@ import { equalShare, myShare, type SplitShare } from '../../domain/split';
 import { addPerson, listPeople, type Person } from '../../db/people';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { BottomSheet } from './Sheets';
-import { MM } from './theme';
 import { EmptyText } from '../ui';
+import { colors } from '../ui/theme';
 
 /** "owes you $75" / "you owe $20" / "settled". */
 export function owesLabel(p: Pick<Person, 'balance' | 'currency'>): { text: string; color: string } {
-  if (p.balance > 0) return { text: `owes you ${formatMoney(p.balance, p.currency)}`, color: MM.income };
-  if (p.balance < 0) return { text: `you owe ${formatMoney(-p.balance, p.currency)}`, color: MM.expense };
-  return { text: 'settled', color: MM.muted };
+  if (p.balance > 0) return { text: `owes you ${formatMoney(p.balance, p.currency)}`, color: colors.income };
+  if (p.balance < 0) return { text: `you owe ${formatMoney(-p.balance, p.currency)}`, color: colors.expense };
+  return { text: 'settled', color: colors.muted };
 }
 
 /** Name box + Add: creates the person (or finds one with that name) and hands back their id. */
@@ -29,18 +29,18 @@ function AddPerson({ currency, onAdded }: { currency: string; onAdded: (id: numb
     }
   };
   return (
-    <View className="flex-row items-center border-b border-gray-100 px-4 py-2">
-      <Ionicons name="person-add-outline" size={18} color={MM.muted} />
+    <View className="flex-row items-center border-b border-hairline px-4 py-2">
+      <Ionicons name="person-add-outline" size={18} color={colors.muted} />
       <TextInput
         value={name}
         onChangeText={setName}
         onSubmitEditing={add}
         placeholder="Add someone (name)"
-        placeholderTextColor="#9ca3af"
-        className="mx-3 flex-1 py-1.5 text-base text-gray-900"
+        placeholderTextColor={colors.faint}
+        className="mx-3 flex-1 py-1.5 text-base text-ink"
       />
       <Pressable onPress={add} disabled={!name.trim()} hitSlop={8}>
-        <Text className="font-semibold" style={{ color: name.trim() ? MM.accent : '#d1d5db' }}>
+        <Text className="font-semibold" style={{ color: name.trim() ? colors.brand : colors.lineStrong }}>
           Add
         </Text>
       </Pressable>
@@ -62,8 +62,8 @@ export function PersonSheet({ visible, onClose, onPick }: { visible: boolean; on
         {people.map((p) => {
           const owes = owesLabel(p);
           return (
-            <Pressable key={p.id} onPress={() => onPick(p)} className="flex-row items-center justify-between border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
-              <Text className="text-base text-gray-900">{p.name}</Text>
+            <Pressable key={p.id} onPress={() => onPick(p)} className="flex-row items-center justify-between border-b border-hairline px-4 py-3.5 active:bg-surface-2">
+              <Text className="text-base text-ink">{p.name}</Text>
               <Text className="text-sm" style={{ color: owes.color }}>
                 {owes.text}
               </Text>
@@ -131,7 +131,7 @@ export function SplitSheet({
           disabled={invalid || mine < 0}
           hitSlop={10}
         >
-          <Text className="font-semibold" style={{ color: invalid || mine < 0 ? '#d1d5db' : MM.accent }}>
+          <Text className="font-semibold" style={{ color: invalid || mine < 0 ? colors.lineStrong : colors.brand }}>
             Done
           </Text>
         </Pressable>
@@ -142,10 +142,10 @@ export function SplitSheet({
         {people.map((p) => {
           const on = shares.has(p.id);
           return (
-            <View key={p.id} className="flex-row items-center border-b border-gray-100 px-4 py-2.5">
+            <View key={p.id} className="flex-row items-center border-b border-hairline px-4 py-2.5">
               <Pressable onPress={() => toggle(p.id)} className="flex-1 flex-row items-center" accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? MM.accent : MM.muted} />
-                <Text className="ml-3 text-base text-gray-900">{p.name}</Text>
+                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.muted} />
+                <Text className="ml-3 text-base text-ink">{p.name}</Text>
               </Pressable>
               {on ? (
                 <TextInput
@@ -153,8 +153,8 @@ export function SplitSheet({
                   onChangeText={(t) => setShares((cur) => new Map(cur).set(p.id, t))}
                   keyboardType="decimal-pad"
                   placeholder="0.00"
-                  placeholderTextColor="#9ca3af"
-                  className="w-28 rounded border border-gray-200 px-2 py-1 text-right text-base text-gray-900"
+                  placeholderTextColor={colors.faint}
+                  className="w-28 rounded border border-line px-2 py-1 text-right text-base text-ink"
                 />
               ) : null}
             </View>
@@ -163,15 +163,15 @@ export function SplitSheet({
         {people.length === 0 ? <EmptyText className="px-6 py-4">Add the friends who share this bill.</EmptyText> : null}
         <View className="flex-row items-center justify-between px-4 py-3">
           <Pressable onPress={equally} disabled={!shares.size} hitSlop={6}>
-            <Text className="text-sm font-medium" style={{ color: shares.size ? MM.accent : '#d1d5db' }}>
+            <Text className="text-sm font-medium" style={{ color: shares.size ? colors.brand : colors.lineStrong }}>
               {shares.size ? `Split equally (${shares.size + 1} people)` : 'Split equally'}
             </Text>
           </Pressable>
-          <Text className="text-sm" style={{ color: mine < 0 ? MM.expense : '#374151' }}>
+          <Text className="text-sm" style={{ color: mine < 0 ? colors.expense : colors.ink2 }}>
             {mine < 0 ? 'Shares are more than the bill' : `Your share ${formatMoney(mine, currency)}`}
           </Text>
         </View>
-        <Text className="px-4 pb-3 text-xs text-gray-500">Only your share counts as spending; the rest is what they owe you.</Text>
+        <Text className="px-4 pb-3 text-xs text-muted">Only your share counts as spending; the rest is what they owe you.</Text>
       </ScrollView>
     </BottomSheet>
   );

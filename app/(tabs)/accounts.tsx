@@ -14,7 +14,7 @@ import { Amount } from '../../components/mm/Common';
 import { AccountIcon, BankLogo } from '../../components/mm/AccountIcon';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { owesLabel } from '../../components/mm/People';
-import { MM } from '../../components/mm/theme';
+import { colors } from '../../components/ui/theme';
 
 /** A bank account with its currencies (each a balance row). */
 interface BankAccountView {
@@ -98,11 +98,11 @@ export default function Accounts() {
       <Pressable
         onPress={() => toggle(id)}
         hitSlop={8}
-        className="mr-3 flex-row items-center rounded-full bg-gray-100 px-2.5 py-1"
+        className="mr-3 flex-row items-center rounded-full bg-surface-3 px-2.5 py-1"
         accessibilityLabel={`${linkedLabel(under)} under ${name}`}
       >
-        <Text className="mr-1 text-xs text-gray-600">{`${linkedLabel(under)} (${under.length})`}</Text>
-        <Ionicons name={closed.has(id) ? 'chevron-down' : 'chevron-up'} size={14} color="#6b7280" />
+        <Text className="mr-1 text-xs text-muted">{`${linkedLabel(under)} (${under.length})`}</Text>
+        <Ionicons name={closed.has(id) ? 'chevron-down' : 'chevron-up'} size={14} color={colors.muted} />
       </Pressable>
     );
   };
@@ -122,31 +122,31 @@ export default function Accounts() {
         key={b.account.id}
         onPress={() => router.push(`/account/${b.mirrorOf ?? b.account.id}`)}
         onLongPress={() => router.push({ pathname: '/account/edit', params: { id: String(b.account.id) } })}
-        className={`flex-row items-center border-b border-gray-100 bg-white py-3 pr-4 active:bg-gray-50 ${nested ? 'pl-12' : 'pl-4'}`}
+        className={`flex-row items-center border-b border-hairline bg-surface py-3 pr-4 active:bg-surface-2 ${nested ? 'pl-12' : 'pl-4'}`}
       >
         <View className="mr-3">
           <AccountIcon account={b.account} size={nested ? 22 : 26} />
         </View>
         <View className="flex-1">
-          <Text className="text-[15px] text-gray-900">{b.account.name}</Text>
+          <Text className="text-[15px] text-ink">{b.account.name}</Text>
           {card ? (
-            <Text className="text-xs text-gray-500">{`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}</Text>
+            <Text className="text-xs text-muted">{`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}</Text>
           ) : hideAmount ? (
-            <Text className="text-xs text-gray-400">Debit card</Text>
+            <Text className="text-xs text-muted">Debit card</Text>
           ) : b.account.grp === 'people' ? (
             <Text className="text-xs" style={{ color: owesLabel({ balance: b.native, currency: b.account.currency }).color }}>
               {owesLabel({ balance: b.native, currency: b.account.currency }).text}
             </Text>
           ) : !b.account.include_in_totals ? (
-            <Text className="text-xs text-gray-400">Not in totals</Text>
+            <Text className="text-xs text-muted">Not in totals</Text>
           ) : null}
         </View>
-        {middle ? <Text className="mx-3 text-xs text-gray-500">{middle}</Text> : null}
+        {middle ? <Text className="mx-3 text-xs text-muted">{middle}</Text> : null}
         {nested ? null : linkedChip(b.account.id, b.account.name)}
         {hideAmount ? null : (
           <View className="items-end">
             <Amount value={shown} currency={b.account.currency} tone={shown < 0 ? 'expense' : 'income'} className="text-[15px]" />
-            {foreign ? <Text className="text-[11px] text-gray-400">{`${b.account.currency} · ${formatMoney(b.base, baseCurrency, { parens: false })}`}</Text> : null}
+            {foreign ? <Text className="text-[11px] text-muted">{`${b.account.currency} · ${formatMoney(b.base, baseCurrency, { parens: false })}`}</Text> : null}
           </View>
         )}
       </Pressable>
@@ -164,14 +164,14 @@ export default function Accounts() {
         <Pressable
           onPress={() => open()}
           onLongPress={() => router.push({ pathname: '/account/edit', params: { id: String(h.id) } })}
-          className="flex-row items-center border-b border-gray-100 bg-white py-3 pl-4 pr-4 active:bg-gray-50"
+          className="flex-row items-center border-b border-hairline bg-surface py-3 pl-4 pr-4 active:bg-surface-2"
         >
           <View className="mr-3">
             <AccountIcon account={h} size={26} />
           </View>
           <View className="flex-1">
-            <Text className="text-[15px] text-gray-900">{h.name}</Text>
-            <Text className="text-xs text-gray-400">
+            <Text className="text-[15px] text-ink">{h.name}</Text>
+            <Text className="text-xs text-muted">
               {`${groupInfo(h.grp).label}${a.rows.length > 1 ? ` · ${a.rows.length} currencies` : ''}${h.include_in_totals ? '' : ' · Not in totals'}`}
             </Text>
           </View>
@@ -183,7 +183,7 @@ export default function Accounts() {
               <Amount value={a.base} currency={baseCurrency} tone={a.base < 0 ? 'expense' : 'income'} className="text-[15px]" />
             )}
             {singleForeign ? (
-              <Text className="text-[11px] text-gray-400">{`${single!.account.currency} · ${formatMoney(single!.base, baseCurrency, { parens: false })}`}</Text>
+              <Text className="text-[11px] text-muted">{`${single!.account.currency} · ${formatMoney(single!.base, baseCurrency, { parens: false })}`}</Text>
             ) : null}
           </View>
         </Pressable>
@@ -192,16 +192,16 @@ export default function Accounts() {
               <Pressable
                 key={r.account.id}
                 onPress={() => open(r.account.currency)}
-                className="flex-row items-center border-b border-gray-100 bg-white py-2 pl-14 pr-4 active:bg-gray-50"
+                className="flex-row items-center border-b border-hairline bg-surface py-2 pl-14 pr-4 active:bg-surface-2"
                 accessibilityLabel={`${h.name} ${r.account.currency}`}
               >
-                <Text className="flex-1 text-sm font-medium text-gray-600">{r.account.currency}</Text>
+                <Text className="flex-1 text-sm font-medium text-muted">{r.account.currency}</Text>
                 <View className="items-end">
-                  <Text className="text-sm" style={{ color: r.native < 0 ? MM.expense : MM.income, fontVariant: ['tabular-nums'] }}>
+                  <Text className="text-sm" style={{ color: r.native < 0 ? colors.expense : colors.income, fontVariant: ['tabular-nums'] }}>
                     {formatMoney(r.native, r.account.currency, { code: false, parens: false })}
                   </Text>
                   {r.account.currency !== baseCurrency ? (
-                    <Text className="text-[11px] text-gray-400" style={{ fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-[11px] text-muted" style={{ fontVariant: ['tabular-nums'] }}>
                       {`≈ ${formatMoney(r.base, baseCurrency, { parens: false })}`}
                     </Text>
                   ) : null}
@@ -223,7 +223,7 @@ export default function Accounts() {
         <SectionHead
           title={group.label}
           sum={group.key === 'debit_card' ? null : group.type === 'liability' ? -sum : sum}
-          color={group.type === 'liability' ? MM.expense : MM.income}
+          color={group.type === 'liability' ? colors.expense : colors.income}
           currency={baseCurrency}
           onAdd={() => addAccount({ grp: group.key })}
           addLabel={`Add ${group.label}`}
@@ -239,20 +239,20 @@ export default function Accounts() {
   };
 
   return (
-    <View className="flex-1" style={{ backgroundColor: MM.bg }}>
+    <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
       <Stack.Screen
         options={{
           headerRight: () => (
             <Pressable onPress={() => router.push('/account/edit')} hitSlop={10} className="px-4" accessibilityLabel="Add account">
-              <Ionicons name="add" size={26} color="#111827" />
+              <Ionicons name="add" size={26} color={colors.ink} />
             </Pressable>
           ),
         }}
       />
-      <View className="flex-row border-b border-gray-200 bg-white py-3">
-        <Head label="Assets" value={view.assets} color={MM.income} currency={baseCurrency} />
-        <Head label="Liabilities" value={view.liabilities} color={MM.expense} currency={baseCurrency} />
-        <Head label="Total" value={view.assets - view.liabilities} color="#111827" currency={baseCurrency} />
+      <View className="flex-row border-b border-line bg-surface py-3">
+        <Head label="Assets" value={view.assets} color={colors.income} currency={baseCurrency} />
+        <Head label="Liabilities" value={view.liabilities} color={colors.expense} currency={baseCurrency} />
+        <Head label="Total" value={view.assets - view.liabilities} color={colors.ink} currency={baseCurrency} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {cash.map(groupSection)}
@@ -262,7 +262,7 @@ export default function Accounts() {
               title={bank.name}
               logo={bank.logo}
               sum={base}
-              color={MM.income}
+              color={colors.income}
               currency={baseCurrency}
               onPressTitle={() => router.push({ pathname: '/bank/edit', params: { id: String(bank.id) } })}
               onAdd={() => setAddTo({ bank, first: accounts[0]?.header.id ?? null })}
@@ -270,8 +270,8 @@ export default function Accounts() {
             />
             {accounts.map(bankAccountRow)}
             {accounts.length === 0 ? (
-              <Pressable onPress={() => addAccount({ bankId: String(bank.id) })} className="bg-white px-4 py-3 active:bg-gray-50">
-                <Text className="text-sm" style={{ color: MM.accent }}>{`+ Add an account at ${bank.name}`}</Text>
+              <Pressable onPress={() => addAccount({ bankId: String(bank.id) })} className="bg-surface px-4 py-3 active:bg-surface-2">
+                <Text className="text-sm" style={{ color: colors.brand }}>{`+ Add an account at ${bank.name}`}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -284,7 +284,7 @@ export default function Accounts() {
             <AddChip key={g.key} label={g.label} icon={g.icon} onPress={() => addAccount({ grp: g.key })} />
           ))}
         </View>
-        <Text className="px-4 pt-4 text-center text-xs text-gray-400">Hold an account to edit it · tap a bank to edit it</Text>
+        <Text className="px-4 pt-4 text-center text-xs text-muted">Hold an account to edit it · tap a bank to edit it</Text>
       </ScrollView>
 
       <ChoiceSheet
@@ -344,15 +344,15 @@ function SectionHead({
             <BankLogo logo={logo} size={20} />
           </View>
         ) : null}
-        <Text className="text-sm font-semibold text-gray-600">{title}</Text>
+        <Text className="text-sm font-semibold text-muted">{title}</Text>
       </Pressable>
       {sum != null ? (
         <Text className="text-sm" style={{ color, fontVariant: ['tabular-nums'] }}>
           {formatMoney(sum, currency, { code: false, parens: false })}
         </Text>
       ) : null}
-      <Pressable onPress={onAdd} hitSlop={8} className="ml-3 h-7 w-7 items-center justify-center rounded-full bg-white" accessibilityLabel={addLabel}>
-        <Ionicons name="add" size={18} color={MM.accent} />
+      <Pressable onPress={onAdd} hitSlop={8} className="ml-3 h-7 w-7 items-center justify-center rounded-full bg-surface" accessibilityLabel={addLabel}>
+        <Ionicons name="add" size={18} color={colors.brand} />
       </Pressable>
     </View>
   );
@@ -360,9 +360,9 @@ function SectionHead({
 
 function AddChip({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} className="flex-row items-center rounded-full border border-gray-200 bg-white px-3 py-1.5 active:bg-gray-50" accessibilityLabel={`Add ${label}`}>
-      <Ionicons name="add" size={14} color={MM.accent} />
-      <Text className="ml-1 text-sm text-gray-700">{`${icon} ${label}`}</Text>
+    <Pressable onPress={onPress} className="flex-row items-center rounded-full border border-line bg-surface px-3 py-1.5 active:bg-surface-2" accessibilityLabel={`Add ${label}`}>
+      <Ionicons name="add" size={14} color={colors.brand} />
+      <Text className="ml-1 text-sm text-ink-2">{`${icon} ${label}`}</Text>
     </Pressable>
   );
 }
@@ -370,7 +370,7 @@ function AddChip({ label, icon, onPress }: { label: string; icon: string; onPres
 function Head({ label, value, color, currency }: { label: string; value: number; color: string; currency: string }) {
   return (
     <View className="flex-1 items-center">
-      <Text className="text-xs text-gray-500">{label}</Text>
+      <Text className="text-xs text-muted">{label}</Text>
       <Text className="text-base font-semibold" style={{ color, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
         {formatMoney(value, currency, { code: false, parens: false })}
       </Text>

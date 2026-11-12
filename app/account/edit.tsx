@@ -30,8 +30,8 @@ import { BankSheet, BrandSheet, ChoiceSheet } from '../../components/mm/Sheets';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { PickerField } from '../../components/mm/PickerField';
 import { PromptModal } from '../../components/mm/PromptModal';
-import { MM } from '../../components/mm/theme';
 import { Chevron, FooterBar, FormRow, PrimaryButton, SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 const day = z
   .string()
@@ -214,15 +214,15 @@ export default function EditAccount() {
   const setCurrencyRow = (i: number, patch: Partial<CurrencyRow>) => setCurrencies((cur) => cur.map((c, k) => (k === i ? { ...c, ...patch } : c)));
 
   return (
-    <View className="flex-1 bg-white">
+    <View className="flex-1 bg-surface">
       <Stack.Screen options={{ title: existing ? 'Edit account' : 'Add account' }} />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingBottom: 32 }}>
         <Pick label="Group" value={`${group.icon} ${group.label}`} onPress={() => setSheet('group')} />
         {isBank ? (
-          <Pressable onPress={() => setSheet('bank')} className="active:bg-gray-50">
+          <Pressable onPress={() => setSheet('bank')} className="active:bg-surface-2">
             <Field label="Bank">
               {bank ? <BankLogo logo={bank.logo} size={24} /> : null}
-              <Text className={`ml-2 text-base ${bank ? 'text-gray-900' : 'text-gray-400'}`}>{bank?.name ?? 'Choose'}</Text>
+              <Text className={`ml-2 text-base ${bank ? 'text-ink' : 'text-muted'}`}>{bank?.name ?? 'Choose'}</Text>
               <Chevron style={{ marginLeft: 6 }} />
             </Field>
           </Pressable>
@@ -236,17 +236,17 @@ export default function EditAccount() {
                 value={field.value}
                 onChangeText={field.onChange}
                 placeholder={fieldState.error?.message ?? (isBank ? 'e.g. Multiplier' : 'e.g. Wallet')}
-                placeholderTextColor={fieldState.error ? MM.expense : '#9ca3af'}
-                className="flex-1 text-right text-base text-gray-900"
+                placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+                className="flex-1 text-right text-base text-ink"
               />
             )}
           />
         </Field>
         {isInvestment ? (
-          <Pressable onPress={() => setSheet('platform')} className="active:bg-gray-50">
+          <Pressable onPress={() => setSheet('platform')} className="active:bg-surface-2">
             <Field label="Platform">
               {v.brand ? <BankLogo logo={v.brand} size={24} /> : null}
-              <Text className={`ml-2 text-base ${v.brand ? 'text-gray-900' : 'text-gray-400'}`}>{investmentBrand(v.brand)?.name ?? 'None'}</Text>
+              <Text className={`ml-2 text-base ${v.brand ? 'text-ink' : 'text-muted'}`}>{investmentBrand(v.brand)?.name ?? 'None'}</Text>
               <Chevron style={{ marginLeft: 6 }} />
             </Field>
           </Pressable>
@@ -267,16 +267,16 @@ export default function EditAccount() {
           <>
             <SectionLabel>Currencies · initial balance</SectionLabel>
             {currencies.map((c, i) => (
-              <View key={c.currency} className="border-b border-gray-100">
+              <View key={c.currency} className="border-b border-hairline">
                 <View className="min-h-[52px] flex-row items-center px-4">
-                  <Text className="w-14 text-base font-semibold text-gray-900">{c.currency}</Text>
+                  <Text className="w-14 text-base font-semibold text-ink">{c.currency}</Text>
                   <TextInput
                     value={c.initial}
                     onChangeText={(t) => setCurrencyRow(i, { initial: t })}
                     placeholder="0.00"
-                    placeholderTextColor="#9ca3af"
+                    placeholderTextColor={colors.faint}
                     keyboardType="numbers-and-punctuation"
-                    className="flex-1 text-right text-base text-gray-900"
+                    className="flex-1 text-right text-base text-ink"
                     accessibilityLabel={`${c.currency} initial balance`}
                   />
                   <Pressable
@@ -287,19 +287,19 @@ export default function EditAccount() {
                     style={{ opacity: currencies.length === 1 ? 0.3 : 1 }}
                     accessibilityLabel={`Remove ${c.currency}`}
                   >
-                    <Ionicons name="remove-circle-outline" size={22} color={MM.expense} />
+                    <Ionicons name="remove-circle-outline" size={22} color={colors.expense} />
                   </Pressable>
                 </View>
                 {c.currency !== baseCurrency ? (
                   <View className="-mt-2 flex-row items-center justify-end px-4 pb-2">
-                    <Text className="mr-2 text-xs text-gray-500">{`1 ${c.currency} = ? ${baseCurrency}`}</Text>
+                    <Text className="mr-2 text-xs text-muted">{`1 ${c.currency} = ? ${baseCurrency}`}</Text>
                     <TextInput
                       value={c.rate}
                       onChangeText={(t) => setCurrencyRow(i, { rate: t })}
                       keyboardType="decimal-pad"
                       placeholder="1.35"
-                      placeholderTextColor="#9ca3af"
-                      className="w-24 text-right text-base text-gray-900"
+                      placeholderTextColor={colors.faint}
+                      className="w-24 text-right text-base text-ink"
                       accessibilityLabel={`${c.currency} rate`}
                     />
                     <View style={{ width: 34 }} />
@@ -307,18 +307,18 @@ export default function EditAccount() {
                 ) : null}
               </View>
             ))}
-            <Pressable onPress={() => setSheet('addCurrency')} className="flex-row items-center px-4 py-3 active:bg-gray-50">
-              <Ionicons name="add-circle-outline" size={20} color={MM.accent} />
-              <Text className="ml-2 text-base" style={{ color: MM.accent }}>
+            <Pressable onPress={() => setSheet('addCurrency')} className="flex-row items-center px-4 py-3 active:bg-surface-2">
+              <Ionicons name="add-circle-outline" size={20} color={colors.brand} />
+              <Text className="ml-2 text-base" style={{ color: colors.brand }}>
                 Add currency
               </Text>
             </Pressable>
             {currencies.length > 1 ? (
-              <Text className="px-4 text-xs text-gray-500">{`${currencies[0].currency} is the main currency (cards linked to this account use it by default).`}</Text>
+              <Text className="px-4 text-xs text-muted">{`${currencies[0].currency} is the main currency (cards linked to this account use it by default).`}</Text>
             ) : null}
           </>
         ) : isDebit ? (
-          <Text className="px-4 pt-3 text-xs text-gray-500">A debit card has no balance of its own: it shows its bank account's balance, and spending with it comes out of that account.</Text>
+          <Text className="px-4 pt-3 text-xs text-muted">A debit card has no balance of its own: it shows its bank account's balance, and spending with it comes out of that account.</Text>
         ) : (
           <>
             <Pick
@@ -345,22 +345,22 @@ export default function EditAccount() {
                     value={field.value}
                     onChangeText={field.onChange}
                     placeholder={fieldState.error?.message ?? '0.00'}
-                    placeholderTextColor={fieldState.error ? MM.expense : '#9ca3af'}
+                    placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
                     keyboardType="numbers-and-punctuation"
-                    className="flex-1 text-right text-base text-gray-900"
+                    className="flex-1 text-right text-base text-ink"
                   />
                 )}
               />
-              <Text className="ml-2 text-sm text-gray-500">{v.currency}</Text>
+              <Text className="ml-2 text-sm text-muted">{v.currency}</Text>
             </Field>
             {foreign ? (
               <Field label="Rate">
-                <Text className="mr-2 text-xs text-gray-500">{`1 ${v.currency} = ? ${baseCurrency}`}</Text>
+                <Text className="mr-2 text-xs text-muted">{`1 ${v.currency} = ? ${baseCurrency}`}</Text>
                 <Controller
                   control={control}
                   name="rate"
                   render={({ field }) => (
-                    <TextInput value={field.value} onChangeText={field.onChange} keyboardType="decimal-pad" placeholder="1.35" className="w-24 text-right text-base text-gray-900" />
+                    <TextInput value={field.value} onChangeText={field.onChange} keyboardType="decimal-pad" placeholder="1.35" className="w-24 text-right text-base text-ink" />
                   )}
                 />
               </Field>
@@ -396,12 +396,12 @@ export default function EditAccount() {
               ) : (
                 // iOS and web pickers always show a date, so an empty one would look set: start from today on tap.
                 <Pressable onPress={() => setValue('maturityDate', toISO(new Date()))} hitSlop={6}>
-                  <Text className="text-base text-gray-900">Set date</Text>
+                  <Text className="text-base text-ink">Set date</Text>
                 </Pressable>
               )}
               {v.maturityDate ? (
                 <Pressable onPress={() => setValue('maturityDate', '')} hitSlop={8} className="ml-3" accessibilityLabel="Clear maturity date">
-                  <Ionicons name="close-circle" size={18} color="#9ca3af" />
+                  <Ionicons name="close-circle" size={18} color={colors.faint} />
                 </Pressable>
               ) : null}
             </Field>
@@ -411,24 +411,24 @@ export default function EditAccount() {
         <Field label="Include in totals">
           <Controller control={control} name="includeInTotals" render={({ field }) => <Switch value={field.value} onValueChange={field.onChange} />} />
         </Field>
-        <View className="border-b border-gray-100 px-4 py-3">
+        <View className="border-b border-hairline px-4 py-3">
           <Controller
             control={control}
             name="notes"
             render={({ field }) => (
-              <TextInput value={field.value} onChangeText={field.onChange} placeholder="Description" placeholderTextColor="#9ca3af" multiline className="min-h-[48px] text-base text-gray-900" />
+              <TextInput value={field.value} onChangeText={field.onChange} placeholder="Description" placeholderTextColor={colors.faint} multiline className="min-h-[48px] text-base text-ink" />
             )}
           />
         </View>
-        <Text className="px-4 pt-3 text-xs text-gray-500">
+        <Text className="px-4 pt-3 text-xs text-muted">
           {group.type === 'liability'
             ? 'Credit cards, overdrafts and loans hold money you owe. Enter what you owed before your first transaction here.'
             : 'Enter what the account held before your first transaction here. It counts towards your balance, not your income.'}
         </Text>
 
         {existing ? (
-          <Pressable onPress={remove} className="mx-4 mt-6 items-center rounded-lg border py-3" style={{ borderColor: MM.expense }}>
-            <Text className="text-base font-medium" style={{ color: MM.expense }}>
+          <Pressable onPress={remove} className="mx-4 mt-6 items-center rounded-lg border py-3" style={{ borderColor: colors.expense }}>
+            <Text className="text-base font-medium" style={{ color: colors.expense }}>
               {used ? 'Hide account' : 'Delete account'}
             </Text>
           </Pressable>
@@ -556,9 +556,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Pick({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} className="active:bg-gray-50">
+    <Pressable onPress={onPress} className="active:bg-surface-2">
       <Field label={label}>
-        <Text numberOfLines={1} className="flex-shrink text-base text-gray-900">
+        <Text numberOfLines={1} className="flex-shrink text-base text-ink">
           {value}
         </Text>
         <Chevron style={{ marginLeft: 6 }} />
@@ -580,12 +580,12 @@ function DayField({ control, name, label }: { control: ReturnType<typeof useForm
             keyboardType="number-pad"
             maxLength={2}
             placeholder={fieldState.error ? '1–31' : '—'}
-            placeholderTextColor={fieldState.error ? MM.expense : '#9ca3af'}
-            className="w-16 text-right text-base text-gray-900"
+            placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+            className="w-16 text-right text-base text-ink"
           />
         )}
       />
-      <Text className="ml-2 text-sm text-gray-500">of the month</Text>
+      <Text className="ml-2 text-sm text-muted">of the month</Text>
     </Field>
   );
 }

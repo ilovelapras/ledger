@@ -5,8 +5,8 @@ import { useGoogleConnect } from '../../hooks/useGoogleConnect';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
 import { isGoogleConfigured, signOutOfGoogle } from '../../utils/googleAuth';
 import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
-import { MM } from '../../components/mm/theme';
 import { ListItem, SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 export default function StorageSettings() {
   const sync = useSync();
@@ -46,9 +46,9 @@ export default function StorageSettings() {
   const onDrive = state.mode === 'gdrive';
 
   return (
-    <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView className="flex-1" style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
       <SectionLabel>Where your data is stored</SectionLabel>
-      <View className="bg-white">
+      <View className="bg-surface">
         <Option
           icon="phone-portrait-outline"
           title="On this device"
@@ -67,12 +67,12 @@ export default function StorageSettings() {
       {signingIn && !onDrive ? (
         <View className="flex-row items-center px-4 pt-3">
           <ActivityIndicator size="small" />
-          <Text className="ml-2 text-xs text-gray-500">Signing in to Google…</Text>
+          <Text className="ml-2 text-xs text-muted">Signing in to Google…</Text>
         </View>
       ) : null}
 
       {!configured ? (
-        <Text className="px-4 pt-3 text-xs text-gray-500">
+        <Text className="px-4 pt-3 text-xs text-muted">
           Google Drive sync is not set up in this version of the app. Until then your data stays on this device.
         </Text>
       ) : null}
@@ -80,14 +80,14 @@ export default function StorageSettings() {
       {onDrive ? (
         <>
           <SectionLabel className="px-4 pb-1 pt-6">Google Drive</SectionLabel>
-          <View className="bg-white">
+          <View className="bg-surface">
             <Row label="Account" value={state.email ?? '—'} />
             <Row label="Last synced" value={state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleString() : 'Not yet'} />
             <ListItem label="Sync now" icon="sync-outline" busy={busy} onPress={syncNowPressed} />
             <ListItem label="Use a different Google account" icon="swap-horizontal-outline" busy={signingIn} onPress={connect} />
           </View>
-          {error ? <Text className="px-4 pt-3 text-xs" style={{ color: MM.expense }}>{`Last sync failed: ${error}`}</Text> : null}
-          <Text className="px-4 pt-3 text-xs text-gray-500">
+          {error ? <Text className="px-4 pt-3 text-xs" style={{ color: colors.expense }}>{`Last sync failed: ${error}`}</Text> : null}
+          <Text className="px-4 pt-3 text-xs text-muted">
             Your data syncs when you open Ledger and a few seconds after each change. It is saved in a hidden Drive folder that only Ledger can open. Receipt photos stay on the phone they were taken on.
           </Text>
         </>
@@ -98,22 +98,22 @@ export default function StorageSettings() {
 
 function Option({ icon, title, sub, selected, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
-      <Ionicons name={icon} size={22} color="#374151" />
+    <Pressable onPress={onPress} className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-surface-2">
+      <Ionicons name={icon} size={22} color={colors.ink2} />
       <View className="ml-3 flex-1">
-        <Text className="text-[15px] text-gray-900">{title}</Text>
-        <Text className="text-xs text-gray-500">{sub}</Text>
+        <Text className="text-[15px] text-ink">{title}</Text>
+        <Text className="text-xs text-muted">{sub}</Text>
       </View>
-      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? MM.accent : '#9ca3af'} />
+      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.brand : colors.faint} />
     </Pressable>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <View className="flex-row items-center border-b border-gray-100 px-4 py-3.5">
-      <Text className="w-28 text-sm text-gray-500">{label}</Text>
-      <Text className="flex-1 text-right text-[15px] text-gray-900" numberOfLines={1}>
+    <View className="flex-row items-center border-b border-hairline px-4 py-3.5">
+      <Text className="w-28 text-sm text-muted">{label}</Text>
+      <Text className="flex-1 text-right text-[15px] text-ink" numberOfLines={1}>
         {value}
       </Text>
     </View>

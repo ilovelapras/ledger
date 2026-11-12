@@ -241,6 +241,18 @@ export function voidTransaction(db: Db, id: number, reason: string): void {
   });
 }
 
+/** Undo a void (the "Undo" after deleting): the transaction counts again, exactly as it was. */
+export function restoreTransaction(db: Db, id: number): void {
+  const before = getTransaction(db, id);
+  if (!before) throw new LedgerError('Transaction not found.');
+  if (before.status !== 'void') return;
+  assertUnlocked(db, before.date);
+  inTransaction(db, () => {
+    db.runSync(`UPDATE transactions SET status = 'posted', void_reason = NULL, updated_at = ? WHERE id = ?`, [nowStamp(), id]);
+    writeAudit(db, 'restore', 'transaction', id, before, getTransaction(db, id));
+  });
+}
+
 /** Post a mirror-image entry on `date`, leaving the original untouched (use when the original period is locked). */
 export function reverseTransaction(db: Db, id: number, date: string): number {
   const original = getTransaction(db, id);

@@ -6,8 +6,8 @@ import { bankBrand, SG_BANKS } from '../../domain/banks';
 import { createBank, getBank, removeBank, UNKNOWN_BANK_NAME, updateBank } from '../../db/banks';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
-import { MM } from '../../components/mm/theme';
 import { FooterBar, PrimaryButton, SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 /** Add or edit a bank: pick it from the Singapore banks (its logo) or type another name. Params: id (edit). */
 export default function EditBank() {
@@ -53,17 +53,17 @@ export default function EditBank() {
     ]);
 
   return (
-    <View className="flex-1 bg-white">
+    <View className="flex-1 bg-surface">
       <Stack.Screen options={{ title: existing ? 'Edit bank' : 'Add bank' }} />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingBottom: 32 }}>
-        <View className="min-h-[52px] flex-row items-center border-b border-gray-100 px-4">
+        <View className="min-h-[52px] flex-row items-center border-b border-hairline px-4">
           <BankLogo logo={logo} size={28} />
           <TextInput
             value={name}
             onChangeText={setName}
             placeholder="Bank name"
-            placeholderTextColor="#9ca3af"
-            className="ml-3 flex-1 text-base text-gray-900"
+            placeholderTextColor={colors.faint}
+            className="ml-3 flex-1 text-base text-ink"
             maxLength={60}
             accessibilityLabel="Bank name"
           />
@@ -76,25 +76,25 @@ export default function EditBank() {
               <Pressable
                 key={b.key ?? 'other'}
                 onPress={() => choose(b.key)}
-                className="w-1/3 items-center border-b border-r border-gray-100 px-1 py-3 active:bg-gray-50"
-                style={on ? { backgroundColor: `${MM.accent}12` } : undefined}
+                className="w-1/3 items-center border-b border-r border-hairline px-1 py-3 active:bg-surface-2"
+                style={on ? { backgroundColor: `${colors.brand}12` } : undefined}
                 accessibilityState={{ selected: on }}
               >
                 <BankLogo logo={b.key} size={34} />
-                <Text numberOfLines={1} className="mt-1 text-[13px] text-gray-800">
+                <Text numberOfLines={1} className="mt-1 text-[13px] text-ink">
                   {b.label}
                 </Text>
               </Pressable>
             );
           })}
         </View>
-        <Text className="px-4 pt-3 text-xs text-gray-500">
+        <Text className="px-4 pt-3 text-xs text-muted">
           {existing ? 'Its accounts are listed under it on the Accounts tab.' : 'Next, add your accounts at this bank. Each account can hold several currencies.'}
         </Text>
         {existing ? (
-          <Pressable onPress={remove} className="mx-4 mt-6 flex-row items-center justify-center rounded-lg border py-3" style={{ borderColor: MM.expense }}>
-            <Ionicons name="trash-outline" size={18} color={MM.expense} />
-            <Text className="ml-2 text-base font-medium" style={{ color: MM.expense }}>
+          <Pressable onPress={remove} className="mx-4 mt-6 flex-row items-center justify-center rounded-lg border py-3" style={{ borderColor: colors.expense }}>
+            <Ionicons name="trash-outline" size={18} color={colors.expense} />
+            <Text className="ml-2 text-base font-medium" style={{ color: colors.expense }}>
               Delete bank
             </Text>
           </Pressable>

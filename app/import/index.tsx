@@ -25,8 +25,8 @@ import { useDb, useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { ScopeTag } from '../../components/mm/Common';
 import { AccountSheet, CategorySheet, ChoiceSheet } from '../../components/mm/Sheets';
-import { MM } from '../../components/mm/theme';
 import { SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
 
@@ -94,12 +94,12 @@ export default function ImportInbox() {
   const current = sheet ? items.find((it) => it.id === sheet.id) : undefined;
 
   return (
-    <View className="flex-1" style={{ backgroundColor: MM.bg }}>
+    <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
       <Stack.Screen
         options={{
           headerRight: () => (
             <Pressable onPress={() => router.push('/import/setup')} hitSlop={10} className="px-2" accessibilityLabel="Import settings">
-              <Ionicons name="add-circle-outline" size={24} color="#111827" />
+              <Ionicons name="add-circle-outline" size={24} color={colors.ink} />
             </Pressable>
           ),
         }}
@@ -107,12 +107,12 @@ export default function ImportInbox() {
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
         {items.length === 0 ? (
           <View className="items-center px-8 pt-16">
-            <Ionicons name="file-tray-outline" size={40} color={MM.muted} />
-            <Text className="mt-3 text-center text-base text-gray-700">Nothing to review</Text>
-            <Text className="mt-1 text-center text-sm text-gray-500">
+            <Ionicons name="file-tray-outline" size={40} color={colors.muted} />
+            <Text className="mt-3 text-center text-base text-ink-2">Nothing to review</Text>
+            <Text className="mt-1 text-center text-sm text-muted">
               Transactions from bank alerts, emails and statements appear here. You choose what gets added.
             </Text>
-            <Pressable onPress={() => router.push('/import/setup')} className="mt-4 rounded-full px-4 py-2" style={{ backgroundColor: MM.accent }}>
+            <Pressable onPress={() => router.push('/import/setup')} className="mt-4 rounded-full px-4 py-2" style={{ backgroundColor: colors.brand }}>
               <Text className="font-medium text-white">Set up importing</Text>
             </Pressable>
           </View>
@@ -126,7 +126,7 @@ export default function ImportInbox() {
                 onPress={() => setUnticked(ticked.length ? new Set(toReview.map((it) => it.id)) : new Set())}
                 hitSlop={6}
               >
-                <Text className="text-xs font-medium" style={{ color: MM.accent }}>
+                <Text className="text-xs font-medium" style={{ color: colors.brand }}>
                   {ticked.length ? 'Select none' : 'Select all'}
                 </Text>
               </Pressable>
@@ -135,9 +135,9 @@ export default function ImportInbox() {
               const c = choice(it);
               const reason = reasons.get(it.id) ?? null;
               const on = !reason && !unticked.has(it.id);
-              const color = c.mode === 'transfer' ? MM.transfer : it.direction === 'out' ? MM.expense : MM.income;
+              const color = c.mode === 'transfer' ? colors.transfer : it.direction === 'out' ? colors.expense : colors.income;
               return (
-                <View key={it.id} className="flex-row items-start border-b border-gray-100 bg-white px-3 py-2.5">
+                <View key={it.id} className="flex-row items-start border-b border-hairline bg-surface px-3 py-2.5">
                   <Pressable
                     onPress={() => (reason ? openInForm(it) : toggle(it.id))}
                     hitSlop={6}
@@ -145,17 +145,17 @@ export default function ImportInbox() {
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: on, disabled: !!reason }}
                   >
-                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? MM.accent : '#d1d5db'} />
+                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.lineStrong} />
                   </Pressable>
                   <View className="mr-2 mt-0.5">
                     <BankLogo logo={it.bank} size={24} />
                   </View>
                   <View className="flex-1">
                     <Pressable onPress={() => openInForm(it)}>
-                      <Text numberOfLines={1} className="text-[15px] text-gray-900">
+                      <Text numberOfLines={1} className="text-[15px] text-ink">
                         {c.note || it.description || '(no description)'}
                       </Text>
-                      <Text className="text-xs text-gray-500">
+                      <Text className="text-xs text-muted">
                         {`${format(parseISO(it.date), 'EEE d MMM')}${it.time ? ` ${it.time}` : ''}${it.account_hint ? ` · ••${it.account_hint}` : ''}`}
                       </Text>
                     </Pressable>
@@ -179,7 +179,7 @@ export default function ImportInbox() {
                     </View>
                     {reason ? (
                       <Pressable onPress={() => openInForm(it)}>
-                        <Text className="mt-1 text-xs" style={{ color: MM.accent }}>{`${reason} — tap to open`}</Text>
+                        <Text className="mt-1 text-xs" style={{ color: colors.brand }}>{`${reason} — tap to open`}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -188,7 +188,7 @@ export default function ImportInbox() {
                       {formatMoney(it.amount, it.currency, { code: it.currency !== (accounts.get(c.accountId ?? -1)?.currency ?? it.currency) })}
                     </Text>
                     <Pressable onPress={() => mutate((d) => dismissItems(d, [it.id]))} hitSlop={8} className="mt-2" accessibilityLabel="Dismiss">
-                      <Ionicons name="close-circle-outline" size={20} color={MM.muted} />
+                      <Ionicons name="close-circle-outline" size={20} color={colors.muted} />
                     </Pressable>
                   </View>
                 </View>
@@ -201,46 +201,46 @@ export default function ImportInbox() {
           <View className="mt-4">
             <SectionLabel className="px-4 py-2">{`Already in your books? · ${matched.length}`}</SectionLabel>
             {matched.map((it) => (
-              <View key={it.id} className="flex-row items-center border-b border-gray-100 bg-white px-4 py-2.5">
+              <View key={it.id} className="flex-row items-center border-b border-hairline bg-surface px-4 py-2.5">
                 <BankLogo logo={it.bank} size={22} />
                 <View className="mx-2 flex-1">
-                  <Text numberOfLines={1} className="text-sm text-gray-900">
+                  <Text numberOfLines={1} className="text-sm text-ink">
                     {it.suggestion.note || it.description}
                   </Text>
-                  <Text className="text-xs text-gray-500">{`${format(parseISO(it.date), 'd MMM')} · ${formatMoney(it.amount, it.currency)}`}</Text>
+                  <Text className="text-xs text-muted">{`${format(parseISO(it.date), 'd MMM')} · ${formatMoney(it.amount, it.currency)}`}</Text>
                 </View>
                 <Pressable onPress={() => router.push(`/transaction/${it.matchId}`)} hitSlop={6} className="mr-3">
-                  <Text className="text-xs text-gray-500 underline">View</Text>
+                  <Text className="text-xs text-muted underline">View</Text>
                 </Pressable>
                 <Pressable onPress={() => setKeepMatch((s) => new Set(s).add(it.id))} hitSlop={6} className="mr-3">
-                  <Text className="text-xs font-medium" style={{ color: MM.muted }}>
+                  <Text className="text-xs font-medium" style={{ color: colors.muted }}>
                     Add anyway
                   </Text>
                 </Pressable>
                 <Pressable onPress={() => mutate((d) => markMatched(d, it.id, it.matchId!))} hitSlop={6}>
-                  <Text className="text-xs font-semibold" style={{ color: MM.accent }}>
+                  <Text className="text-xs font-semibold" style={{ color: colors.brand }}>
                     Same
                   </Text>
                 </Pressable>
               </View>
             ))}
-            <Text className="px-4 pt-2 text-xs text-gray-500">"Same" links it to the transaction you already entered, so it isn't counted twice.</Text>
+            <Text className="px-4 pt-2 text-xs text-muted">"Same" links it to the transaction you already entered, so it isn't counted twice.</Text>
           </View>
         ) : null}
       </ScrollView>
 
       {toReview.length ? (
-        <View className="absolute bottom-0 left-0 right-0 flex-row border-t border-gray-200 bg-white px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+        <View className="absolute bottom-0 left-0 right-0 flex-row border-t border-line bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
           <Pressable
             onPress={() => mutate((d) => dismissItems(d, ticked.map((it) => it.id)))}
             disabled={!ticked.length}
-            className="mr-3 flex-1 items-center rounded-lg border border-gray-300 py-3"
+            className="mr-3 flex-1 items-center rounded-lg border border-line-strong py-3"
           >
-            <Text className="font-medium" style={{ color: ticked.length ? '#374151' : '#9ca3af' }}>
+            <Text className="font-medium" style={{ color: ticked.length ? colors.ink2 : colors.faint }}>
               Dismiss
             </Text>
           </Pressable>
-          <Pressable onPress={addTicked} disabled={!ticked.length} className="flex-[2] items-center rounded-lg py-3" style={{ backgroundColor: ticked.length ? MM.accent : '#f3a5a7' }}>
+          <Pressable onPress={addTicked} disabled={!ticked.length} className="flex-[2] items-center rounded-lg py-3" style={{ backgroundColor: ticked.length ? colors.brand : '#f3a5a7' }}>
             <Text className="font-semibold text-white">{ticked.length ? `Add ${ticked.length}` : 'Add'}</Text>
           </Pressable>
         </View>
@@ -299,9 +299,9 @@ function Chip({ label, onPress, missing }: { label: string; onPress: () => void;
       onPress={onPress}
       hitSlop={4}
       className="max-w-[180px] rounded border px-1.5 py-0.5"
-      style={{ borderColor: missing ? MM.accent : MM.border, backgroundColor: missing ? '#fef2f2' : '#f9fafb' }}
+      style={{ borderColor: missing ? colors.brand : colors.line, backgroundColor: missing ? '#fef2f2' : colors.surface2 }}
     >
-      <Text numberOfLines={1} className="text-[11px]" style={{ color: missing ? MM.accent : '#374151' }}>
+      <Text numberOfLines={1} className="text-[11px]" style={{ color: missing ? colors.brand : colors.ink2 }}>
         {label}
       </Text>
     </Pressable>

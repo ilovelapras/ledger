@@ -137,7 +137,7 @@ export interface Reconciliation {
 export interface AuditRecord {
   id: number;
   ts: string;
-  action: 'create' | 'update' | 'void' | 'reverse' | 'delete';
+  action: 'create' | 'update' | 'void' | 'restore' | 'reverse' | 'delete';
   entity: string;
   entity_id: number;
   before_json: string | null;

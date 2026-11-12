@@ -38,15 +38,15 @@ export function AlertHost() {
           onPress={() => undefined}
         >
           <View className="px-4 pb-4 pt-5">
-            <Text className="text-center text-[17px] font-semibold text-gray-900">{alert.title}</Text>
-            {alert.message ? <Text className="mt-1 text-center text-[13px] leading-[18px] text-gray-800">{alert.message}</Text> : null}
+            <Text className="text-center text-[17px] font-semibold text-ink">{alert.title}</Text>
+            {alert.message ? <Text className="mt-1 text-center text-[13px] leading-[18px] text-ink">{alert.message}</Text> : null}
           </View>
           <View style={{ flexDirection: row ? 'row' : 'column' }}>
             {ordered.map((b, i) => (
               <Pressable
                 key={`${i}-${b.text}`}
                 onPress={() => press(b)}
-                className="items-center justify-center px-3 py-3 active:bg-gray-200"
+                className="items-center justify-center px-3 py-3 active:bg-line"
                 style={{
                   flex: row ? 1 : undefined,
                   borderTopWidth: 0.5,

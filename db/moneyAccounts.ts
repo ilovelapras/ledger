@@ -11,7 +11,7 @@ import type { Account } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getAccount, requireAccountByCode } from './accounts';
 import { writeAudit } from './audit';
-import { getBank } from './banks';
+import { getBank, listBanks } from './banks';
 import { nextFreeCode } from './categories';
 import { accountTotals } from './reports';
 import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
@@ -437,6 +437,46 @@ export function moneyAccountBalances(db: Db, asOf: string, includeHidden = false
         own.find((x) => x.account.id === bankId);
       return bank ? { ...b, native: bank.native, base: bank.base, mirrorOf: bankId } : b;
     });
+}
+
+/** One heading of the account picker with the accounts under it. */
+export interface AccountPickSection {
+  key: string;
+  title: string;
+  /** Set for a bank's section (null: a bank without a logo); undefined for the other groups. */
+  logo?: string | null;
+  rows: MoneyAccountBalance[];
+}
+
+/**
+ * The accounts an entry can use, grouped as on the Accounts tab: cash first, then each bank with its accounts
+ * (one row per currency) followed by the cards and loans that belong to them, then the remaining groups.
+ */
+export function accountPickSections(db: Db, asOf: string): AccountPickSection[] {
+  const balances = moneyAccountBalances(db, asOf);
+  const headers = new Map(listBankAccounts(db).map((h) => [h.id, h]));
+  const sections = new Map<string, AccountPickSection>();
+  const add = (key: string, title: string, logo: string | null | undefined, b: MoneyAccountBalance) => {
+    const s = sections.get(key) ?? { key, title, logo, rows: [] };
+    s.rows.push(b);
+    sections.set(key, s);
+  };
+  const banks = new Map(listBanks(db).map((b) => [b.id, b]));
+  const bankOf = (headerId: number | null) => {
+    const h = headerId != null ? headers.get(headerId) : undefined;
+    return h?.bank_id != null ? banks.get(h.bank_id) : undefined;
+  };
+  for (const b of balances) {
+    const grp = b.account.grp ?? '';
+    const bank = isBankGroup(grp) ? bankOf(b.account.parent_id) : BANK_LINKED_GROUPS.includes(grp) ? bankOf(b.account.payment_account_id) : undefined;
+    if (bank) add(`bank-${bank.id}`, bank.name, bank.logo, b);
+    else add(`grp-${groupInfo(grp).key}`, groupInfo(grp).label, undefined, b);
+  }
+  const order = (s: AccountPickSection) => (s.key === 'grp-cash' ? 0 : s.key.startsWith('bank-') ? 1 : 2);
+  const list = [...sections.values()].sort((x, y) => order(x) - order(y));
+  // Within a bank: its accounts first, then cards and loans.
+  for (const s of list) if (s.key.startsWith('bank-')) s.rows.sort((x, y) => Number(!isBankGroup(x.account.grp)) - Number(!isBankGroup(y.account.grp)));
+  return list;
 }
 
 /** Statement position of a credit card (amounts in the card's currency). */

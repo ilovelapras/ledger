@@ -11,8 +11,7 @@ import { getTransaction, voidTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
 import { transactionEntryValues } from '../../components/mm/entryValues';
-import { STAR } from '../../components/mm/Common';
-import { MM } from '../../components/mm/theme';
+import { colors } from '../../components/ui/theme';
 
 export default function TransactionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,8 +31,8 @@ export default function TransactionScreen() {
 
   if (!loaded || loaded.tx.status === 'void') {
     return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <Text className="text-gray-500">This transaction was deleted.</Text>
+      <View className="flex-1 items-center justify-center bg-surface">
+        <Text className="text-muted">This transaction was deleted.</Text>
       </View>
     );
   }
@@ -61,15 +60,15 @@ export default function TransactionScreen() {
         headerRight: () => (
           <View className="flex-row items-center gap-5">
             <Pressable onPress={toggleStar} hitSlop={10} accessibilityLabel={starred ? 'Remove from favourites' : 'Add to favourites'}>
-              <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? STAR : '#111827'} />
+              <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? colors.star : colors.ink} />
             </Pressable>
             {values ? (
               <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { copy: String(txId) } })} hitSlop={10} accessibilityLabel="Copy">
-                <Ionicons name="copy-outline" size={21} color="#111827" />
+                <Ionicons name="copy-outline" size={21} color={colors.ink} />
               </Pressable>
             ) : null}
             <Pressable onPress={remove} hitSlop={10} accessibilityLabel="Delete">
-              <Ionicons name="trash-outline" size={21} color={MM.expense} />
+              <Ionicons name="trash-outline" size={21} color={colors.danger} />
             </Pressable>
           </View>
         ),
@@ -84,14 +83,14 @@ export default function TransactionScreen() {
         <EntryForm initial={values} editId={txId} onSaved={() => router.back()} onOpenPhoto={setPhoto} />
       ) : (
         // Entered as a multi-line journal (e.g. imported from the earlier version): show it, allow delete.
-        <ScrollView className="flex-1 bg-white" contentContainerStyle={{ padding: 16 }}>
-          <Text className="text-sm text-gray-500">{`${displayDate(tx.date)} · ${tx.reference}`}</Text>
-          <Text className="mt-1 text-lg font-semibold text-gray-900">{tx.description || KIND_LABELS[tx.kind]}</Text>
-          <Text className="mt-3 text-sm text-gray-600">This entry has several lines, so it can only be viewed or deleted here.</Text>
+        <ScrollView className="flex-1 bg-surface" contentContainerStyle={{ padding: 16 }}>
+          <Text className="text-sm text-muted">{`${displayDate(tx.date)} · ${tx.reference}`}</Text>
+          <Text className="mt-1 text-lg font-semibold text-ink">{tx.description || KIND_LABELS[tx.kind]}</Text>
+          <Text className="mt-3 text-sm text-muted">This entry has several lines, so it can only be viewed or deleted here.</Text>
           {tx.entries.map((e) => (
-            <View key={e.id} className="mt-2 flex-row justify-between border-b border-gray-100 py-2">
-              <Text className="text-sm text-gray-800">{e.account_name}</Text>
-              <Text className="text-sm" style={{ color: e.debit ? MM.expense : MM.income }}>
+            <View key={e.id} className="mt-2 flex-row justify-between border-b border-hairline py-2">
+              <Text className="text-sm text-ink">{e.account_name}</Text>
+              <Text className="text-sm" style={{ color: e.debit ? colors.expense : colors.income }}>
                 {`${e.debit ? 'Dr' : 'Cr'} ${formatMoney(e.debit || e.credit, baseCurrency)}`}
               </Text>
             </View>

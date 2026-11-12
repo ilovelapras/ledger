@@ -36,14 +36,14 @@ export function DateRangePicker({
           <Pressable
             key={p.key}
             onPress={() => choose(p.key)}
-            className={`rounded-full border px-3 py-1.5 ${preset === p.key ? 'border-[#e5484d] bg-[#e5484d]' : 'border-gray-300 bg-white'}`}
+            className={`rounded-full border px-3 py-1.5 ${preset === p.key ? 'border-brand bg-brand' : 'border-line-strong bg-surface'}`}
           >
-            <Text className={preset === p.key ? 'text-sm font-medium text-white' : 'text-sm text-gray-800'}>{p.label}</Text>
+            <Text className={preset === p.key ? 'text-sm font-medium text-white' : 'text-sm text-ink'}>{p.label}</Text>
           </Pressable>
         ))}
       </View>
 
-      <View className="mt-4 bg-white">
+      <View className="mt-4 bg-surface">
         <DateRow label="From" value={shown?.from ?? null} onOpen={() => choose('this_year')} onChange={(d) => setDate('from', d)} />
         <DateRow label="To" value={shown?.to ?? null} onOpen={() => choose('this_year')} onChange={(d) => setDate('to', d)} />
       </View>
@@ -53,11 +53,11 @@ export function DateRangePicker({
 
 function DateRow({ label, value, onOpen, onChange }: { label: string; value: string | null; onOpen: () => void; onChange: (d: Date) => void }) {
   return (
-    <View className="flex-row items-center justify-between border-b border-gray-100 px-4 py-3">
-      <Text className="text-[15px] text-gray-900">{label}</Text>
+    <View className="flex-row items-center justify-between border-b border-hairline px-4 py-3">
+      <Text className="text-[15px] text-ink">{label}</Text>
       {value == null ? (
         <Pressable onPress={onOpen} hitSlop={6}>
-          <Text className="text-base text-gray-400">All time</Text>
+          <Text className="text-base text-muted">All time</Text>
         </Pressable>
       ) : (
         <PickerField mode="date" value={fromISO(value)} label={displayDate(value)} onChange={onChange} />

@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export function FooterBar({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   const { bottom } = useSafeAreaInsets();
   return (
-    <View className={`border-t border-gray-200 px-4 pt-3 ${className}`} style={{ paddingBottom: Math.max(bottom, 12) + 8 }}>
+    <View className={`border-t border-line px-4 pt-3 ${className}`} style={{ paddingBottom: Math.max(bottom, 12) + 8 }}>
       {children}
     </View>
   );

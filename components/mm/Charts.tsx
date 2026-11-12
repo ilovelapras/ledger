@@ -1,62 +1,90 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import type { ChartSlice } from '../../domain/chart';
+import { colors } from '../ui/theme';
 
-// Distinct, readable category colours (Money Manager uses a similar bright palette).
+// Category colours: bright enough to tell apart, light enough for dark text on top (Money Manager uses a similar
+// palette). The last one (grey) is "Other": see domain/chart.ts.
 export const PALETTE = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#748ffc', '#da77f2', '#f783ac', '#a9a9a9'];
 export const colorAt = (i: number) => PALETTE[i % PALETTE.length];
 
-function arc(cx: number, cy: number, r: number, start: number, end: number): string {
-  const p = (a: number) => [cx + r * Math.cos(a - Math.PI / 2), cy + r * Math.sin(a - Math.PI / 2)];
-  const [x1, y1] = p(start);
-  const [x2, y2] = p(end);
+const point = (cx: number, cy: number, r: number, a: number) => [cx + r * Math.cos(a - Math.PI / 2), cy + r * Math.sin(a - Math.PI / 2)];
+
+/** One piece of the ring between two angles (radians, clockwise from 12 o'clock). */
+function ringPiece(cx: number, cy: number, outer: number, inner: number, start: number, end: number): string {
+  const [x1, y1] = point(cx, cy, outer, start);
+  const [x2, y2] = point(cx, cy, outer, end);
+  const [x3, y3] = point(cx, cy, inner, end);
+  const [x4, y4] = point(cx, cy, inner, start);
   const large = end - start > Math.PI ? 1 : 0;
-  return `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
+  return `M ${x1} ${y1} A ${outer} ${outer} 0 ${large} 1 ${x2} ${y2} L ${x3} ${y3} A ${inner} ${inner} 0 ${large} 0 ${x4} ${y4} Z`;
 }
 
-/** Pie chart with labels for slices of 5% or more. */
-export function PieChart({ values, size = 220 }: { values: { label: string; value: number }[]; size?: number }) {
-  const total = values.reduce((s, v) => s + Math.max(0, v.value), 0);
+/** A slice this large or larger shows its category's emoji on the ring. */
+const ICON_SHARE = 0.07;
+
+/**
+ * Donut chart: one ring piece per slice (from `chartSlices`), the total in the middle. The list under the chart
+ * is its legend (same colours, same order), so the ring carries only each larger slice's emoji.
+ */
+export function DonutChart({
+  slices,
+  label,
+  value,
+  size = 220,
+}: {
+  slices: ChartSlice[];
+  /** Small caption in the middle, e.g. "Expenses". */
+  label: string;
+  /** The total, already formatted. */
+  value: string;
+  size?: number;
+}) {
   const c = size / 2;
-  const r = size / 2 - 4;
-  if (total <= 0) {
-    return (
-      <View className="items-center justify-center" style={{ height: size }}>
-        <Svg width={size} height={size}>
-          <Circle cx={c} cy={c} r={r} fill="#f3f4f6" />
-        </Svg>
-      </View>
-    );
-  }
+  const outer = size / 2 - 4;
+  const inner = outer * 0.62;
+  const mid = (outer + inner) / 2;
   let angle = 0;
-  const slices = values.map((v, i) => {
-    const sweep = (Math.max(0, v.value) / total) * Math.PI * 2;
+  const pieces = slices.map((s) => {
     const start = angle;
-    angle += sweep;
-    return { ...v, start, end: angle, color: colorAt(i), share: Math.max(0, v.value) / total };
+    angle += s.share * Math.PI * 2;
+    return { ...s, start, end: angle };
   });
+  const summary = slices.length
+    ? `${label} ${value}: ${slices.map((s) => `${s.label} ${Math.round(s.share * 100)}%`).join(', ')}`
+    : `${label} ${value}`;
   return (
     <View className="items-center">
-      <Svg width={size} height={size}>
-        <G>
-          {slices.length === 1 ? (
-            <Circle cx={c} cy={c} r={r} fill={slices[0].color} />
+      <View style={{ width: size, height: size }} accessible accessibilityRole="image" accessibilityLabel={summary}>
+        <Svg width={size} height={size}>
+          {pieces.length <= 1 ? (
+            // A full ring cannot be drawn as one arc: stroke a circle instead.
+            <Circle cx={c} cy={c} r={mid} fill="none" stroke={pieces.length ? colorAt(pieces[0].color) : colors.surface3} strokeWidth={outer - inner} />
           ) : (
-            slices.map((s, i) => (s.end - s.start > 0 ? <Path key={i} d={arc(c, c, r, s.start, s.end)} fill={s.color} stroke="#fff" strokeWidth={1} /> : null))
+            <G>
+              {pieces.map((s, i) => (
+                <Path key={i} d={ringPiece(c, c, outer, inner, s.start, s.end)} fill={colorAt(s.color)} stroke={colors.surface} strokeWidth={1.5} />
+              ))}
+            </G>
           )}
-          {slices.map((s, i) => {
-            if (s.share < 0.05) return null;
-            const mid = (s.start + s.end) / 2 - Math.PI / 2;
-            const x = c + r * 0.62 * Math.cos(mid);
-            const y = c + r * 0.62 * Math.sin(mid);
-            return (
-              <SvgText key={`t${i}`} x={x} y={y + 4} fontSize={11} fontWeight="600" fill="#1f2937" textAnchor="middle">
-                {s.label.length > 10 ? `${s.label.slice(0, 9)}…` : s.label}
-              </SvgText>
-            );
-          })}
-        </G>
-      </Svg>
+        </Svg>
+        {pieces.map((s, i) => {
+          if (!s.icon || s.share < ICON_SHARE) return null;
+          const [x, y] = point(c, c, mid, (s.start + s.end) / 2);
+          return (
+            <Text key={i} style={{ position: 'absolute', left: x - 14, top: y - 12, width: 28, lineHeight: 24, fontSize: 16, textAlign: 'center' }}>
+              {s.icon}
+            </Text>
+          );
+        })}
+        <View style={{ position: 'absolute', left: c - inner + 8, top: 0, width: (inner - 8) * 2, height: size }} className="items-center justify-center">
+          <Text className="text-xs text-muted">{label}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} className="text-lg font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            {value}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -80,21 +108,21 @@ export function BarChart({
   const barW = Math.min(28, slot * 0.6);
   const chartH = height - 34;
   return (
-    <View className="items-center">
+    <View className="items-center" accessible accessibilityRole="image" accessibilityLabel={data.map((d) => `${d.label} ${format(d.value)}`).join(', ')}>
       <Svg width={width} height={height}>
         {data.map((d, i) => {
-          const h = Math.max(d.value > 0 ? 2 : 0, (d.value / max) * (chartH - 14));
+          const h = Math.max(d.value > 0 ? 2 : 0, (d.value / max) * (chartH - 16));
           const x = i * slot + (slot - barW) / 2;
           const y = chartH - h;
           return (
             <G key={i}>
               <Rect x={x} y={y} width={barW} height={h} rx={3} fill={i === data.length - 1 ? color : `${color}88`} />
               {d.value > 0 ? (
-                <SvgText x={x + barW / 2} y={y - 3} fontSize={9} fill="#6b7280" textAnchor="middle">
+                <SvgText x={x + barW / 2} y={y - 4} fontSize={11} fill={colors.muted} textAnchor="middle">
                   {format(d.value)}
                 </SvgText>
               ) : null}
-              <SvgText x={x + barW / 2} y={height - 14} fontSize={11} fill="#374151" textAnchor="middle">
+              <SvgText x={x + barW / 2} y={height - 14} fontSize={12} fill={colors.ink2} textAnchor="middle">
                 {d.label}
               </SvgText>
             </G>
@@ -105,10 +133,11 @@ export function BarChart({
   );
 }
 
-export function PercentBadge({ share, index }: { share: number; index: number }) {
+/** "42%" on the category's chart colour (`color`: its palette index). Dark text: the palette is light. */
+export function PercentBadge({ share, color }: { share: number; color: number }) {
   return (
-    <View className="mr-3 w-12 items-center rounded py-0.5" style={{ backgroundColor: colorAt(index) }}>
-      <Text className="text-xs font-semibold text-white">{`${Math.round(share * 100)}%`}</Text>
+    <View className="mr-3 w-12 items-center rounded py-0.5" style={{ backgroundColor: colorAt(color) }}>
+      <Text className="text-xs font-semibold text-ink">{`${Math.round(share * 100)}%`}</Text>
     </View>
   );
 }

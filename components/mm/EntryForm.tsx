@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
-import { fromISO, toISO } from '../../domain/dates';
+import { displayDate, displayWeekday, fromISO, toISO } from '../../domain/dates';
+import { amountCurrency as currencyOfAmount, entryProblem, type EntryField } from '../../domain/entryCheck';
 import { FREQ_LABELS, FREQS, type Freq } from '../../domain/recurrence';
 import { emptyLine, formToEntries, MODE_TO_KIND, type FormMode, type TxFormValues } from '../../domain/txForm';
-import { PostingError, validateEntries } from '../../domain/posting';
 import { postingValues, type FriendValues } from '../../domain/split';
 import { hasOperator, pressKey } from '../../domain/calc';
 import type { Account, ExpenseScope } from '../../domain/types';
@@ -22,16 +22,16 @@ import { pickedAccountId } from '../../db/moneyAccounts';
 import { bookRate } from '../../db/reports';
 import { createInstallments, createRepeating } from '../../db/recurrences';
 import { setSetting } from '../../db/settings';
+import { noteSuggestions } from '../../db/stats';
 import { createTransaction, updateTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../utils/photos';
-import { STAR } from './Common';
 import { Keypad } from './Keypad';
 import { PersonSheet, SplitSheet } from './People';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PickerField } from './PickerField';
-import { MM } from './theme';
-import { Chevron, FooterBar, FormRow, PrimaryButton } from '../ui';
+import { Chevron, FooterBar, FormRow, PrimaryButton, showToast } from '../ui';
+import { colors } from '../ui/theme';
 
 export interface EntryValues extends TxFormValues, FriendValues {
   time: string;
@@ -63,9 +63,9 @@ const INCOME_KINDS: { value: IncomeKind; label: string }[] = [
 ];
 
 const MODES: { mode: FormMode; label: string; color: string }[] = [
-  { mode: 'receipt', label: 'Income', color: MM.income },
-  { mode: 'payment', label: 'Expense', color: MM.expense },
-  { mode: 'transfer', label: 'Transfer', color: MM.transfer },
+  { mode: 'receipt', label: 'Income', color: colors.income },
+  { mode: 'payment', label: 'Expense', color: colors.expense },
+  { mode: 'transfer', label: 'Transfer', color: colors.transfer },
 ];
 
 interface Props {
@@ -117,8 +117,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   const payback = incomeKind === 'payback';
   const person = payback ? acc(v.fromId) : undefined;
   const splits = v.mode === 'payment' ? v.splits ?? [] : [];
-  const modeColor = MODES.find((m) => m.mode === v.mode)?.color ?? MM.transfer;
-  const amountCurrency = isTransfer ? from?.currency ?? baseCurrency : money?.currency ?? baseCurrency;
+  const modeColor = MODES.find((m) => m.mode === v.mode)?.color ?? colors.transfer;
+  const amountCurrency = currencyOfAmount(v, ctx);
 
   // Prefill the average book rate when money comes from a foreign-currency account.
   useEffect(() => {
@@ -134,28 +134,22 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
     if (externalAmount) setAmountText(externalAmount.field, externalAmount.text);
   }, [externalAmount?.field, externalAmount?.text]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const check = useMemo(() => {
-    // Friendly prompts first; the posting engine's messages cover the rest (rates, invalid amounts…).
-    if (isTransfer) {
-      if (!from) return 'Choose the account the money comes from.';
-      if (!to) return 'Choose the account it goes to.';
-      if (!v.sent) return 'Enter the amount.';
-    } else {
-      if (payback && !person) return 'Choose who paid you back.';
-      if (!money) return payback ? 'Choose the account it went into.' : 'Choose an account.';
-      if (!payback && !category) return 'Choose a category.';
-      if (!v.lines?.[0]?.amount) return 'Enter the amount.';
-    }
-    if ([v.lines?.[0]?.amount, v.sent, v.received, v.fee].some((t) => t && hasOperator(t))) return 'Tap = to finish the calculation.';
-    if (splits.length && myShare(parseMoney(v.lines[0].amount, amountCurrency) ?? 0, splits, amountCurrency) < 0)
-      return 'The shares add up to more than the bill.';
-    try {
-      const entries = formToEntries(postingValues(v, amountCurrency), ctx);
-      return validateEntries(entries);
-    } catch (e) {
-      return e instanceof PostingError ? e.message : String(e);
-    }
-  }, [v, ctx]);
+  // What the entry still needs (null: it can be saved), and which row that is.
+  const problem = useMemo(() => entryProblem(v, ctx), [v, ctx]);
+  const check = problem?.message ?? null;
+
+  // Notes typed before that match what is being typed (offered under the Note row while it is being edited).
+  const [suggesting, setSuggesting] = useState(false);
+  const noteKind = payback ? 'transfer' : v.mode === 'journal' ? 'payment' : v.mode;
+  const suggestions = useLedgerQuery((d) => (suggesting ? noteSuggestions(d, noteKind, v.description ?? '') : []), [suggesting, noteKind, v.description]);
+  const pickSuggestion = (s: { note: string; category_id: number | null }) => {
+    setValue('description', s.note);
+    setSuggesting(false);
+    // Fill the category it was last saved under, unless one is already chosen.
+    const wanted = v.mode === 'receipt' && incomeKind !== 'refund' ? 'income' : 'expense';
+    const cat = acc(s.category_id);
+    if (!isTransfer && !payback && !category && cat?.is_active && cat.type === wanted) setValue('lines.0.accountId', cat.id);
+  };
 
   const setMode = (mode: FormMode) => {
     if (editId || mode === v.mode) return;
@@ -198,7 +192,16 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         setAmountText(keypad, pressKey(text, '=', cur));
       }
     }
+    if (next) setSuggesting(false);
     setKeypad(next);
+  };
+
+  /** Open whatever the entry still needs: the sheet for a missing choice, the keypad for a missing amount. */
+  const openMissing = (field: EntryField | null) => {
+    if (!field) return;
+    if (field === 'amount') return openKeypad(isTransfer ? 'sent' : 'amount');
+    openKeypad(null);
+    setSheet(field);
   };
 
   const save = (again: boolean) =>
@@ -235,6 +238,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         });
         if (id == null) return;
         unsavedPhotos.current = [];
+        showToast(editId ? 'Changes saved' : again ? 'Saved. Add the next one.' : 'Saved');
         if (again) {
           const keep = getValues();
           reset({
@@ -284,7 +288,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
     ]);
 
   return (
-    <View className="flex-1 bg-white">
+    <View className="flex-1 bg-surface">
       <Stack.Screen
         options={{
           ...(title ? { title } : editId ? {} : { title: MODES.find((m) => m.mode === v.mode)?.label ?? 'New' }),
@@ -293,7 +297,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             : {
                 headerRight: () => (
                   <Pressable onPress={() => setStarredNew((x) => !x)} hitSlop={10} className="px-2" accessibilityLabel={starred ? 'Remove from favourites' : 'Add to favourites'}>
-                    <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? STAR : '#111827'} />
+                    <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? colors.star : colors.ink} />
                   </Pressable>
                 ),
               }),
@@ -308,10 +312,12 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                 key={m.mode}
                 disabled={!!editId && !on}
                 onPress={() => setMode(m.mode)}
-                className="flex-1 items-center rounded-lg border py-2"
-                style={{ borderColor: on ? m.color : MM.border, backgroundColor: on ? `${m.color}12` : '#fff', opacity: editId && !on ? 0.4 : 1 }}
+                className="min-h-[44px] flex-1 items-center justify-center rounded-lg border"
+                style={{ borderColor: on ? m.color : colors.line, backgroundColor: on ? `${m.color}12` : colors.surface, opacity: editId && !on ? 0.4 : 1 }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on, disabled: !!editId && !on }}
               >
-                <Text className="text-sm font-semibold" style={{ color: on ? m.color : MM.muted }}>
+                <Text className="text-sm font-semibold" style={{ color: on ? m.color : colors.muted }}>
                   {m.label}
                 </Text>
               </Pressable>
@@ -325,7 +331,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
         {header}
         {v.mode === 'receipt' && !lockMode ? (
           <View className="px-4 pb-1 pt-1">
-            <View className="flex-row rounded-lg bg-gray-100 p-0.5">
+            <View className="flex-row rounded-lg bg-surface-3 p-0.5">
               {INCOME_KINDS.map((k) => {
                 const on = incomeKind === k.value;
                 // A saved payback is a transfer, so an income or refund can't become one (and back) in place.
@@ -335,19 +341,19 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                     key={k.value}
                     onPress={() => setIncomeKind(k.value)}
                     disabled={disabled}
-                    className="flex-1 items-center rounded-md py-1.5"
-                    style={{ backgroundColor: on ? '#fff' : 'transparent', opacity: disabled ? 0.4 : 1 }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
+                    className="min-h-[40px] flex-1 items-center justify-center rounded-md"
+                    style={{ backgroundColor: on ? colors.surface : 'transparent', opacity: disabled ? 0.4 : 1 }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on, disabled }}
                   >
-                    <Text className="text-[13px] font-medium" style={{ color: on ? MM.income : MM.muted }}>
+                    <Text className="text-[13px] font-medium" style={{ color: on ? colors.income : colors.muted }}>
                       {k.label}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            <Text className="mt-1 text-[11px] text-gray-500">
+            <Text className="mt-1 text-xs text-muted">
               {incomeKind === 'refund'
                 ? 'Money back for something you bought: it lowers that spending instead of counting as income.'
                 : payback
@@ -361,16 +367,14 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             <PickerField
               mode="date"
               value={fromISO(v.date)}
-              label={format(fromISO(v.date), 'EEE d/M/yy')}
+              label={displayWeekday(v.date)}
               onChange={(d) => setValue('date', toISO(d))}
             />
             {v.time ? (
               <PickerField mode="time" value={timeToDate(v.time)} label={v.time} onChange={(d) => setValue('time', format(d, 'HH:mm'))} />
             ) : (
-              <Pressable onPress={() => setValue('time', format(new Date(), 'HH:mm'))} hitSlop={8}>
-                <Text className="text-sm" style={{ color: MM.muted }}>
-                  + time
-                </Text>
+              <Pressable onPress={() => setValue('time', format(new Date(), 'HH:mm'))} hitSlop={12} accessibilityRole="button" accessibilityLabel="Add a time">
+                <Text className="text-sm text-muted">+ time</Text>
               </Pressable>
             )}
           </View>
@@ -378,20 +382,21 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
 
         {isTransfer ? (
           <>
-            <PickRow label="From" value={from && accountLabel(from)} onPress={() => setSheet('from')} />
-            <PickRow label="To" value={to && accountLabel(to)} onPress={() => setSheet('to')} />
+            <PickRow label="From" value={from && accountLabel(from)} onPress={() => setSheet('from')} missing={problem?.field === 'from'} />
+            <PickRow label="To" value={to && accountLabel(to)} onPress={() => setSheet('to')} missing={problem?.field === 'to'} />
           </>
         ) : (
           <>
             {payback ? (
-              <PickRow label="From" value={person?.name} onPress={() => setSheet('person')} />
+              <PickRow label="From" value={person?.name} onPress={() => setSheet('person')} missing={problem?.field === 'person'} />
             ) : null}
-            <PickRow label={payback ? 'Into' : 'Account'} value={money && accountLabel(money)} onPress={() => setSheet('account')} />
+            <PickRow label={payback ? 'Into' : 'Account'} value={money && accountLabel(money)} onPress={() => setSheet('account')} missing={problem?.field === 'account'} />
             {payback ? null : (
               <PickRow
                 label="Category"
                 value={category ? `${category.icon ?? ''} ${parentName(category, ctx.accounts)}${category.name}` : undefined}
                 onPress={() => setSheet('category')}
+                missing={problem?.field === 'category'}
               />
             )}
             {v.mode === 'payment' || incomeKind === 'refund' ? (
@@ -442,7 +447,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             label="Fees"
             text={amountText('fee')}
             currency={from?.currency ?? baseCurrency}
-            color={MM.expense}
+            color={colors.expense}
             active={keypad === 'fee'}
             onPress={() => openKeypad('fee')}
           />
@@ -465,16 +470,46 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             render={({ field }) => (
               <TextInput
                 value={field.value}
-                onChangeText={field.onChange}
-                onFocus={() => openKeypad(null)}
+                onChangeText={(t) => {
+                  field.onChange(t);
+                  setSuggesting(true);
+                }}
+                onFocus={() => {
+                  openKeypad(null);
+                  setSuggesting(true);
+                }}
+                // Web (a real keyboard): Enter in the note saves the entry.
+                onSubmitEditing={Platform.OS === 'web' ? () => (problem ? openMissing(problem.field) : save(false)) : undefined}
                 maxLength={200}
                 placeholder="e.g. Lunch with team"
-                placeholderTextColor="#9ca3af"
-                className="flex-1 text-right text-base text-gray-900"
+                placeholderTextColor={colors.faint}
+                className="flex-1 text-right text-base text-ink"
               />
             )}
           />
         </FormRow>
+        {suggestions.length ? (
+          <View className="flex-row flex-wrap justify-end gap-2 border-b border-hairline px-4 py-2">
+            {suggestions.map((s) => {
+              const cat = acc(s.category_id);
+              return (
+                <Pressable
+                  key={s.note}
+                  onPress={() => pickSuggestion(s)}
+                  hitSlop={{ top: 4, bottom: 4 }}
+                  className="h-9 max-w-full flex-row items-center rounded-full bg-surface-3 px-3 active:bg-line"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use note ${s.note}`}
+                >
+                  <Text numberOfLines={1} className="flex-shrink text-sm text-ink-2">
+                    {cat?.icon ? `${cat.icon} ` : ''}
+                    {s.note}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
 
         {!editId ? (
           <>
@@ -491,16 +526,16 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                     <PickerField
                       mode="date"
                       value={fromISO(v.repeatEnd)}
-                      label={format(fromISO(v.repeatEnd), 'd MMM yyyy')}
+                      label={displayDate(v.repeatEnd)}
                       onChange={(d) => setValue('repeatEnd', toISO(d))}
                     />
                     <Pressable onPress={() => setValue('repeatEnd', '')} hitSlop={8}>
-                      <Ionicons name="close-circle" size={18} color={MM.muted} />
+                      <Ionicons name="close-circle" size={18} color={colors.muted} />
                     </Pressable>
                   </View>
                 ) : (
                   <Pressable onPress={() => setValue('repeatEnd', v.date)}>
-                    <Text className="text-base text-gray-500">No end date</Text>
+                    <Text className="text-base text-muted">No end date</Text>
                   </Pressable>
                 )}
               </FormRow>
@@ -516,7 +551,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           </>
         ) : null}
 
-        <View className="border-b border-gray-100 px-4 py-3">
+        <View className="border-b border-hairline px-4 py-3">
           <Controller
             control={control}
             name="memo"
@@ -524,47 +559,44 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
               <TextInput
                 value={field.value}
                 onChangeText={field.onChange}
-                onFocus={() => openKeypad(null)}
+                onFocus={() => {
+                  openKeypad(null);
+                  setSuggesting(false);
+                }}
                 maxLength={2000}
                 placeholder="Description"
-                placeholderTextColor="#9ca3af"
+                placeholderTextColor={colors.faint}
                 multiline
-                className="min-h-[56px] text-base text-gray-900"
+                className="min-h-[56px] text-base text-ink"
               />
             )}
           />
           {PHOTOS_SUPPORTED ? (
             <View className="mt-2 flex-row flex-wrap items-center gap-3">
               <Pressable onPress={() => addPhoto('camera')} hitSlop={8} accessibilityLabel="Take photo">
-                <Ionicons name="camera-outline" size={24} color={MM.muted} />
+                <Ionicons name="camera-outline" size={24} color={colors.muted} />
               </Pressable>
               <Pressable onPress={() => addPhoto('library')} hitSlop={8} accessibilityLabel="Choose photo">
-                <Ionicons name="image-outline" size={24} color={MM.muted} />
+                <Ionicons name="image-outline" size={24} color={colors.muted} />
               </Pressable>
               {saved.map((p) => (
-                <Pressable key={p.id} onPress={() => onOpenPhoto?.(receiptUri(p.uri))} onLongPress={() => removeSaved(p.id)}>
-                  <Image source={{ uri: receiptUri(p.uri) }} style={{ width: 44, height: 44, borderRadius: 6 }} />
-                </Pressable>
+                <Photo key={p.id} uri={receiptUri(p.uri)} onOpen={onOpenPhoto} onRemove={() => removeSaved(p.id)} />
               ))}
               {photos.map((uri) => (
-                <Pressable
+                <Photo
                   key={uri}
-                  onPress={() => onOpenPhoto?.(receiptUri(uri))}
-                  onLongPress={() => {
+                  uri={receiptUri(uri)}
+                  onOpen={onOpenPhoto}
+                  onRemove={() => {
                     deletePhotoFile(uri);
                     unsavedPhotos.current = unsavedPhotos.current.filter((x) => x !== uri);
                     setPhotos((p) => p.filter((x) => x !== uri));
                   }}
-                >
-                  <Image source={{ uri: receiptUri(uri) }} style={{ width: 44, height: 44, borderRadius: 6 }} />
-                </Pressable>
+                />
               ))}
-              {saved.length + photos.length > 0 ? <Text className="text-[11px] text-gray-400">Hold to remove</Text> : null}
             </View>
           ) : null}
         </View>
-
-        {check ? <Text className="px-4 pt-3 text-sm text-gray-500">{check}</Text> : null}
       </ScrollView>
 
       {keypad ? (
@@ -573,20 +605,41 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           currency={keypad === 'received' ? to?.currency ?? baseCurrency : amountCurrency}
           onChange={(t) => setAmountText(keypad, t)}
           onDone={() => openKeypad(null)}
+          onSave={problem ? undefined : () => save(false)}
+          saveColor={modeColor}
+          hint={check ?? undefined}
         />
       ) : (
-        <FooterBar className="flex-row gap-3">
-          <PrimaryButton label="Save" onPress={() => save(false)} disabled={!!check} color={modeColor} className="flex-[2]" style={{ opacity: check ? 0.4 : 1 }} />
-          {!editId && !lockMode && !purpose ? (
-            <Pressable
-              disabled={!!check}
-              onPress={() => save(true)}
-              className="h-12 flex-1 items-center justify-center rounded-lg border"
-              style={{ borderColor: MM.border, opacity: check ? 0.4 : 1 }}
-            >
-              <Text className="text-base font-semibold text-gray-800">Continue</Text>
-            </Pressable>
+        <FooterBar>
+          {check ? (
+            <Text className="pb-2 text-sm text-muted" accessibilityLiveRegion="polite">
+              {check}
+            </Text>
           ) : null}
+          <View className="flex-row gap-3">
+            {/* Incomplete: Save is dimmed, and tapping it opens what is missing. */}
+            <PrimaryButton
+              label="Save"
+              onPress={() => (problem ? openMissing(problem.field) : save(false))}
+              dimmed={!!problem}
+              accessibilityHint={check ?? undefined}
+              color={modeColor}
+              className="flex-[2]"
+            />
+            {!editId && !lockMode && !purpose ? (
+              <Pressable
+                disabled={!!problem}
+                onPress={() => save(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Save and add another"
+                accessibilityState={{ disabled: !!problem }}
+                className="min-h-[48px] flex-1 items-center justify-center rounded-lg border border-line-strong"
+                style={{ opacity: problem ? 0.4 : 1 }}
+              >
+                <Text className="text-base font-semibold text-ink">Continue</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </FooterBar>
       )}
 
@@ -681,22 +734,20 @@ const SCOPES: { value: ExpenseScope; label: string; icon: 'person-outline' | 'ho
 /** Personal / Household: the chosen one is filled in. */
 function ScopeToggle({ value, onChange }: { value: ExpenseScope; onChange: (s: ExpenseScope) => void }) {
   return (
-    <View className="flex-row overflow-hidden rounded-lg border" style={{ borderColor: MM.expense }}>
+    <View className="flex-row overflow-hidden rounded-lg border border-brand" accessibilityRole="radiogroup">
       {SCOPES.map((s) => {
         const on = s.value === value;
         return (
           <Pressable
             key={s.value}
             onPress={() => onChange(s.value)}
-            className="flex-row items-center px-3 py-1.5"
-            style={{ backgroundColor: on ? MM.expense : '#fff' }}
+            hitSlop={{ top: 4, bottom: 4 }}
+            className={`h-9 flex-row items-center px-3 ${on ? 'bg-brand' : 'bg-surface'}`}
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
           >
-            <Ionicons name={s.icon} size={14} color={on ? '#fff' : MM.expense} />
-            <Text className="ml-1 text-sm font-medium" style={{ color: on ? '#fff' : MM.expense }}>
-              {s.label}
-            </Text>
+            <Ionicons name={s.icon} size={14} color={on ? colors.onBrand : colors.brand} />
+            <Text className={`ml-1 text-sm font-medium ${on ? 'text-on-brand' : 'text-brand'}`}>{s.label}</Text>
           </Pressable>
         );
       })}
@@ -704,11 +755,40 @@ function ScopeToggle({ value, onChange }: { value: ExpenseScope; onChange: (s: E
   );
 }
 
-function PickRow({ label, value, onPress, disabled }: { label: string; value?: string; onPress: () => void; disabled?: boolean }) {
+/** A receipt photo: tap to view it, × to remove it. */
+function Photo({ uri, onOpen, onRemove }: { uri: string; onOpen?: (uri: string) => void; onRemove: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} className="active:bg-gray-50" style={{ opacity: disabled ? 0.4 : 1 }}>
+    <View>
+      <Pressable onPress={() => onOpen?.(uri)} accessibilityRole="imagebutton" accessibilityLabel="Receipt photo">
+        <Image source={{ uri }} style={{ width: 48, height: 48, borderRadius: 6 }} />
+      </Pressable>
+      <Pressable
+        onPress={onRemove}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel="Remove photo"
+        className="absolute -right-2 -top-2 h-6 w-6 items-center justify-center rounded-full bg-ink"
+      >
+        <Ionicons name="close" size={14} color={colors.onBrand} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** A row that opens a sheet. `missing`: this is what the entry needs next, so its "Choose" stands out. */
+function PickRow({ label, value, onPress, disabled, missing }: { label: string; value?: string; onPress: () => void; disabled?: boolean; missing?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value ?? 'not chosen'}`}
+      accessibilityState={{ disabled: !!disabled }}
+      className="active:bg-surface-2"
+      style={{ opacity: disabled ? 0.4 : 1 }}
+    >
       <FormRow label={label}>
-        <Text numberOfLines={1} className={`text-base ${value ? 'text-gray-900' : 'text-gray-400'}`}>
+        <Text numberOfLines={1} className={`flex-shrink text-base ${value ? 'text-ink' : missing ? 'font-semibold text-brand' : 'text-muted'}`}>
           {value ?? 'Choose'}
         </Text>
         <Chevron style={{ marginLeft: 6 }} />
@@ -733,13 +813,13 @@ function AmountRow({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress}>
-      <View className="min-h-[56px] flex-row items-center border-b px-4" style={{ borderColor: active ? color : '#f3f4f6', borderBottomWidth: active ? 2 : 1 }}>
-        <Text className="w-24 text-sm text-gray-500">{label}</Text>
-        <Text className="flex-1 text-right text-2xl font-semibold" style={{ color: text ? color : '#d1d5db', fontVariant: ['tabular-nums'] }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${text || '0'} ${currency}`}>
+      <View className="min-h-[56px] flex-row items-center border-b px-4" style={{ borderColor: active ? color : colors.hairline, borderBottomWidth: active ? 2 : 1 }}>
+        <Text className="w-24 text-sm text-muted">{label}</Text>
+        <Text className="flex-1 text-right text-2xl font-semibold" style={{ color: text ? color : colors.lineStrong, fontVariant: ['tabular-nums'] }}>
           {text || '0'}
         </Text>
-        <Text className="ml-2 text-sm text-gray-500">{currency}</Text>
+        <Text className="ml-2 text-sm text-muted">{currency}</Text>
       </View>
     </Pressable>
   );
@@ -753,14 +833,14 @@ function RateRow({ control, name, label }: { control: ReturnType<typeof useForm<
         name={name}
         render={({ field }) => (
           <View className="flex-1 flex-row items-center justify-end gap-2">
-            <Text className="text-xs text-gray-500">{label}</Text>
+            <Text className="text-xs text-muted">{label}</Text>
             <TextInput
               value={field.value}
               onChangeText={field.onChange}
               keyboardType="decimal-pad"
               placeholder="1.00"
-              placeholderTextColor="#9ca3af"
-              className="w-24 text-right text-base text-gray-900"
+              placeholderTextColor={colors.faint}
+              className="w-24 text-right text-base text-ink"
             />
           </View>
         )}

@@ -5,9 +5,9 @@ import { format, parseISO } from 'date-fns';
 import { setStarred } from '../../db/favorites';
 import { listTxRows } from '../../db/stats';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { STAR, TxListItem } from '../../components/mm/Common';
-import { MM } from '../../components/mm/theme';
+import { TxListItem } from '../../components/mm/Common';
 import { EmptyText } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 /** Favourites → +: pick past transactions to star (newest first, searchable); tap again to unstar. */
 export default function AddFavorites() {
@@ -18,25 +18,25 @@ export default function AddFavorites() {
   const toggle = (id: number, starred: boolean) => mutate((db) => setStarred(db, id, !starred));
 
   return (
-    <View style={{ flex: 1, backgroundColor: MM.bg }}>
-      <View className="border-b border-gray-100 bg-white px-4 py-2">
+    <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <View className="border-b border-hairline bg-surface px-4 py-2">
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Search note, description, category or account"
-          placeholderTextColor="#9ca3af"
+          placeholderTextColor={colors.faint}
           clearButtonMode="while-editing"
-          className="rounded-lg bg-gray-100 px-3 py-2 text-base text-gray-900"
+          className="rounded-lg bg-surface-3 px-3 py-2 text-base text-ink"
         />
-        <Text className="pt-1.5 text-xs text-gray-500">Tap a transaction to add it to your favourites (★). Tap again to remove it.</Text>
+        <Text className="pt-1.5 text-xs text-muted">Tap a transaction to add it to your favourites (★). Tap again to remove it.</Text>
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
         {rows.map((r, i) => (
           <View key={r.id}>
             {i === 0 || rows[i - 1].date !== r.date ? (
-              <Text className="px-4 pb-1 pt-3 text-xs font-semibold text-gray-500">{format(parseISO(r.date), 'EEE d MMM yyyy')}</Text>
+              <Text className="px-4 pb-1 pt-3 text-xs font-semibold text-muted">{format(parseISO(r.date), 'EEE d MMM yyyy')}</Text>
             ) : null}
-            <View className="flex-row items-center border-b border-gray-100 bg-white">
+            <View className="flex-row items-center border-b border-hairline bg-surface">
               <View style={{ flex: 1 }}>
                 <TxListItem row={r} baseCurrency={baseCurrency} showScope onPress={() => toggle(r.id, !!r.starred)} />
               </View>
@@ -46,7 +46,7 @@ export default function AddFavorites() {
                 className="px-3"
                 accessibilityLabel={r.starred ? 'Remove from favourites' : 'Add to favourites'}
               >
-                <Ionicons name={r.starred ? 'star' : 'star-outline'} size={22} color={r.starred ? STAR : '#9ca3af'} />
+                <Ionicons name={r.starred ? 'star' : 'star-outline'} size={22} color={r.starred ? colors.star : colors.faint} />
               </Pressable>
             </View>
           </View>

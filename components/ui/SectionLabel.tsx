@@ -6,5 +6,5 @@ import { Text } from 'react-native';
  * (default: above a full-width list); pass "" when a parent already spaces it.
  */
 export function SectionLabel({ children, className = 'px-4 pb-1 pt-4' }: { children: React.ReactNode; className?: string }) {
-  return <Text className={`${className} text-xs font-semibold uppercase text-gray-500`}>{children}</Text>;
+  return <Text className={`${className} text-xs font-semibold uppercase text-muted`}>{children}</Text>;
 }

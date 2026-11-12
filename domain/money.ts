@@ -57,6 +57,18 @@ export function formatAmount(minor: number, currency: string): string {
   return minor < 0 ? `-${body}` : body;
 }
 
+/**
+ * For tight spaces (a calendar cell): exact below 1,000, whole units from there up.
+ * 1250 → "12.50", 123456 → "1,235" (rounded half up).
+ */
+export function formatShort(minor: number, currency: string): string {
+  const unit = 10 ** currencyDecimals(currency);
+  const abs = Math.abs(minor);
+  if (unit === 1 || abs < 1000 * unit) return formatAmount(minor, currency);
+  const whole = String(Math.floor((abs + unit / 2) / unit)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return minor < 0 ? `-${whole}` : whole;
+}
+
 /** Accounting style: negatives in parentheses, with the currency code. */
 export function formatMoney(
   minor: number,

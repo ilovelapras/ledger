@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Platform, Pressable, Text } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { format, parse } from 'date-fns';
+import { colors } from '../ui/theme';
 
 /**
  * iOS: inline compact picker. Android: the picker is a dialog that opens whenever it renders,
@@ -16,7 +17,7 @@ export function PickerField({ mode, value, label, onChange }: { mode: 'date' | '
       type: mode,
       value: format(value, fmt),
       onChange: (e: { target: { value: string } }) => e.target.value && onChange(parse(e.target.value, fmt, value)),
-      style: { border: 'none', fontSize: 16, background: 'transparent', color: '#111827', textAlign: 'right' },
+      style: { border: 'none', fontSize: 16, background: 'transparent', color: colors.ink, textAlign: 'right' },
     });
   }
   if (Platform.OS === 'ios') {
@@ -25,7 +26,7 @@ export function PickerField({ mode, value, label, onChange }: { mode: 'date' | '
   return (
     <>
       <Pressable onPress={() => setOpen(true)} hitSlop={6}>
-        <Text className="text-base text-gray-900">{label}</Text>
+        <Text className="text-base text-ink">{label}</Text>
       </Pressable>
       {open ? (
         <DateTimePicker

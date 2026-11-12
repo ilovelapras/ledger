@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Account } from '../../domain/types';
 import { createCategory, listCategories, moveCategory, removeCategory, restoreCategory, updateCategory } from '../../db/categories';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { MM } from '../../components/mm/theme';
+import { colors } from '../../components/ui/theme';
 
 interface Editing {
   id: number | null;
@@ -47,20 +47,20 @@ export default function CategorySettings() {
     ]);
 
   const row = (a: Account, sub: boolean) => (
-    <View key={a.id} className="flex-row items-center border-b border-gray-100 bg-white py-3 pr-2" style={{ paddingLeft: sub ? 44 : 16 }}>
+    <View key={a.id} className="flex-row items-center border-b border-hairline bg-surface py-3 pr-2" style={{ paddingLeft: sub ? 44 : 16 }}>
       <Pressable onPress={() => setEditing({ id: a.id, parentId: a.parent_id, name: a.name, icon: a.icon ?? '' })} className="flex-1 flex-row items-center">
         <Text className="mr-2 text-lg">{a.icon ?? '•'}</Text>
-        <Text className={`text-[15px] ${a.is_active ? 'text-gray-900' : 'text-gray-400 line-through'}`}>{a.name}</Text>
+        <Text className={`text-[15px] ${a.is_active ? 'text-ink' : 'text-muted line-through'}`}>{a.name}</Text>
       </Pressable>
       {a.is_active ? (
         <>
           <IconBtn name="chevron-up" onPress={() => mutate((db) => moveCategory(db, a.id, -1))} label="Move up" />
           <IconBtn name="chevron-down" onPress={() => mutate((db) => moveCategory(db, a.id, 1))} label="Move down" />
-          <IconBtn name="remove-circle-outline" color={MM.expense} onPress={() => remove(a)} label="Remove" />
+          <IconBtn name="remove-circle-outline" color={colors.expense} onPress={() => remove(a)} label="Remove" />
         </>
       ) : (
         <Pressable onPress={() => mutate((db) => restoreCategory(db, a.id))} className="px-2">
-          <Text className="text-sm" style={{ color: MM.income }}>
+          <Text className="text-sm" style={{ color: colors.income }}>
             Restore
           </Text>
         </Pressable>
@@ -69,19 +69,19 @@ export default function CategorySettings() {
   );
 
   return (
-    <View className="flex-1" style={{ backgroundColor: MM.bg }}>
+    <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
       <Stack.Screen
         options={{
           title: type === 'income' ? 'Income categories' : 'Expense categories',
           headerRight: () => (
             <Pressable onPress={() => setEditing({ id: null, parentId: null, name: '', icon: '' })} hitSlop={10} accessibilityLabel="Add category">
-              <Ionicons name="add" size={26} color="#111827" />
+              <Ionicons name="add" size={26} color={colors.ink} />
             </Pressable>
           ),
         }}
       />
-      <View className="flex-row items-center justify-between bg-white px-4 py-2">
-        <Text className="text-sm text-gray-600">Show hidden</Text>
+      <View className="flex-row items-center justify-between bg-surface px-4 py-2">
+        <Text className="text-sm text-muted">Show hidden</Text>
         <Switch value={showHidden} onValueChange={setShowHidden} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
@@ -92,10 +92,10 @@ export default function CategorySettings() {
             {g.category.is_active ? (
               <Pressable
                 onPress={() => setEditing({ id: null, parentId: g.category.id, name: '', icon: '' })}
-                className="border-b border-gray-100 bg-white py-2.5"
+                className="border-b border-hairline bg-surface py-2.5"
                 style={{ paddingLeft: 44 }}
               >
-                <Text className="text-sm" style={{ color: MM.income }}>{`+ Subcategory of ${g.category.name}`}</Text>
+                <Text className="text-sm" style={{ color: colors.income }}>{`+ Subcategory of ${g.category.name}`}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -105,8 +105,8 @@ export default function CategorySettings() {
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View className="flex-1 items-center justify-center bg-black/40 px-8">
-            <View className="w-full rounded-2xl bg-white p-5">
-              <Text className="text-lg font-semibold text-gray-900">
+            <View className="w-full rounded-2xl bg-surface p-5">
+              <Text className="text-lg font-semibold text-ink">
                 {editing?.id ? 'Edit category' : editing?.parentId ? 'New subcategory' : 'New category'}
               </Text>
               <View className="mt-3 flex-row gap-2">
@@ -115,25 +115,25 @@ export default function CategorySettings() {
                   onChangeText={(icon) => editing && setEditing({ ...editing, icon })}
                   placeholder="🙂"
                   maxLength={8}
-                  className="w-14 rounded-lg border border-gray-300 text-center text-xl"
+                  className="w-14 rounded-lg border border-line-strong text-center text-xl"
                 />
                 <TextInput
                   value={editing?.name ?? ''}
                   onChangeText={(name) => editing && setEditing({ ...editing, name })}
                   placeholder="Name"
-                  placeholderTextColor="#9ca3af"
+                  placeholderTextColor={colors.faint}
                   autoFocus
-                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-base text-gray-900"
+                  className="flex-1 rounded-lg border border-line-strong px-3 py-2.5 text-base text-ink"
                   onSubmitEditing={save}
                 />
               </View>
-              <Text className="mt-2 text-xs text-gray-500">Tip: use the emoji keyboard for the icon.</Text>
+              <Text className="mt-2 text-xs text-muted">Tip: use the emoji keyboard for the icon.</Text>
               <View className="mt-4 flex-row justify-end gap-6">
                 <Pressable onPress={() => setEditing(null)} hitSlop={8}>
-                  <Text className="text-base text-gray-600">Cancel</Text>
+                  <Text className="text-base text-muted">Cancel</Text>
                 </Pressable>
                 <Pressable onPress={save} hitSlop={8}>
-                  <Text className="text-base font-semibold" style={{ color: MM.income }}>
+                  <Text className="text-base font-semibold" style={{ color: colors.income }}>
                     Save
                   </Text>
                 </Pressable>
@@ -146,7 +146,7 @@ export default function CategorySettings() {
   );
 }
 
-function IconBtn({ name, onPress, color = '#6b7280', label }: { name: 'chevron-up' | 'chevron-down' | 'remove-circle-outline'; onPress: () => void; color?: string; label: string }) {
+function IconBtn({ name, onPress, color = colors.muted, label }: { name: 'chevron-up' | 'chevron-down' | 'remove-circle-outline'; onPress: () => void; color?: string; label: string }) {
   return (
     <Pressable onPress={onPress} hitSlop={6} className="px-2" accessibilityLabel={label}>
       <Ionicons name={name} size={20} color={color} />

@@ -1,18 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { router, Stack } from 'expo-router';
 import { format, parseISO } from 'date-fns';
+import { chartSlices } from '../../domain/chart';
 import { today } from '../../domain/dates';
+import { formatMoney } from '../../domain/money';
 import { periodContaining, shiftPeriod, type PeriodKind } from '../../domain/periods';
 import { getBudgetSummary } from '../../db/budgets';
 import { categoryTotals, noteTotals, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, PeriodHeader, ScopeFilterBar, SubTabs, usePeriodPrefs } from '../../components/mm/Common';
-import { PercentBadge, PieChart } from '../../components/mm/Charts';
+import { Amount, PeriodHeader, ScopeChip, SubTabs, usePeriodPrefs } from '../../components/mm/Common';
+import { DonutChart, PercentBadge } from '../../components/mm/Charts';
 import { ChoiceSheet } from '../../components/mm/Sheets';
-import { MM } from '../../components/mm/theme';
-import { Chevron, EmptyText } from '../../components/ui';
+import { Chevron, Chip, EmptyText } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 type Tab = 'stats' | 'budget' | 'note';
 const KIND_LABEL: Record<PeriodKind, string> = { week: 'Weekly', month: 'Monthly', year: 'Annually' };
@@ -40,22 +41,27 @@ export default function Stats() {
   );
   const rows = data[type];
   const total = rows.reduce((s, r) => s + r.amount, 0);
+  // The chart's slices, and the colour each row of the list under it shares with its slice.
+  const chart = useMemo(() => chartSlices(rows.map((r) => ({ id: r.id, label: r.name, icon: r.icon, value: r.amount }))), [rows]);
   const sumOf = (list: { amount: number }[]) => list.reduce((s, r) => s + r.amount, 0);
 
   return (
-    <View className="flex-1" style={{ backgroundColor: MM.bg }}>
-      <ScopeFilterBar value={scope} onChange={setScope} />
+    <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
+      {/* Weekly / Monthly / Annually sits in the header, as in Money Manager; the period row keeps the scope filter. */}
+      <Stack.Screen
+        options={{
+          headerRight: () =>
+            tab !== 'budget' ? (
+              <View className="px-4">
+                <Chip label={KIND_LABEL[kind]} menu onPress={() => setKindSheet(true)} accessibilityLabel={`Period: ${KIND_LABEL[kind]}`} />
+              </View>
+            ) : null,
+        }}
+      />
       <PeriodHeader
         period={period}
         onShift={(n) => setAnchor(shiftPeriod(period, n, prefs).from)}
-        right={
-          tab !== 'budget' ? (
-            <Pressable onPress={() => setKindSheet(true)} className="mr-2 flex-row items-center rounded-full border border-gray-300 px-3 py-1">
-              <Text className="text-sm text-gray-800">{KIND_LABEL[kind]}</Text>
-              <Ionicons name="chevron-down" size={14} color="#374151" />
-            </Pressable>
-          ) : null
-        }
+        right={<ScopeChip value={scope} onChange={setScope} />}
       />
       <SubTabs
         tabs={[
@@ -68,13 +74,13 @@ export default function Stats() {
       />
 
       {tab !== 'budget' ? (
-        <View className="flex-row border-b border-gray-200 bg-white">
+        <View className="flex-row border-b border-line bg-surface">
           {(['income', 'expense'] as const).map((t) => {
             const on = type === t;
-            const color = t === 'income' ? MM.income : MM.expense;
+            const color = t === 'income' ? colors.income : colors.expense;
             return (
               <Pressable key={t} onPress={() => setType(t)} className="flex-1 items-center py-2.5" style={{ borderBottomWidth: 2, borderColor: on ? color : 'transparent' }}>
-                <Text className="text-sm" style={{ color: on ? color : MM.muted }}>
+                <Text className="text-sm" style={{ color: on ? color : colors.muted }}>
                   {`${t === 'income' ? 'Income' : 'Exp.'}  `}
                   <Text className="font-semibold">
                     <Amount value={sumOf(data[t])} currency={baseCurrency} tone={on ? t : 'neutral'} />
@@ -89,17 +95,21 @@ export default function Stats() {
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {tab === 'stats' ? (
           <>
-            <View className="bg-white py-4">
-              <PieChart values={rows.map((r) => ({ label: r.name, value: r.amount }))} />
+            <View className="bg-surface py-4">
+              <DonutChart
+                slices={chart.slices}
+                label={type === 'income' ? 'Income' : 'Expenses'}
+                value={formatMoney(chart.total, baseCurrency, { code: false, parens: false })}
+              />
             </View>
-            {rows.map((r, i) => (
+            {rows.map((r) => (
               <Pressable
                 key={r.id}
                 onPress={() => router.push({ pathname: '/stats/[id]', params: { id: String(r.id), from: period.from, to: period.to, type, scope } })}
-                className="flex-row items-center border-b border-gray-100 bg-white px-4 py-3 active:bg-gray-50"
+                className="flex-row items-center border-b border-hairline bg-surface px-4 py-3 active:bg-surface-2"
               >
-                <PercentBadge share={total ? r.amount / total : 0} index={i} />
-                <Text className="flex-1 text-[15px] text-gray-900">{`${r.icon ?? ''} ${r.name}`}</Text>
+                <PercentBadge share={total ? r.amount / total : 0} color={chart.colorOf.get(r.id) ?? 0} />
+                <Text className="flex-1 text-[15px] text-ink">{`${r.icon ?? ''} ${r.name}`}</Text>
                 <Amount value={r.amount} currency={baseCurrency} tone="neutral" className="text-[15px]" />
               </Pressable>
             ))}
@@ -110,11 +120,11 @@ export default function Stats() {
         {tab === 'note' ? (
           <>
             {data.notes.map((n) => (
-              <View key={n.note} className="flex-row items-center border-b border-gray-100 bg-white px-4 py-3">
-                <Text className="flex-1 text-[15px] text-gray-900" numberOfLines={1}>
+              <View key={n.note} className="flex-row items-center border-b border-hairline bg-surface px-4 py-3">
+                <Text className="flex-1 text-[15px] text-ink" numberOfLines={1}>
                   {n.note}
                 </Text>
-                <Text className="mr-3 text-xs text-gray-400">{`×${n.count}`}</Text>
+                <Text className="mr-3 text-xs text-muted">{`×${n.count}`}</Text>
                 <Amount value={n.amount} currency={baseCurrency} tone={type} className="text-[15px]" />
               </View>
             ))}
@@ -124,8 +134,8 @@ export default function Stats() {
 
         {tab === 'budget' && data.budget ? (
           <>
-            <Pressable onPress={() => router.push('/settings/budgets')} className="flex-row items-center justify-between bg-white px-4 py-3">
-              <Text className="text-sm text-gray-600">Budget setting</Text>
+            <Pressable onPress={() => router.push('/settings/budgets')} className="flex-row items-center justify-between bg-surface px-4 py-3">
+              <Text className="text-sm text-muted">Budget setting</Text>
               <Chevron />
             </Pressable>
             <BudgetBar
@@ -164,18 +174,18 @@ function BudgetBar({ label, budget, spent, currency, bold }: { label: string; bu
   const ratio = budget > 0 ? spent / budget : 0;
   const over = budget > 0 && spent > budget;
   return (
-    <View className="border-b border-gray-100 bg-white px-4 py-3">
+    <View className="border-b border-hairline bg-surface px-4 py-3">
       <View className="flex-row items-center justify-between">
-        <Text className={`text-[15px] text-gray-900 ${bold ? 'font-semibold' : ''}`}>{label}</Text>
+        <Text className={`text-[15px] text-ink ${bold ? 'font-semibold' : ''}`}>{label}</Text>
         <Amount value={budget} currency={currency} tone="neutral" className="text-sm" />
       </View>
       {budget > 0 ? (
         <>
-          <View className="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-100">
-            <View className="h-2.5 rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, backgroundColor: over ? MM.expense : MM.income }} />
+          <View className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-3">
+            <View className="h-2.5 rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, backgroundColor: over ? colors.expense : colors.income }} />
           </View>
           <View className="mt-1 flex-row justify-between">
-            <Text className="text-xs" style={{ color: over ? MM.expense : MM.muted }}>{`${Math.round(ratio * 100)}%`}</Text>
+            <Text className="text-xs" style={{ color: over ? colors.expense : colors.muted }}>{`${Math.round(ratio * 100)}%`}</Text>
             <View className="flex-row gap-3">
               <Amount value={spent} currency={currency} tone="expense" className="text-xs" />
               <Amount value={budget - spent} currency={currency} tone={over ? 'expense' : 'neutral'} className="text-xs" />
@@ -184,7 +194,7 @@ function BudgetBar({ label, budget, spent, currency, bold }: { label: string; bu
         </>
       ) : (
         <View className="mt-1 flex-row justify-between">
-          <Text className="text-xs text-gray-400">No budget</Text>
+          <Text className="text-xs text-muted">No budget</Text>
           <Amount value={spent} currency={currency} tone="expense" className="text-xs" />
         </View>
       )}

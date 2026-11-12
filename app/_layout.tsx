@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import { AlertHost } from '../components/AlertHost';
 import { Providers } from '../components/Providers';
+import { colors, ToastHost } from '../components/ui';
 import { SyncRunner } from '../components/SyncRunner';
 import { today } from '../domain/dates';
 import { purgeOldImports } from '../db/imports';
@@ -48,10 +49,10 @@ export default function RootLayout() {
         <SyncRunner />
         <Stack
           screenOptions={{
-            headerTintColor: '#111827',
-            headerTitleStyle: { color: '#111827' },
+            headerTintColor: colors.ink,
+            headerTitleStyle: { color: colors.ink },
             headerShadowVisible: false,
-            contentStyle: { backgroundColor: '#f5f5f7' },
+            contentStyle: { backgroundColor: colors.canvas },
             headerBackButtonDisplayMode: 'minimal',
           }}
         >
@@ -77,6 +78,7 @@ export default function RootLayout() {
           <Stack.Screen name="import/setup" options={{ title: 'Import transactions' }} />
         </Stack>
       </SQLiteProvider>
+      <ToastHost />
       <AlertHost />
     </Providers>
   );

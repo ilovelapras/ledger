@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { format, parseISO } from 'date-fns';
+import { chartSlices } from '../../domain/chart';
 import { displayDate } from '../../domain/dates';
 import { currencyDecimals } from '../../domain/money';
 import { periodContaining, shiftPeriod } from '../../domain/periods';
@@ -10,8 +11,8 @@ import { categoryTotals, listTxRows, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
 import { BarChart, compact, PercentBadge } from '../../components/mm/Charts';
-import { MM } from '../../components/mm/theme';
 import { EmptyText, SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 /** Category drill-down: subcategories, 6-month trend, transactions. */
 export default function CategoryStats() {
@@ -46,30 +47,31 @@ export default function CategoryStats() {
     [id, p.from, p.to, type, scope]
   );
   const total = data.subs.reduce((s, r) => s + r.amount, 0);
-  const color = type === 'income' ? MM.income : MM.expense;
+  const { colorOf } = chartSlices(data.subs.map((s) => ({ id: s.id, label: s.name, value: s.amount })));
+  const color = type === 'income' ? colors.income : colors.expense;
 
   return (
-    <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView className="flex-1" style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
       <Stack.Screen options={{ title: `${data.cat ? `${data.cat.icon ?? ''} ${data.cat.name}` : 'Category'}${scope === 'all' ? '' : scope === 'household' ? ' · Household' : ' · Personal'}` }} />
-      <View className="bg-white px-4 py-3">
-        <Text className="text-xs text-gray-500">{`${displayDate(p.from)} – ${displayDate(p.to)}`}</Text>
+      <View className="bg-surface px-4 py-3">
+        <Text className="text-xs text-muted">{`${displayDate(p.from)} – ${displayDate(p.to)}`}</Text>
         <Amount value={total} currency={baseCurrency} tone={type} className="mt-1 text-2xl font-bold" />
       </View>
 
       {data.subs.length > 1 || (data.subs.length === 1 && data.subs[0].id !== id) ? (
         <View className="mt-2">
-          {data.subs.map((s, i) => (
-            <View key={s.id} className="flex-row items-center border-b border-gray-100 bg-white px-4 py-3">
-              <PercentBadge share={total ? s.amount / total : 0} index={i} />
-              <Text className="flex-1 text-[15px] text-gray-900">{s.id === id ? `${s.name} (general)` : `${s.icon ?? ''} ${s.name}`}</Text>
+          {data.subs.map((s) => (
+            <View key={s.id} className="flex-row items-center border-b border-hairline bg-surface px-4 py-3">
+              <PercentBadge share={total ? s.amount / total : 0} color={colorOf.get(s.id) ?? 0} />
+              <Text className="flex-1 text-[15px] text-ink">{s.id === id ? `${s.name} (general)` : `${s.icon ?? ''} ${s.name}`}</Text>
               <Amount value={s.amount} currency={baseCurrency} tone="neutral" className="text-[15px]" />
             </View>
           ))}
         </View>
       ) : null}
 
-      <View className="mt-2 bg-white py-3">
-        <Text className="px-4 pb-2 text-sm font-semibold text-gray-900">Last 6 months</Text>
+      <View className="mt-2 bg-surface py-3">
+        <Text className="px-4 pb-2 text-sm font-semibold text-ink">Last 6 months</Text>
         <BarChart
           data={data.trend}
           color={color}

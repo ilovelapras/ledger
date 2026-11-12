@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { unofferedCapture } from '../../db/capture';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { availableCapture } from '../../utils/capture';
-import { MM } from '../../components/mm/theme';
+import { colors } from '../../components/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -28,9 +28,9 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: MM.accent,
-        tabBarInactiveTintColor: '#9ca3af',
-        headerTitleStyle: { color: '#111827' },
+        tabBarActiveTintColor: colors.brand,
+        tabBarInactiveTintColor: colors.faint,
+        headerTitleStyle: { color: colors.ink },
         headerShadowVisible: false,
       }}
     >

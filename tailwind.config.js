@@ -6,9 +6,11 @@ module.exports = {
     "./hooks/**/*.{js,jsx,ts,tsx}",
   ],
   presets: [require("nativewind/preset")],
-  // The app's own colours live in components/mm/theme.ts.
   theme: {
-    extend: {},
+    extend: {
+      // The app's colour tokens (text-ink, bg-surface, border-line…): one list, shared with components/ui/theme.ts.
+      colors: require("./components/ui/colors.json"),
+    },
   },
   plugins: [],
 }

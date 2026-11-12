@@ -117,6 +117,34 @@ export function noteTotals(db: Db, type: 'income' | 'expense', from: string, to:
   );
 }
 
+export interface NoteSuggestion {
+  note: string;
+  /** Category it was last saved under (null for transfers). */
+  category_id: number | null;
+}
+
+/**
+ * Notes typed before on the same kind of entry that match what is being typed: those starting with it first,
+ * then the most used. Nothing until two letters are typed; the text itself is not suggested back.
+ */
+export function noteSuggestions(db: Db, kind: 'payment' | 'receipt' | 'transfer', text: string, limit = 4): NoteSuggestion[] {
+  const q = text.trim().replace(/[%_]/g, '');
+  if (q.length < 2) return [];
+  return db.getAllSync<NoteSuggestion>(
+    `SELECT t.description AS note,
+            (SELECT c.account_id FROM transactions t2
+               JOIN entries c ON c.transaction_id = t2.id AND c.line_no = 2
+               JOIN accounts ca ON ca.id = c.account_id AND ca.type IN ('income', 'expense')
+             WHERE t2.status = 'posted' AND t2.kind = t.kind AND t2.description = t.description COLLATE NOCASE
+             ORDER BY t2.date DESC, t2.id DESC LIMIT 1) AS category_id
+     FROM transactions t
+     WHERE t.status = 'posted' AND t.kind = ? AND t.description LIKE ? AND t.description <> ? COLLATE NOCASE
+     GROUP BY t.description COLLATE NOCASE
+     ORDER BY (t.description LIKE ?) DESC, COUNT(*) DESC, MAX(t.date) DESC LIMIT ?`,
+    [kind, `%${q}%`, text.trim(), `${q}%`, limit]
+  );
+}
+
 export interface TxRow {
   id: number;
   date: string;

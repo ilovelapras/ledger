@@ -7,10 +7,10 @@ import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
-import { MM } from '../../components/mm/theme';
 import { checkForUpdate as fetchUpdate, restartApp, updatesEnabled, versionLabel } from '../../utils/appUpdates';
 import { loadSyncState } from '../../utils/syncState';
 import { ListItem, SectionLabel } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 export default function More() {
   const db = useDb();
@@ -69,7 +69,7 @@ export default function More() {
     ]);
 
   return (
-    <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 40 }}>
       <Section title="Settings">
         <ListItem icon="pricetags-outline" label="Expense categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'expense' } })} />
         <ListItem icon="cash-outline" label="Income categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'income' } })} />
@@ -104,7 +104,7 @@ export default function More() {
         />
         <ListItem icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>
-      <Text className="px-6 pt-2 text-xs text-gray-500">
+      <Text className="px-6 pt-2 text-xs text-muted">
         {Platform.OS === 'web'
           ? "Your data stays in this app's storage on this device. Back up regularly: removing Ledger from the home screen can erase it."
           : 'Your data stays on this phone. Back up regularly: reinstalling a sideloaded app can erase it.'}
@@ -112,7 +112,7 @@ export default function More() {
       <Section title="App">
         <ListItem icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
       </Section>
-      <Text className="mt-6 text-center text-xs text-gray-400">{versionLabel()}</Text>
+      <Text className="mt-6 text-center text-xs text-muted">{versionLabel()}</Text>
 
       <ChoiceSheet
         visible={sheet === 'currency'}
@@ -167,7 +167,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <View className="mt-4">
       <SectionLabel className="px-4 pb-1">{title}</SectionLabel>
-      <View className="bg-white">{children}</View>
+      <View className="bg-surface">{children}</View>
     </View>
   );
 }

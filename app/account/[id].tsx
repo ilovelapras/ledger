@@ -16,8 +16,8 @@ import { listTxRows } from '../../db/stats';
 import { groupInfo } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount, categoryLabel, PeriodHeader, ScopeTag, usePeriodPrefs } from '../../components/mm/Common';
-import { MM } from '../../components/mm/theme';
 import { EmptyText } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 /**
  * Params: id (any money account; a bank account or one of its currencies), cur (currency to show first).
@@ -63,7 +63,7 @@ export default function AccountScreen() {
   );
   const rowById = useMemo(() => new Map(data.rows.map((r) => [r.id, r])), [data.rows]);
   const l = data.ledger;
-  if (!l || !data.now) return <Text className="p-6 text-gray-500">Account not found.</Text>;
+  if (!l || !data.now) return <Text className="p-6 text-muted">Account not found.</Text>;
   const a = l.account;
   const ccy = a.currency;
   // Liabilities read as negative, like Money Manager.
@@ -77,13 +77,13 @@ export default function AccountScreen() {
   const total = bank ? bank.rows.reduce((s, r) => s + r.base, 0) : 0;
 
   return (
-    <View className="flex-1" style={{ backgroundColor: MM.bg }}>
+    <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
       <Stack.Screen
         options={{
           title: bank ? bank.header.name : a.name,
           headerRight: () => (
             <Pressable onPress={() => router.push({ pathname: '/account/edit', params: { id: String(editId) } })} hitSlop={10}>
-              <Text className="text-base font-medium" style={{ color: MM.accent }}>
+              <Text className="text-base font-medium" style={{ color: colors.brand }}>
                 Edit
               </Text>
             </Pressable>
@@ -96,15 +96,15 @@ export default function AccountScreen() {
         contentContainerStyle={{ paddingBottom: 96 + insets.bottom }}
         ListHeaderComponent={
           <>
-            <View className="bg-white px-4 py-4">
-              <Text className="text-xs text-gray-500">
+            <View className="bg-surface px-4 py-4">
+              <Text className="text-xs text-muted">
                 {[bank?.bankName, investmentBrand(a.brand)?.name, groupInfo(a.grp).label, ccy !== baseCurrency || multi ? ccy : null].filter(Boolean).join(' · ')}
               </Text>
               <Amount value={balanceNow} currency={ccy} tone={balanceNow < 0 ? 'expense' : 'income'} className="text-3xl font-bold" />
               {ccy !== baseCurrency ? (
-                <Text className="text-sm text-gray-500">{formatMoney(sign * data.now.closingBase, baseCurrency, { parens: false })}</Text>
+                <Text className="text-sm text-muted">{formatMoney(sign * data.now.closingBase, baseCurrency, { parens: false })}</Text>
               ) : null}
-              {a.maturity_date ? <Text className="mt-1 text-sm text-gray-600">{`Matures ${displayDate(a.maturity_date)}`}</Text> : null}
+              {a.maturity_date ? <Text className="mt-1 text-sm text-muted">{`Matures ${displayDate(a.maturity_date)}`}</Text> : null}
               {multi ? (
                 <>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3" contentContainerStyle={{ gap: 8 }}>
@@ -115,38 +115,38 @@ export default function AccountScreen() {
                           key={r.account.id}
                           onPress={() => setPicked(r.account.currency)}
                           className="rounded-lg border px-3 py-2"
-                          style={{ borderColor: on ? MM.accent : MM.border, backgroundColor: on ? `${MM.accent}12` : '#fff' }}
+                          style={{ borderColor: on ? colors.brand : colors.line, backgroundColor: on ? `${colors.brand}12` : '#fff' }}
                           accessibilityRole="tab"
                           accessibilityState={{ selected: on }}
                         >
-                          <Text className="text-xs font-semibold" style={{ color: on ? MM.accent : MM.muted }}>
+                          <Text className="text-xs font-semibold" style={{ color: on ? colors.brand : colors.muted }}>
                             {r.account.currency}
                           </Text>
-                          <Text className="text-sm text-gray-900" style={{ fontVariant: ['tabular-nums'] }}>
+                          <Text className="text-sm text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                             {formatMoney(r.native, r.account.currency, { code: false, parens: false })}
                           </Text>
                         </Pressable>
                       );
                     })}
                   </ScrollView>
-                  <Text className="mt-2 text-xs text-gray-500">{`All currencies ≈ ${formatMoney(total, baseCurrency, { parens: false })}`}</Text>
+                  <Text className="mt-2 text-xs text-muted">{`All currencies ≈ ${formatMoney(total, baseCurrency, { parens: false })}`}</Text>
                 </>
               ) : null}
               {card ? (
-                <View className="mt-3 rounded-lg bg-gray-50 p-3">
+                <View className="mt-3 rounded-lg bg-surface-2 p-3">
                   <Row label="Balance payable" value={formatMoney(card.payable, ccy, { code: false })} strong />
                   <Row label="Outstanding balance" value={formatMoney(card.outstanding, ccy, { code: false })} />
                   <Row label="Last statement" value={displayDate(card.lastClose)} />
                   {card.dueDate ? <Row label="Payment due" value={displayDate(card.dueDate)} /> : null}
                 </View>
               ) : isCard ? (
-                <Text className="mt-2 text-xs text-gray-500">Set a statement day in Edit to see what's payable.</Text>
+                <Text className="mt-2 text-xs text-muted">Set a statement day in Edit to see what's payable.</Text>
               ) : null}
             </View>
             <PeriodHeader period={period} onShift={(n) => setAnchor(shiftPeriod(period, n, prefs).from)} />
-            <View className="flex-row border-y border-gray-200 bg-white px-4 py-2">
-              <Text className="flex-1 text-xs text-gray-500">{`Opening ${formatMoney(sign * l.openingNative, ccy, { code: false, parens: false })}`}</Text>
-              <Text className="text-xs text-gray-500">{`Closing ${formatMoney(sign * l.closingNative, ccy, { code: false, parens: false })}`}</Text>
+            <View className="flex-row border-y border-line bg-surface px-4 py-2">
+              <Text className="flex-1 text-xs text-muted">{`Opening ${formatMoney(sign * l.openingNative, ccy, { code: false, parens: false })}`}</Text>
+              <Text className="text-xs text-muted">{`Closing ${formatMoney(sign * l.closingNative, ccy, { code: false, parens: false })}`}</Text>
             </View>
           </>
         }
@@ -156,18 +156,18 @@ export default function AccountScreen() {
           return (
             <Pressable
               onPress={() => router.push(`/transaction/${x.transaction_id}`)}
-              className="flex-row items-center border-b border-gray-100 bg-white px-4 py-2.5 active:bg-gray-50"
+              className="flex-row items-center border-b border-hairline bg-surface px-4 py-2.5 active:bg-surface-2"
             >
               <View className="w-12">
-                <Text className="text-base font-semibold text-gray-900">{format(parseISO(x.date), 'd')}</Text>
-                <Text className="text-[10px] text-gray-500">{format(parseISO(x.date), 'EEE')}</Text>
+                <Text className="text-base font-semibold text-ink">{format(parseISO(x.date), 'd')}</Text>
+                <Text className="text-[10px] text-muted">{format(parseISO(x.date), 'EEE')}</Text>
               </View>
               <View className="mr-2 flex-1">
-                <Text numberOfLines={1} className="text-[15px] text-gray-900">
+                <Text numberOfLines={1} className="text-[15px] text-ink">
                   {x.description || (r ? categoryLabel(r) : x.reference)}
                 </Text>
                 <View className="flex-row items-center gap-1">
-                  <Text numberOfLines={1} className="flex-shrink text-xs text-gray-500">
+                  <Text numberOfLines={1} className="flex-shrink text-xs text-muted">
                     {r ? (r.kind === 'transfer' ? `${r.account_name} → ${r.category_name ?? ''}` : `${r.category_icon ?? ''} ${r.category_name ?? ''}`) : x.reference}
                   </Text>
                   {r?.kind === 'payment' ? <ScopeTag scope={r.scope} /> : null}
@@ -175,7 +175,7 @@ export default function AccountScreen() {
               </View>
               <View className="items-end">
                 <Amount value={signed} currency={ccy} tone={signed < 0 ? 'expense' : 'income'} className="text-[15px]" />
-                <Text className="text-[11px] text-gray-400" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="text-[11px] text-muted" style={{ fontVariant: ['tabular-nums'] }}>
                   {formatMoney(sign * x.nativeBalance, ccy, { code: false, parens: false })}
                 </Text>
               </View>
@@ -189,7 +189,7 @@ export default function AccountScreen() {
           onPress={() => router.push({ pathname: '/card/pay', params: { id: String(a.id), from: period.from, to: period.to } })}
           accessibilityLabel={`Pay ${a.name}`}
           className="absolute left-5 h-14 w-14 items-center justify-center rounded-full"
-          style={{ bottom: 24 + insets.bottom, backgroundColor: MM.income, elevation: 6 }}
+          style={{ bottom: 24 + insets.bottom, backgroundColor: colors.income, elevation: 6 }}
         >
           <Text className="text-base font-bold text-white">Pay</Text>
         </Pressable>
@@ -208,7 +208,7 @@ export default function AccountScreen() {
           }
           accessibilityLabel={balanceNow > 0 ? `${a.name} paid you back` : `Pay ${a.name} back`}
           className="absolute left-5 h-14 flex-row items-center justify-center rounded-full px-5"
-          style={{ bottom: 24 + insets.bottom, backgroundColor: MM.income, elevation: 6 }}
+          style={{ bottom: 24 + insets.bottom, backgroundColor: colors.income, elevation: 6 }}
         >
           <Text className="text-base font-bold text-white">Settle up</Text>
         </Pressable>
@@ -217,9 +217,9 @@ export default function AccountScreen() {
         onPress={() => router.push({ pathname: '/transaction/new', params: { accountId: String(a.id) } })}
         accessibilityLabel="Add transaction"
         className="absolute right-5 h-14 w-14 items-center justify-center rounded-full"
-        style={{ bottom: 24 + insets.bottom, backgroundColor: MM.accent, elevation: 6 }}
+        style={{ bottom: 24 + insets.bottom, backgroundColor: colors.brand, elevation: 6 }}
       >
-        <Ionicons name="add" size={30} color="#fff" />
+        <Ionicons name="add" size={30} color={colors.onBrand} />
       </Pressable>
     </View>
   );
@@ -228,8 +228,8 @@ export default function AccountScreen() {
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <View className="flex-row justify-between py-0.5">
-      <Text className={`text-sm ${strong ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>{label}</Text>
-      <Text className={`text-sm ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? MM.expense : '#374151', fontVariant: ['tabular-nums'] }}>
+      <Text className={`text-sm ${strong ? 'font-semibold text-ink' : 'text-muted'}`}>{label}</Text>
+      <Text className={`text-sm ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? colors.expense : colors.ink2, fontVariant: ['tabular-nums'] }}>
         {value}
       </Text>
     </View>

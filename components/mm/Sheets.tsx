@@ -2,15 +2,19 @@ import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { subDays } from 'date-fns';
 import { SG_BANKS, type BankBrand } from '../../domain/banks';
+import { today, toISO } from '../../domain/dates';
+import { formatMoney } from '../../domain/money';
 import { listBanks } from '../../db/banks';
-import { listCategories, type CategoryType } from '../../db/categories';
-import { listMoneyAccounts, type MoneyAccount } from '../../db/moneyAccounts';
+import { listCategories, mostUsedCategories, type CategoryType } from '../../db/categories';
+import { accountPickSections, type MoneyAccount } from '../../db/moneyAccounts';
 import { groupInfo } from '../../db/seed';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { AccountIcon, BankLogo } from './AccountIcon';
-import { MM } from './theme';
+import { COLUMN_WIDTH } from '../Providers';
 import { SectionLabel } from '../ui';
+import { colors } from '../ui/theme';
+import { AccountIcon, BankLogo } from './AccountIcon';
 
 export function BottomSheet({
   visible,
@@ -27,17 +31,21 @@ export function BottomSheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
+    // Web: Escape closes it (onRequestClose).
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       {/* iPhone: the keyboard pushes the sheet up instead of covering its text boxes (split amounts, a new name). */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable className="flex-1 bg-black/30" onPress={onClose} accessibilityLabel="Close" />
-        <View className="max-h-[70%] rounded-t-2xl bg-white" style={{ paddingBottom: insets.bottom + 8 }}>
-          <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-3">
-            <Text className="text-base font-semibold text-gray-900">{title}</Text>
-            <View className="flex-row items-center gap-4">
+        {/* On a wide screen the sheet is as wide as the app's column, not the window. */}
+        <View className="max-h-[70%] w-full self-center rounded-t-2xl bg-surface" style={{ paddingBottom: insets.bottom + 8, maxWidth: COLUMN_WIDTH }}>
+          <View className="flex-row items-center justify-between border-b border-line py-1 pl-4 pr-1">
+            <Text className="flex-shrink text-base font-semibold text-ink" accessibilityRole="header">
+              {title}
+            </Text>
+            <View className="flex-row items-center gap-2">
               {right}
-              <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close">
-                <Ionicons name="close" size={22} color="#111827" />
+              <Pressable onPress={onClose} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Close">
+                <Ionicons name="close" size={22} color={colors.ink} />
               </Pressable>
             </View>
           </View>
@@ -48,7 +56,14 @@ export function BottomSheet({
   );
 }
 
-/** Money Manager category grid: main categories; tapping one with subcategories opens them. */
+/** How far back "most used" looks, and how many shortcuts it shows (two rows of three). */
+const MOST_USED_DAYS = 90;
+const MOST_USED = 6;
+
+/**
+ * Money Manager category grid: main categories; tapping one with subcategories opens them.
+ * Above the grid, the categories used most in the last 90 days (once there are more categories than shortcuts).
+ */
 export function CategorySheet({
   visible,
   type,
@@ -63,8 +78,12 @@ export function CategorySheet({
   onEdit?: () => void;
 }) {
   const groups = useLedgerQuery((db) => listCategories(db, type), [type]);
+  const since = toISO(subDays(new Date(), MOST_USED_DAYS));
+  const frequent = useLedgerQuery((db) => (visible ? mostUsedCategories(db, type, since, MOST_USED) : []), [type, since, visible]);
   const [openId, setOpenId] = useState<number | null>(null);
   const open = groups.find((g) => g.category.id === openId);
+  const parentOf = (id: number | null) => groups.find((g) => g.category.id === id)?.category;
+  const showFrequent = !open && frequent.length >= 2 && groups.length > MOST_USED;
   const pick = (id: number) => {
     setOpenId(null);
     onPick(id);
@@ -80,57 +99,82 @@ export function CategorySheet({
       onClose={close}
       right={
         open ? (
-          <Pressable onPress={() => setOpenId(null)} hitSlop={10}>
-            <Text className="text-sm font-medium" style={{ color: MM.accent }}>
-              Back
-            </Text>
+          <Pressable onPress={() => setOpenId(null)} className="h-11 justify-center px-2" accessibilityRole="button">
+            <Text className="text-sm font-medium text-brand">Back</Text>
           </Pressable>
         ) : onEdit ? (
-          <Pressable onPress={onEdit} hitSlop={10}>
-            <Ionicons name="create-outline" size={20} color="#111827" />
+          <Pressable onPress={onEdit} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Edit categories">
+            <Ionicons name="create-outline" size={20} color={colors.ink} />
           </Pressable>
         ) : null
       }
     >
-      <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {open ? (
+      <ScrollView>
+        {showFrequent ? (
           <>
-            <Tile icon={open.category.icon} label={`All ${open.category.name}`} onPress={() => pick(open.category.id)} />
-            {open.subcategories.map((s) => (
-              <Tile key={s.id} icon={s.icon} label={s.name} onPress={() => pick(s.id)} />
-            ))}
+            <SectionLabel className="px-4 pb-1 pt-3">Most used</SectionLabel>
+            <View className="flex-row flex-wrap border-t border-hairline">
+              {frequent.map((c) => (
+                <Tile key={c.id} icon={c.icon ?? parentOf(c.parent_id)?.icon ?? null} label={c.name} sub={parentOf(c.parent_id)?.name} onPress={() => pick(c.id)} />
+              ))}
+            </View>
+            <SectionLabel className="px-4 pb-1 pt-3">All</SectionLabel>
           </>
-        ) : (
-          groups.map((g) => (
-            <Tile
-              key={g.category.id}
-              icon={g.category.icon}
-              label={g.category.name}
-              more={g.subcategories.length > 0}
-              onPress={() => (g.subcategories.length ? setOpenId(g.category.id) : pick(g.category.id))}
-            />
-          ))
-        )}
+        ) : null}
+        <View className="flex-row flex-wrap border-t border-hairline">
+          {open ? (
+            <>
+              <Tile icon={open.category.icon} label={`All ${open.category.name}`} onPress={() => pick(open.category.id)} />
+              {open.subcategories.map((s) => (
+                <Tile key={s.id} icon={s.icon} label={s.name} onPress={() => pick(s.id)} />
+              ))}
+            </>
+          ) : (
+            groups.map((g) => (
+              <Tile
+                key={g.category.id}
+                icon={g.category.icon}
+                label={g.category.name}
+                more={g.subcategories.length > 0}
+                onPress={() => (g.subcategories.length ? setOpenId(g.category.id) : pick(g.category.id))}
+              />
+            ))
+          )}
+        </View>
       </ScrollView>
     </BottomSheet>
   );
 }
 
-function Tile({ icon, label, onPress, more }: { icon: string | null; label: string; onPress: () => void; more?: boolean }) {
+function Tile({ icon, label, sub, onPress, more }: { icon: string | null; label: string; sub?: string; onPress: () => void; more?: boolean }) {
   return (
-    <Pressable onPress={onPress} className="w-1/3 items-center border-b border-r border-gray-100 px-1 py-3 active:bg-gray-50">
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[sub, label, more ? 'has subcategories' : null].filter(Boolean).join(', ')}
+      className="w-1/3 items-center border-b border-r border-hairline px-1 py-3 active:bg-surface-2"
+    >
       <Text className="text-2xl">{icon ?? '•'}</Text>
       <View className="mt-1 flex-row items-center">
-        <Text numberOfLines={1} className="text-[13px] text-gray-800">
+        <Text numberOfLines={1} className="flex-shrink text-[13px] text-ink">
           {label}
         </Text>
-        {more ? <Ionicons name="chevron-forward" size={12} color={MM.muted} /> : null}
+        {more ? <Ionicons name="chevron-forward" size={12} color={colors.muted} /> : null}
       </View>
+      {sub ? (
+        <Text numberOfLines={1} className="text-xs text-muted">
+          {sub}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
 
-/** Money accounts grouped Money Manager style. */
+/**
+ * Pick the account an entry uses. Grouped as on the Accounts tab (cash, each bank with its accounts and cards,
+ * then the rest), one row per account and currency with its balance, so two currencies of one account or two
+ * cards of one bank are easy to tell apart.
+ */
 export function AccountSheet({
   visible,
   title = 'Account',
@@ -144,28 +188,58 @@ export function AccountSheet({
   onPick: (a: MoneyAccount) => void;
   exclude?: number | null;
 }) {
-  const accounts = useLedgerQuery((db) => listMoneyAccounts(db), []);
+  const t = today();
+  const sections = useLedgerQuery((db) => (visible ? accountPickSections(db, t) : []), [t, visible]);
   const { baseCurrency } = useSettings();
-  const rows = accounts.filter((a) => a.id !== exclude);
+  const shown = sections.map((s) => ({ ...s, rows: s.rows.filter((b) => b.account.id !== exclude) })).filter((s) => s.rows.length);
   return (
     <BottomSheet visible={visible} title={title} onClose={onClose}>
-      <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {rows.map((a) => (
-          <Pressable
-            key={a.id}
-            onPress={() => onPick(a)}
-            className="w-1/3 items-center border-b border-r border-gray-100 px-1 py-3 active:bg-gray-50"
-          >
-            <AccountIcon account={a} size={30} />
-            <Text numberOfLines={1} className="mt-1 text-[13px] text-gray-800">
-              {a.name}
-            </Text>
-            <Text className="text-[10px] text-gray-400">
-              {a.currency !== baseCurrency ? a.currency : groupInfo(a.grp).label}
-            </Text>
-          </Pressable>
+      <ScrollView>
+        {shown.map((s) => (
+          <View key={s.key}>
+            <View className="flex-row items-center px-4 pb-1 pt-3">
+              {s.logo !== undefined ? (
+                <View className="mr-2">
+                  <BankLogo logo={s.logo} size={18} />
+                </View>
+              ) : null}
+              <SectionLabel className="">{s.title}</SectionLabel>
+            </View>
+            {s.rows.map((b) => {
+              const a = b.account;
+              const debit = a.grp === 'debit_card';
+              const amount = a.type === 'liability' ? -b.native : b.native;
+              const several = s.rows.filter((x) => x.account.name === a.name).length > 1;
+              const name = a.currency !== baseCurrency || several ? `${a.name} · ${a.currency}` : a.name;
+              // Under a bank the heading already says which bank; say what kind of account it is instead.
+              const kind = s.logo !== undefined || debit ? groupInfo(a.grp).label : null;
+              const balance = debit ? null : formatMoney(amount, a.currency, { code: a.currency !== baseCurrency, parens: false });
+              return (
+                <Pressable
+                  key={a.id}
+                  onPress={() => onPick(a)}
+                  accessibilityRole="button"
+                  accessibilityLabel={[name, kind, balance ? `balance ${balance}` : null].filter(Boolean).join(', ')}
+                  className="min-h-[52px] flex-row items-center border-b border-hairline px-4 py-2 active:bg-surface-2"
+                >
+                  <AccountIcon account={a} size={26} />
+                  <View className="ml-3 flex-1">
+                    <Text numberOfLines={1} className="text-[15px] text-ink">
+                      {name}
+                    </Text>
+                    {kind ? <Text className="text-xs text-muted">{kind}</Text> : null}
+                  </View>
+                  {balance ? (
+                    <Text className="ml-2 text-sm" style={{ color: amount < 0 ? colors.expense : colors.muted, fontVariant: ['tabular-nums'] }}>
+                      {balance}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
         ))}
-        {rows.length === 0 ? <Text className="w-full p-6 text-center text-gray-500">Add an account in the Accounts tab first.</Text> : null}
+        {shown.length === 0 ? <Text className="p-6 text-center text-sm text-muted">Add an account in the Accounts tab first.</Text> : null}
       </ScrollView>
     </BottomSheet>
   );
@@ -240,16 +314,18 @@ export function BrandSheet({
   );
 }
 
-function BankTile({ logo, label, on, emoji, onPress }: { logo: string | null; label: string; on?: boolean; emoji?: string; onPress: () => void }) {
+/** A logo over its name, three to a row; tinted while chosen. Also used by the Add bank screen. */
+export function BankTile({ logo, label, on, emoji, onPress }: { logo: string | null; label: string; on?: boolean; emoji?: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
-      className="w-1/3 items-center border-b border-r border-gray-100 px-1 py-3 active:bg-gray-50"
-      style={on ? { backgroundColor: `${MM.accent}12` } : undefined}
+      className={`w-1/3 items-center border-b border-r border-hairline px-1 py-3 active:bg-surface-2 ${on ? 'bg-brand-soft' : ''}`}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected: !!on }}
     >
       {emoji ? <Text style={{ fontSize: 26, lineHeight: 34 }}>{emoji}</Text> : <BankLogo logo={logo} size={34} />}
-      <Text numberOfLines={1} className="mt-1 text-[13px] text-gray-800">
+      <Text numberOfLines={1} className={`mt-1 text-[13px] ${on ? 'font-semibold text-brand' : 'text-ink'}`}>
         {label}
       </Text>
     </Pressable>
@@ -279,13 +355,16 @@ export function ChoiceSheet<V extends string | number>({
           <Pressable
             key={String(o.value)}
             onPress={() => onPick(o.value)}
-            className="flex-row items-center justify-between border-b border-gray-100 px-4 py-3.5 active:bg-gray-50"
+            accessibilityRole="button"
+            accessibilityLabel={[o.label, o.sub].filter(Boolean).join(', ')}
+            accessibilityState={{ selected: o.value === value }}
+            className="min-h-[48px] flex-row items-center justify-between border-b border-hairline px-4 py-3 active:bg-surface-2"
           >
-            <View>
-              <Text className="text-base text-gray-900">{o.label}</Text>
-              {o.sub ? <Text className="text-xs text-gray-500">{o.sub}</Text> : null}
+            <View className="flex-1 pr-3">
+              <Text className="text-base text-ink">{o.label}</Text>
+              {o.sub ? <Text className="text-xs text-muted">{o.sub}</Text> : null}
             </View>
-            {o.value === value ? <Ionicons name="checkmark" size={20} color={MM.accent} /> : null}
+            {o.value === value ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
           </Pressable>
         ))}
       </ScrollView>

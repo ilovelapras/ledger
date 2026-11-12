@@ -2,12 +2,13 @@ import React from 'react';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { MM } from '../mm/theme';
 import { Chevron } from './Chevron';
+import { colors } from './theme';
 
 /**
  * A settings-style row: icon, label (+ optional line under it), optional value at the right, then a chevron.
- * `busy` swaps the chevron for a spinner and ignores taps; `danger` colours it red.
+ * `busy` swaps the chevron for a spinner and ignores taps; `danger` colours it red. A screen reader hears the
+ * row as one button: "label, value, sub".
  */
 export function ListItem({
   icon,
@@ -29,15 +30,19 @@ export function ListItem({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={busy ? undefined : onPress} className="flex-row items-center border-b border-gray-100 px-4 py-3.5 active:bg-gray-50">
-      <Ionicons name={icon} size={iconSize} color={danger ? MM.expense : '#374151'} />
+    <Pressable
+      onPress={busy ? undefined : onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[label, value, sub].filter(Boolean).join(', ')}
+      accessibilityState={{ busy: !!busy }}
+      className="min-h-[48px] flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-surface-2"
+    >
+      <Ionicons name={icon} size={iconSize} color={danger ? colors.danger : colors.ink2} />
       <View className="ml-3 flex-1">
-        <Text className="text-[15px]" style={{ color: danger ? MM.expense : '#111827' }}>
-          {label}
-        </Text>
-        {sub ? <Text className="text-xs text-gray-500">{sub}</Text> : null}
+        <Text className={`text-[15px] ${danger ? 'text-danger' : 'text-ink'}`}>{label}</Text>
+        {sub ? <Text className="text-xs text-muted">{sub}</Text> : null}
       </View>
-      {value ? <Text className="mr-1 text-sm text-gray-500">{value}</Text> : null}
+      {value ? <Text className="mr-1 text-sm text-muted">{value}</Text> : null}
       {busy ? <ActivityIndicator /> : <Chevron />}
     </Pressable>
   );

@@ -6,8 +6,8 @@ import { format, parseISO } from 'date-fns';
 import { listStarred } from '../../db/favorites';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { TxListItem } from '../../components/mm/Common';
-import { MM } from '../../components/mm/theme';
 import { EmptyText } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 /** Favourites: transactions the user starred on their page, newest first, to find them again. */
 export default function Favorites() {
@@ -15,12 +15,12 @@ export default function Favorites() {
   const { baseCurrency } = useSettings();
 
   return (
-    <ScrollView style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
       <Stack.Screen
         options={{
           headerRight: () => (
             <Pressable onPress={() => router.push('/settings/favorites-add')} hitSlop={10} className="px-2" accessibilityLabel="Add favourites">
-              <Ionicons name="add" size={26} color="#111827" />
+              <Ionicons name="add" size={26} color={colors.ink} />
             </Pressable>
           ),
         }}
@@ -28,7 +28,7 @@ export default function Favorites() {
       {rows.map((r, i) => (
         <View key={r.id}>
           {i === 0 || rows[i - 1].date !== r.date ? (
-            <Text className="px-4 pb-1 pt-3 text-xs font-semibold text-gray-500">{format(parseISO(r.date), 'EEE d MMM yyyy')}</Text>
+            <Text className="px-4 pb-1 pt-3 text-xs font-semibold text-muted">{format(parseISO(r.date), 'EEE d MMM yyyy')}</Text>
           ) : null}
           <TxListItem row={r} baseCurrency={baseCurrency} showScope onPress={() => router.push(`/transaction/${r.id}`)} />
         </View>

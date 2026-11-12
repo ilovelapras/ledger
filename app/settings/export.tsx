@@ -5,8 +5,8 @@ import { presetRange, today } from '../../domain/dates';
 import { countTransactions, transactionsCsv, type DateRange } from '../../db/stats';
 import { useDb, useLedgerQuery } from '../../hooks/useLedger';
 import { DateRangePicker, type RangeChoice } from '../../components/mm/DateRangePicker';
-import { MM } from '../../components/mm/theme';
 import { shareTextFile } from '../../utils/share';
+import { colors } from '../../components/ui/theme';
 
 /** Export to spreadsheet: pick a date range (like Money Manager), then share a CSV with one row per transaction. */
 export default function ExportSettings() {
@@ -29,7 +29,7 @@ export default function ExportSettings() {
   const canExport = !busy && count > 0;
 
   return (
-    <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView className="flex-1" style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
       <DateRangePicker
         preset={preset}
         range={range}
@@ -39,20 +39,20 @@ export default function ExportSettings() {
         }}
       />
 
-      <Text className="px-4 pt-3 text-sm text-gray-600">
+      <Text className="px-4 pt-3 text-sm text-muted">
         {count === 0 ? 'No transactions in this period.' : `${count} transaction${count === 1 ? '' : 's'} will be exported.`}
       </Text>
 
       <Pressable
         onPress={canExport ? exportCsv : undefined}
         className="mx-4 mt-4 flex-row items-center justify-center rounded-xl py-3.5"
-        style={{ backgroundColor: canExport ? MM.accent : '#d1d5db' }}
+        style={{ backgroundColor: canExport ? colors.brand : colors.lineStrong }}
       >
-        {busy ? <ActivityIndicator color="#fff" /> : <Ionicons name="share-outline" size={20} color="#fff" />}
+        {busy ? <ActivityIndicator color={colors.onBrand} /> : <Ionicons name="share-outline" size={20} color={colors.onBrand} />}
         <Text className="ml-2 text-base font-semibold text-white">Export</Text>
       </Pressable>
 
-      <Text className="px-4 pt-3 text-xs text-gray-500">
+      <Text className="px-4 pt-3 text-xs text-muted">
         A CSV file with one row per transaction, oldest first, that opens in Excel or Google Sheets. Initial balances and deleted
         transactions are left out.
       </Text>

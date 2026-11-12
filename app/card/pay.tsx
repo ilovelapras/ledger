@@ -12,7 +12,7 @@ import { useDb } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
 import { newEntryValues } from '../../components/mm/entryValues';
 import { categoryLabel } from '../../components/mm/Common';
-import { MM } from '../../components/mm/theme';
+import { colors } from '../../components/ui/theme';
 
 /**
  * Pay a credit card from the bank account it belongs to: a transfer (the spending was already recorded as expenses
@@ -42,7 +42,7 @@ export default function PayCard() {
     v.description = setup ? `${setup.card.name} payment` : '';
     return v;
   }, [setup]);
-  if (!setup) return <Text className="p-6 text-gray-500">Card not found.</Text>;
+  if (!setup) return <Text className="p-6 text-muted">Card not found.</Text>;
 
   const { card, bank, charges } = setup;
   const ccy = card.currency;
@@ -58,15 +58,15 @@ export default function PayCard() {
   const all = picked.size === charges.length;
 
   const header = (
-    <View className="border-b border-gray-100 bg-gray-50">
+    <View className="border-b border-hairline bg-surface-2">
       <Pressable onPress={() => setOpen((o) => !o)} className="flex-row items-center px-4 py-3" accessibilityState={{ expanded: open }}>
         <View className="flex-1">
-          <Text className="text-sm font-semibold text-gray-800">{`Expenses on this card · ${displayDate(setup.from)} – ${displayDate(setup.to)}`}</Text>
-          <Text className="text-xs text-gray-500">
+          <Text className="text-sm font-semibold text-ink">{`Expenses on this card · ${displayDate(setup.from)} – ${displayDate(setup.to)}`}</Text>
+          <Text className="text-xs text-muted">
             {charges.length ? `${picked.size} of ${charges.length} selected · ${formatMoney(total, ccy)}` : 'No expenses on this card in this period'}
           </Text>
         </View>
-        {charges.length ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={MM.muted} /> : null}
+        {charges.length ? <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} /> : null}
       </Pressable>
       {open && charges.length ? (
         <>
@@ -75,7 +75,7 @@ export default function PayCard() {
             className="flex-row items-center px-4 pb-2"
             hitSlop={4}
           >
-            <Text className="text-xs font-medium" style={{ color: MM.accent }}>
+            <Text className="text-xs font-medium" style={{ color: colors.brand }}>
               {all ? 'Select none' : 'Select all'}
             </Text>
           </Pressable>
@@ -85,23 +85,23 @@ export default function PayCard() {
               <Pressable
                 key={c.id}
                 onPress={() => toggle(c.id)}
-                className="flex-row items-center border-t border-gray-100 bg-white px-4 py-2.5 active:bg-gray-50"
+                className="flex-row items-center border-t border-hairline bg-surface px-4 py-2.5 active:bg-surface-2"
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
               >
-                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? MM.accent : MM.muted} />
-                <Text className="ml-3 w-12 text-xs text-gray-500">{format(parseISO(c.date), 'd MMM')}</Text>
+                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.muted} />
+                <Text className="ml-3 w-12 text-xs text-muted">{format(parseISO(c.date), 'd MMM')}</Text>
                 <View className="mr-2 flex-1">
-                  <Text numberOfLines={1} className="text-sm text-gray-900">
+                  <Text numberOfLines={1} className="text-sm text-ink">
                     {`${c.category_icon ?? ''} ${categoryLabel(c)}${c.parent_category_name ? ` › ${c.category_name}` : ''}`}
                   </Text>
                   {c.description ? (
-                    <Text numberOfLines={1} className="text-xs text-gray-500">
+                    <Text numberOfLines={1} className="text-xs text-muted">
                       {c.description}
                     </Text>
                   ) : null}
                 </View>
-                <Text className="text-sm" style={{ color: MM.expense, fontVariant: ['tabular-nums'] }}>
+                <Text className="text-sm" style={{ color: colors.expense, fontVariant: ['tabular-nums'] }}>
                   {formatMoney(c.native_amount, ccy, { code: false })}
                 </Text>
               </Pressable>
@@ -110,11 +110,11 @@ export default function PayCard() {
         </>
       ) : null}
       {setup.status ? (
-        <Text className="px-4 py-2 text-xs text-gray-500">
+        <Text className="px-4 py-2 text-xs text-muted">
           {`Statement balance payable ${formatMoney(setup.status.payable, ccy)} · outstanding ${formatMoney(setup.status.outstanding, ccy)}`}
         </Text>
       ) : null}
-      {!bank ? <Text className="px-4 pb-2 text-xs" style={{ color: MM.expense }}>This card has no bank account: choose where the money comes from.</Text> : null}
+      {!bank ? <Text className="px-4 pb-2 text-xs" style={{ color: colors.expense }}>This card has no bank account: choose where the money comes from.</Text> : null}
     </View>
   );
 

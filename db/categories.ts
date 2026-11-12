@@ -25,6 +25,26 @@ export function listCategories(db: Db, type: CategoryType, includeHidden = false
   return tops.map((c) => ({ category: c, subcategories: all.filter((s) => s.parent_id === c.id) }));
 }
 
+/**
+ * The categories (or subcategories) used most since `since`, most used first: the shortcuts at the top of the
+ * category picker. Hidden categories are left out.
+ */
+export function mostUsedCategories(db: Db, type: CategoryType, since: string, limit = 6): Account[] {
+  return db
+    .getAllSync<Account>(
+      `SELECT a.* FROM accounts a
+       JOIN (SELECT e.account_id AS id, COUNT(DISTINCT t.id) AS uses, MAX(t.date) AS last
+             FROM entries e JOIN transactions t ON t.id = e.transaction_id
+             WHERE t.status = 'posted' AND t.kind IN ('payment', 'receipt') AND t.date >= ?
+             GROUP BY e.account_id) u ON u.id = a.id
+       WHERE a.type = ? AND a.is_active = 1
+       ORDER BY u.uses DESC, u.last DESC, a.sort_order, a.id`,
+      [since, type]
+    )
+    .filter((a) => !isSystemAccount(a))
+    .slice(0, limit);
+}
+
 /** Next unused code in the type's range (codes are internal and never shown). */
 export function nextFreeCode(db: Db, type: Account['type']): string {
   const digit = { asset: 1, liability: 2, equity: 3, income: 4, expense: 5 }[type];

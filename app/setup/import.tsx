@@ -5,8 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { markCaptureOffered, setCaptureOn, unofferedCapture } from '../../db/capture';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { availableCapture } from '../../utils/capture';
-import { MM } from '../../components/mm/theme';
 import { PrimaryButton } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 const LATER = 'You can change this anytime from the tray icon at the top of the Trans. tab.';
 
@@ -50,30 +50,30 @@ export default function ImportOptIn() {
     });
 
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerStyle={{ padding: 24, gap: 16 }}>
-      {p.next === 'accounts' ? <Text className="text-xs font-semibold uppercase text-gray-400">Step 2 of 2 · optional</Text> : null}
+    <ScrollView className="flex-1 bg-surface" contentContainerStyle={{ padding: 24, gap: 16 }}>
+      {p.next === 'accounts' ? <Text className="text-xs font-semibold uppercase text-muted">Step 2 of 2 · optional</Text> : null}
       <View>
-        <Text className="text-2xl font-bold text-gray-900">Save typing</Text>
-        <Text className="mt-2 text-base leading-6 text-gray-600">
+        <Text className="text-2xl font-bold text-ink">Save typing</Text>
+        <Text className="mt-2 text-base leading-6 text-muted">
           Ledger can pick up transactions from your bank's alerts and put them in an inbox for you to check. Nothing is
           added to your books until you tap Add, and everything stays on this phone.
         </Text>
       </View>
 
       {features.map((f) => (
-        <Pressable key={f.key} onPress={() => toggle(f.key)} className="flex-row items-start rounded-xl border border-gray-200 p-4">
+        <Pressable key={f.key} onPress={() => toggle(f.key)} className="flex-row items-start rounded-xl border border-line p-4">
           <View className="mr-3 flex-1">
-            <Text className="text-base font-semibold text-gray-900">{f.title}</Text>
-            <Text className="mt-1 text-sm leading-5 text-gray-600">{f.description}</Text>
-            <Text className="mt-1 text-xs text-gray-500">{f.needs}</Text>
+            <Text className="text-base font-semibold text-ink">{f.title}</Text>
+            <Text className="mt-1 text-sm leading-5 text-muted">{f.description}</Text>
+            <Text className="mt-1 text-xs text-muted">{f.needs}</Text>
           </View>
-          <Switch value={on.has(f.key)} onValueChange={() => toggle(f.key)} trackColor={{ true: MM.accent }} />
+          <Switch value={on.has(f.key)} onValueChange={() => toggle(f.key)} trackColor={{ true: colors.brand }} />
         </Pressable>
       ))}
 
-      <View className="flex-row items-start rounded-xl bg-gray-50 p-4">
-        <Ionicons name="clipboard-outline" size={18} color={MM.muted} />
-        <Text className="ml-2 flex-1 text-sm leading-5 text-gray-600">
+      <View className="flex-row items-start rounded-xl bg-surface-2 p-4">
+        <Ionicons name="clipboard-outline" size={18} color={colors.muted} />
+        <Text className="ml-2 flex-1 text-sm leading-5 text-muted">
           You can always paste a bank message into Ledger by hand; that needs no permission.
         </Text>
       </View>
@@ -82,14 +82,14 @@ export default function ImportOptIn() {
         label={on.size ? `Turn on ${on.size === 1 ? 'this' : `these ${on.size}`}` : 'Choose any to turn on'}
         onPress={() => void finish(true)}
         disabled={busy || on.size === 0}
-        color={on.size ? MM.accent : '#f3a5a7'}
+        color={on.size ? colors.brand : '#f3a5a7'}
       />
       <Pressable onPress={() => void finish(false)} disabled={busy} className="h-11 items-center justify-center">
-        <Text className="text-base font-medium" style={{ color: MM.muted }}>
+        <Text className="text-base font-medium" style={{ color: colors.muted }}>
           Not now
         </Text>
       </Pressable>
-      <Text className="text-center text-xs text-gray-500">{LATER}</Text>
+      <Text className="text-center text-xs text-muted">{LATER}</Text>
     </ScrollView>
   );
 }

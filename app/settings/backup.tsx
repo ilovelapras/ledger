@@ -4,11 +4,11 @@ import * as DocumentPicker from 'expo-document-picker';
 import { today } from '../../domain/dates';
 import { exportBackup, parseBackupFile, restoreBackupOnDevice } from '../../db/backup';
 import { errorMessage, useDb, useMutation } from '../../hooks/useLedger';
-import { MM } from '../../components/mm/theme';
 import { readPickedText } from '../../utils/readPicked';
 import { shareTextFile } from '../../utils/share';
 import { loadSyncState } from '../../utils/syncState';
 import { ListItem } from '../../components/ui';
+import { colors } from '../../components/ui/theme';
 
 /** Manual backups: a JSON file the user saves (Files / iCloud Drive / Google Drive app) and can restore later. */
 export default function BackupSettings() {
@@ -54,12 +54,12 @@ export default function BackupSettings() {
   };
 
   return (
-    <ScrollView className="flex-1" style={{ backgroundColor: MM.bg }} contentContainerStyle={{ paddingBottom: 32 }}>
-      <View className="mt-4 bg-white">
+    <ScrollView className="flex-1" style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
+      <View className="mt-4 bg-surface">
         <ListItem iconSize={22} label="Back up now" sub="Save a backup file to Files, iCloud Drive or Google Drive" icon="cloud-upload-outline" busy={busy === 'backup'} onPress={backup} />
         <ListItem iconSize={22} label="Restore from a backup file" sub="Replaces all data in the app" icon="cloud-download-outline" busy={busy === 'restore'} onPress={restore} />
       </View>
-      <Text className="px-4 pt-3 text-xs text-gray-500">
+      <Text className="px-4 pt-3 text-xs text-muted">
         A backup holds all your accounts, transactions, categories, budgets, repeats and settings. Receipt photos are not included.
         Back up regularly, especially before reinstalling the app or switching phones.
       </Text>
