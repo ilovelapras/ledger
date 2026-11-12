@@ -55,3 +55,6 @@ ledger-backup-*.json
 .dev.vars*
 !.dev.vars.example
 !.env.example
+
+# real bank statements / alerts (anonymised copies go in tests)
+fixtures-private/

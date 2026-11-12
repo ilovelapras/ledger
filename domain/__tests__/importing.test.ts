@@ -77,6 +77,38 @@ describe('parseAlert', () => {
     expect(alert('Your card bill of SGD 500.00 is due on 15/11/26.')).toBeNull();
     expect(alert('Hello, how are you?')).toBeNull();
   });
+
+  // Real notifications from the user's phone (title + text, as the notification listener will pass them), Nov 2026.
+  // Account digits and amounts changed.
+  const notif = (title: string, text: string, sender: string) =>
+    parseAlert(`${title}\n${text}`, { source: 'notification', sender, today: '2026-11-13' });
+
+  it('reads real DBS, OCBC, Standard Chartered and Google Wallet notifications', () => {
+    expect(notif('DBS digibank', 'A DBS/POSB Funds Transfer of SGD3000.00 from A/C ending 1111 to ibkr wire account (A/C ending 2222) on 11 Nov 15:15 (SGT) was completed. If unauthorised, call +65 63272265.', 'com.dbs.sg.dbsmbanking')).toMatchObject({
+      bank: 'dbs', accountHint: '1111', date: '2026-11-11', time: '15:15', amount: 300000, direction: 'out', description: 'ibkr wire account',
+    });
+    expect(notif('DBS digibank', 'Fr DBS: Successful PayNow: S$1500.00 from A/C ending 1111 to MariBank Singapore Private Limited (UEN ending CMSA), 11 Nov 15:09 SGT. If unauthorised, call DBS hotline.', 'com.dbs.sg.dbsmbanking')).toMatchObject({
+      bank: 'dbs', accountHint: '1111', date: '2026-11-11', time: '15:09', amount: 150000, direction: 'out', description: 'MariBank Singapore Private Limited',
+    });
+    // "at 01:30pm" is the time, not the merchant; the account shows as "(-123456)".
+    expect(notif('OCBC', 'A NETS QR payment of SGD 6.50 to SINKEECHICKENRICE-PGP was made using funds from your OCBC FRANK Account (-123456) at 01:30pm on 12 Nov 2026. Questions? Call our Personal Banking hotline: OCBC website > Contact us.', 'com.ocbc.mobile')).toMatchObject({
+      bank: 'ocbc', accountHint: '3456', date: '2026-11-12', time: '13:30', amount: 650, direction: 'out', description: 'SINKEECHICKENRICE-PGP',
+    });
+    // Date and time printed together: "12-Nov-2601:49 AM".
+    expect(notif('StanChart', 'Thank you for charging +SGD 31.20 to yr debit card ****7777 on 12-Nov-2601:49 AM at FWD SINGAPORE - D2C GI.', 'SC Mobile Singapore')).toMatchObject({
+      bank: 'sc', accountHint: '7777', date: '2026-11-12', time: '01:49', amount: 3120, direction: 'out', description: 'FWD SINGAPORE - D2C GI',
+    });
+    // Google Wallet: merchant in the title; "Cashback debit card" is the card's name, not cashback received.
+    expect(notif('IDATEN UDON - GENEO', 'SGD12.40 with Cashback debit card ••7777', 'com.google.android.apps.walletnfcrel')).toMatchObject({
+      bank: null, accountHint: '7777', date: '2026-11-13', amount: 1240, direction: 'out', description: 'IDATEN UDON - GENEO',
+    });
+  });
+
+  it('skips transfer-limit changes and broker trade notices', () => {
+    expect(notif('DBS digibank', 'Your transfer limit to other bank accounts has been increased to S$10,000.00 on 12 Nov at 03:10 (SGT). If unauthorised, call DBS hotline.', 'com.dbs.sg.dbsmbanking')).toBeNull();
+    expect(notif('DBS digibank', 'Your increase in transfer limit to other bank accounts to S$10,000.00 will take effect after 12 Nov, 03:10 (SGT). If unauthorised, call DBS hotline. For your security, this cooling period cannot be shortened. Requested on 11 Nov, 15:08 (SGT).', 'com.dbs.sg.dbsmbanking')).toBeNull();
+    expect(notif('Trade notification', 'Bought 400.00 USD SGD @ 1.281 for U****9999 as of 2026-11-10 09:30:13 EST', 'IBKR Mobile')).toBeNull();
+  });
 });
 
 describe('merchants', () => {
@@ -90,6 +122,7 @@ describe('merchants', () => {
     expect(knownCategory('GRAB*FOOD')).toBe('Eating Out');
     expect(knownCategory('GRAB* RIDES')).toBe('Taxi');
     expect(knownCategory('UNKNOWN SHOP')).toBeNull();
+    expect(knownCategory('FWD SINGAPORE - D2C GI')).toBe('Insurance');
     expect(looksLikeTransfer('PAYMENT - THANK YOU')).toBe(true);
     expect(looksLikeTransfer('NTUC FAIRPRICE')).toBe(false);
   });

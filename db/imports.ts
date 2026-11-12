@@ -1,6 +1,7 @@
 // Import inbox: transactions found in bank alerts, emails and statements wait here until the user adds or
 // dismisses them. Adding goes through the same form → posting path as the entry form, so every entry balances.
 
+import { SG_BANKS, SG_INVESTMENTS } from '../domain/banks';
 import { MATCH_DAYS, fingerprints, shiftDate } from '../domain/importing/match';
 import { knownCategory, looksLikeTransfer, merchantKey, merchantLabel } from '../domain/importing/merchant';
 import type { Candidate, ImportSource } from '../domain/importing/types';
@@ -9,7 +10,7 @@ import { emptyForm, formToEntries, MODE_TO_KIND, type TxFormValues } from '../do
 import type { ExpenseScope } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { buildFormContext } from './formContext';
-import { postingAccount } from './moneyAccounts';
+import { listBankAccounts, postingAccount } from './moneyAccounts';
 import { personInText } from './people';
 import { bookRate } from './reports';
 import { createTransaction, getTransaction } from './transactions';
@@ -126,7 +127,32 @@ function activeAccount(db: Db, id: number | null | undefined): number | null {
   return db.getFirstSync<{ id: number }>('SELECT id FROM accounts WHERE id = ? AND is_active = 1 AND is_placeholder = 0', [id])?.id ?? null;
 }
 
-export function suggest(db: Db, it: Pick<ImportItem, 'bank' | 'account_hint' | 'direction' | 'description'>): ImportChoice {
+/** Money moving to or from a bank or platform by name ("PayNow … to MariBank Singapore", "Funds Transfer … to ibkr wire
+ *  account"): the user's own account there, if they have exactly one. Only for transfer wording, so a shop that happens
+ *  to share a name ("Wise Owl Cafe") stays a purchase. */
+function ownAccountNamed(db: Db, it: Pick<ImportItem, 'description' | 'raw' | 'currency'>, notId: number | null): number | null {
+  if (!/\b(?:transfer|paynow|fast|giro|wire|sent|top[- ]?up)\b/i.test(it.raw || it.description)) return null;
+  const bank = SG_BANKS.find((b) => b.match.test(it.description));
+  const platform = SG_INVESTMENTS.find((b) => b.match.test(it.description));
+  const ids = new Set<number>();
+  if (bank) {
+    for (const h of listBankAccounts(db).filter((h) => h.bank_logo === bank.key)) {
+      const row = postingAccount(db, h.id, it.currency);
+      if (row) ids.add(row.id);
+    }
+  }
+  if (platform) {
+    for (const r of db.getAllSync<{ id: number }>(
+      `SELECT id FROM accounts WHERE brand = ? AND is_active = 1 AND is_placeholder = 0`, [platform.key])) ids.add(r.id);
+  }
+  ids.delete(notId ?? -1);
+  return ids.size === 1 ? [...ids][0] : null;
+}
+
+export function suggest(
+  db: Db,
+  it: Pick<ImportItem, 'bank' | 'account_hint' | 'direction' | 'description' | 'raw' | 'currency'>
+): ImportChoice {
   const link = (hint: string) =>
     db.getFirstSync<{ account_id: number }>('SELECT account_id FROM import_links WHERE bank = ? AND account_hint = ?', [it.bank ?? '', hint])
       ?.account_id;
@@ -146,6 +172,8 @@ export function suggest(db: Db, it: Pick<ImportItem, 'bank' | 'account_hint' | '
         [key, it.direction]
       )
     : null;
+  const own = rule ? null : ownAccountNamed(db, it, accountId);
+  if (own != null) return { mode: 'transfer', accountId, categoryId: null, otherAccountId: own, scope: 'personal', note };
   // Money from a friend: learned before, or their name is in the alert ("from ALEX TAN" → Alex) → they're paying back.
   const friend = activeAccount(db, rule?.other_account_id) ?? (it.direction === 'in' ? personInText(db, it.description) : null);
   if (friend != null) return { mode: 'transfer', accountId, categoryId: null, otherAccountId: friend, scope: 'personal', note };

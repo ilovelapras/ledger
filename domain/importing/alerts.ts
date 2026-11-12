@@ -30,7 +30,7 @@ export function bankFromText(text: string): string | null {
 /** Not a transaction that happened: codes, failures, bills and reminders. (Kept narrow: alert emails end with
  *  boilerplate like "we will never ask for your OTP", which must not hide the alert.) */
 const IGNORE =
-  /\b(?:otp|one[- ]time (?:password|pin)|verification code)\s*(?:is|:|for)|\b(?:otp|verification code)\b[^\n]{0,30}\b\d{6}\b|\b(declined|unsuccessful|not successful|was not completed|transaction failed|is due|due date|statement is (?:now )?(?:ready|available)|will be (?:debited|deducted|charged))\b/i;
+  /\b(?:otp|one[- ]time (?:password|pin)|verification code)\s*(?:is|:|for)|\b(?:otp|verification code)\b[^\n]{0,30}\b\d{6}\b|\b(declined|unsuccessful|not successful|was not completed|transaction failed|is due|due date|statement is (?:now )?(?:ready|available)|will be (?:debited|deducted|charged))\b|\blimit\b[^.\n]{0,60}\b(?:increased|decreased|reduced|changed|updated)\b|\b(?:increase|decrease|change) in (?:\w+ )*limit\b|\bcooling period\b/i;
 
 const CURRENCY = /(SGD|USD|EUR|GBP|AUD|NZD|JPY|MYR|HKD|CNY|RMB|THB|IDR|KRW|TWD|PHP|VND|INR|CHF|CAD|S\$|US\$|\$)\s?(\d[\d,]*(?:\.\d{1,2})?)(?![\d,])/i;
 
@@ -43,9 +43,9 @@ function currencyCode(symbol: string): string {
 }
 
 /** Text after a label up to where the merchant name clearly ends. */
-const END = String.raw`(?=\s+on\s+(?:\d|your|the|\w{3}\s\d)|\s+via\s|\s+using\s|\s+with\s+your|\s+from\s+your|\s+into\s|\s+if\s|\s+at\s+\d|\s*\(|[.;](?:\s|$)|,\s|\s{2,}|\n|$)`;
+const END = String.raw`(?=\s+on\s+(?:\d|your|the|\w{3}\s\d)|\s+via\s|\s+using\s|\s+with\s+your|\s+from\s+your|\s+into\s|\s+if\s|\s+at\s+\d|\s+(?:was|were|has|have|is)\s|\s*\(|[.;](?:\s|$)|,\s|\s{2,}|\n|$)`;
 
-const NOT_A_PARTY = /^(your|my|the|a\/c|account|card|dbs|posb|ocbc|uob|citi|hsbc|bank|ending)\b/i;
+const NOT_A_PARTY = /^(your|yr|my|the|a\/c|account|card|dbs|posb|ocbc|uob|citi|hsbc|bank|ending)\b/i;
 
 function clean(s: string): string {
   return s.replace(/\s+/g, ' ').replace(/[\s.,:;-]+$/, '').trim().slice(0, 80);
@@ -56,15 +56,15 @@ function party(text: string, direction: 'out' | 'in'): string {
     direction === 'out'
       ? [
           /\bTo:\s*([^\n]+)/i,
-          new RegExp(String.raw`\bat\s+(.+?)${END}`, 'i'),
-          new RegExp(String.raw`\b(?:sent|transferred|paid|transfer of [^\n]*?)\s.*?\bto\s+(.+?)${END}`, 'i'),
+          new RegExp(String.raw`\bat\s+(?!\d)(.+?)${END}`, 'i'),
+          new RegExp(String.raw`\b(?:sent|transferred|paid|payment|transfer|paynow)\b[^\n]*?\bto\s+(.+?)${END}`, 'i'),
           /\bMerchant(?: name)?:\s*([^\n]+)/i,
           /\bDescription:\s*([^\n]+)/i,
         ]
       : [
           /\bFrom:\s*([^\n]+)/i,
           new RegExp(String.raw`\bfrom\s+(.+?)${END}`, 'i'),
-          new RegExp(String.raw`\bat\s+(.+?)${END}`, 'i'),
+          new RegExp(String.raw`\bat\s+(?!\d)(.+?)${END}`, 'i'),
           /\bDescription:\s*([^\n]+)/i,
         ];
   for (const re of tries) {
@@ -79,17 +79,31 @@ function accountHint(text: string): string | null {
   const m =
     /\bending(?:\s+(?:with|in))?[\s:]*(?:[x*•]+\s*)?(\d{4})\b/i.exec(text) ??
     /[x*•]{2,}[\s-]*(\d{4})\b/i.exec(text) ??
+    /\b(?:a\/c|acct|account)\s*\(\s*-?\s*\d*(\d{4})\s*\)/i.exec(text) ??
     /\b(?:a\/c|acct|account|card)\s*(?:no\.?|number)?[\s:]*\d*[x*•-]*(\d{4})\b/i.exec(text);
   return m ? m[1] : null;
 }
 
 function direction(text: string): 'out' | 'in' {
-  const incoming = /\b(received|receive|credited|incoming|refund(ed)?|deposit(ed)?|reversal|reversed|cashback|cash rebate|interest (credited|paid))\b|\binto your\b/i;
-  const outgoing = /\b(spent|charged|debited|made a|purchase|paid|sent|transferred|withdrawn|withdrawal|transaction of|has been used|was used|used for)\b/i;
+  const incoming = /\b(received|receive|credited|incoming|refund(ed)?|deposit(ed)?|reversal|reversed|(?:cashback|cash rebate) (?:of|credited|has been|was)|interest (credited|paid))\b|\binto your\b/i;
+  const outgoing = /\b(spent|charged|charging|debited|made a|purchase|paid|sent|transferred|withdrawn|withdrawal|transaction of|has been used|was used|used for)\b/i;
   const i = incoming.exec(text);
   const o = outgoing.exec(text);
   if (i && (!o || i.index < o.index)) return 'in';
   return 'out';
+}
+
+/** Wallet apps put the merchant in the notification title (first line) and "SGD10.71 with <card> ••1234" below. */
+const WALLET_APP = /walletnfcrel|google ?wallet|google ?pay|samsung ?(?:pay|wallet)/i;
+
+/** "12-Nov-2601:49 AM" (Standard Chartered) → "12-Nov-26 01:49 AM". */
+function unglue(text: string): string {
+  return text.replace(/(\b\d{1,2}-[a-z]{3}-\d{2})(?=\d{1,2}:\d{2})/gi, '$1 ');
+}
+
+function walletMerchant(text: string, sender: string | null | undefined): string {
+  const [title, ...rest] = text.split('\n');
+  return sender && WALLET_APP.test(sender) && rest.length > 0 && !CURRENCY.test(title) ? clean(title) : '';
 }
 
 export interface AlertOptions {
@@ -102,7 +116,7 @@ export interface AlertOptions {
 
 /** One alert's text → a candidate, or null when it isn't a completed transaction. */
 export function parseAlert(text: string, opts: AlertOptions): Candidate | null {
-  const raw = text.trim();
+  const raw = unglue(text.trim());
   if (!raw || IGNORE.test(raw)) return null;
   const amountMatch = CURRENCY.exec(raw);
   if (!amountMatch) return null;
@@ -120,7 +134,7 @@ export function parseAlert(text: string, opts: AlertOptions): Candidate | null {
     amount,
     currency,
     direction: dir,
-    description: party(raw, dir),
+    description: party(raw, dir) || walletMerchant(raw, opts.sender),
     raw,
   };
 }

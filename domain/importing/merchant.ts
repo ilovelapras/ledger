@@ -31,6 +31,7 @@ const KNOWN: { match: RegExp; category: string }[] = [
   { match: /\b(shell|esso|caltex|spc|sinopec)\b/, category: 'Fuel' },
   { match: /\b(sp services|sp group|sp digital|city energy)\b/, category: 'Utilities' },
   { match: /\b(shopee|lazada|amazon|taobao|qoo ?ten|uniqlo|ikea)\b/, category: 'Shopping' },
+  { match: /\b(fwd|aia|prudential|great eastern|singlife|manulife|ntuc income|income insurance|tokio marine|hsbc life)\b/, category: 'Insurance' },
 ];
 
 export function knownCategory(description: string): string | null {

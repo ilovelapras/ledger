@@ -307,9 +307,19 @@ source within ±3 days merged) → inbox → `confirmItems` (form values → `fo
   A new feature added there is offered once (setup screen), then lives under the Trans. tab's tray icon (Import transactions). Paste needs no opt-in.
 - [x] Phase 1 (JS only): inbox, alert parser (DBS/POSB, OCBC, UOB, Citi, HSBC, SC wording), paste a message, iPhone Shortcuts deep link,
       Trans. banner + More → Import transactions, opt-in at setup, Refund type, friend paybacks; 147 tests (all suites). Alert wording is from typical alerts: check against the user's real ones.
-- [ ] Phase 2 (native; could share the 1.2.0 build): PDF statements (pdf.js; per-bank parsers from the user's real statements in git-ignored
-      `fixtures-private/`, anonymised fixtures committed) + Android notification listener (local Expo module). Waiting on the
-      user's sample statements / alert texts. Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
+- [x] 2026-11-13: parser checked against the user's real Android notifications (`fixtures-private/notifications-2026-11-13.json`,
+      git-ignored; anonymised copies in `domain/__tests__/importing.test.ts`): DBS Funds Transfer / PayNow, OCBC NETS QR, SC debit card,
+      Google Wallet tap, IBKR trade. Fixed: DBS transfer-limit notices were read as S$10,000 spending (now ignored), payee after
+      "payment/PayNow … to", "at 01:30pm" taken as the merchant, OCBC "Account (-123456)" hint, SC "12-Nov-2601:49 AM" glued time,
+      "Cashback debit card" read as money in, Google Wallet merchant = title (`WALLET_APP` sender). Inbox: "PayNow/transfer … to
+      MariBank / ibkr" suggests a transfer to the user's only account at that bank (`banks.logo`) or platform (`accounts.brand`)
+      (`ownAccountNamed` in `db/imports.ts`, transfer wording required); insurers → Insurance. 170 tests.
+- [ ] Phase 2 (native, new APK 1.3.0): Android notification listener (local Expo module) + PDF statements (pdf.js; per-bank parsers
+      from the user's real statements in git-ignored `fixtures-private/`, anonymised fixtures committed). Listener: pass
+      `title + '\n' + text` with `sender` = package name. Still to settle: a Google Wallet tap and the bank's own alert for the
+      same spend are both `source = 'notification'`, but `nearTwin` only merges across different sources → give Wallet its own
+      source (or compare senders). Samples still missing: MariBank, money received (PayNow in, salary), DBS card spend.
+      Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
 - [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
 
 ## Next: automatic balances from bank / investment app APIs (requested 2026-11-02)

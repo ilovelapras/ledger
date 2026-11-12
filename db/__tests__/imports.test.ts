@@ -16,6 +16,8 @@ import {
   markMatched,
   purgeOldImports,
 } from '../imports';
+import { createBank } from '../banks';
+import { createMoneyAccount, postingAccount } from '../moneyAccounts';
 import { createTransaction, getTransaction } from '../transactions';
 import { emptyForm, formToEntries } from '../../domain/txForm';
 import { addCreditCard, createTestDb } from './testDb';
@@ -104,6 +106,27 @@ describe('import inbox', () => {
     const tx = getTransaction(db, txId)!;
     expect(tx.kind).toBe('transfer');
     expect(tx.entries.find((e) => e.account_id === card)!.debit).toBe(50000);
+  });
+
+  it('suggests a transfer when money goes to the user’s own bank or broker by name', () => {
+    const { db } = setup();
+    const mari = createMoneyAccount(db, {
+      name: 'MariBank', grp: 'savings', currency: 'SGD', includeInTotals: true, bankId: createBank(db, { name: 'MariBank', logo: 'maribank' }),
+    });
+    const ibkr = createMoneyAccount(db, { name: 'IBKR', grp: 'investments', currency: 'SGD', includeInTotals: true, brand: 'ibkr' });
+    const dbs = (text: string) => parseAlert(text, { source: 'notification', sender: 'com.dbs.sg.dbsmbanking', today: TODAY })!;
+    addCandidates(db, [
+      dbs('Fr DBS: Successful PayNow: S$1500.00 from A/C ending 1111 to MariBank Singapore Private Limited (UEN ending CMSA), 31 Oct 15:09 SGT.'),
+      dbs('A DBS/POSB Funds Transfer of SGD3000.00 from A/C ending 1111 to ibkr wire account (A/C ending 2222) on 31 Oct 15:15 (SGT) was completed.'),
+    ]);
+    const items = listPending(db);
+    const to = (amount: number) => items.find((i) => i.amount === amount)!.suggestion;
+    expect(to(150000)).toMatchObject({ mode: 'transfer', otherAccountId: postingAccount(db, mari, 'SGD')!.id });
+    expect(to(300000)).toMatchObject({ mode: 'transfer', otherAccountId: ibkr });
+    // A shop that shares a bank's name is still a purchase.
+    createMoneyAccount(db, { name: 'Wise', grp: 'savings', currency: 'SGD', includeInTotals: true, bankId: createBank(db, { name: 'Wise', logo: 'wise' }) });
+    addCandidates(db, [alert('A transaction of SGD 9.00 was made with your UOB Card ending 5678 on 31/10/26 at WISE OWL CAFE.')]);
+    expect(listPending(db).find((i) => i.amount === 900)!.suggestion.mode).toBe('payment');
   });
 
   it('refuses to add an item it cannot post, saving none of the batch', () => {
