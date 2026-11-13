@@ -55,7 +55,7 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 - [x] Release 1.2.0 (2026-11-02): `main` pushed; APK build 243ea625 (https://expo.dev/artifacts/eas/wFF1CtZ7SQGYyQsBwDxV7kITnCzZ_07KfJwN5m9_PQc.apk),
       `.ipa` from GitHub Actions run 41336683467, web deployed. User installs the APK over 1.1.0 (iPhone: via SideStore, still pending)
 - [x] Session 2026-11-07 (branch `review-fixes`, merged into `main`, shipped by `eas update` + web deploy): review of security risks
-      and UI bugs. **Passcode / Face ID removed** at the user's request (see "Passcode removed"). Fixes: backup/CSV exports go to
+      and UI bugs. **Passcode / Face ID removed** at the user's request (see [Passcode removed](#passcode-removed-2026-11-07)). Fixes: backup/CSV exports go to
       `cache/exports/`, emptied before each export and on launch (`clearExports`, `utils/share.ts`; also old `ledger-*.json/csv` in the
       cache root); restore/pull keep receipt-photo rows only with plain file names (`attachmentFileName`, `db/attachments.ts`; also
       guards `receiptUri` / `deletePhotoFile`); `transaction/new` no longer crashes on a bad `choice` deep-link param (validated,
@@ -66,15 +66,15 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       in `BottomSheet`, `PromptModal`, the category dialog; Android unchanged, check on the phone); Note / Description limited to
       200 / 2000 characters (`maxLength`); photos picked for an entry that is never saved are deleted when the form closes. 154 tests;
       web build checked locally (headers, database opens, no Passcode row)
-- [x] Session 2026-11-10 (branch `web-parity`): web app brought level with the Android app, see "Web app (iPhone / iPad / Mac)":
+- [x] Session 2026-11-10 (branch `web-parity`): web app brought level with the Android app, see [Web app](ARCHITECTURE.md#web-app-iphone--ipad--mac--same-features-as-the-android-app-since-2026-11-10):
       Google Drive sync on the web (redirect sign-in + Worker), receipt photos (IndexedDB), share sheet for backup/CSV on phones,
       Check for updates + version line, in-app dialogs instead of `confirm()`, app-feel CSS; 167 tests; checked in headless Chrome
       (onboarding, dialogs, update check + restart, photo pick/save/reload/cleanup, backup download, sign-in redirect + resume +
       cancel + stray return, back arrow). **Web sign-in needs the user's one-time Google Cloud + Worker secret steps.**
       Web deployed 2026-11-10 (Worker version 86f98362, build 2026-11-09T16:48:46Z); no `eas update` (no Android-visible change).
-- [x] Session 2026-11-12: one-command shipping, `npm run release` / `npm run build:apk` (`scripts/release.mjs`, see Shipping updates);
+- [x] Session 2026-11-12: one-command shipping, `npm run release` / `npm run build:apk` (`scripts/release.mjs`, see [Shipping updates](RELEASING.md#shipping-updates-how-the-user-gets-changes));
       tag `apk-1.2.0` on 80029ab (the commit APK 1.2.0 and the `.ipa` were built from)
-- [x] Session 2026-11-13 (repo review; pushed to `main` as c0f14c6, **not released**: see "Start here" in `docs/BACKLOG.md`): `README.md`;
+- [x] Session 2026-11-13 (repo review; pushed to `main` as c0f14c6, **not released**: see [Start here](BACKLOG.md)): `README.md`;
       `CLAUDE.md` split into `docs/` (rules and a map stay in `CLAUDE.md`); CI workflow `.github/workflows/ci.yml` (type-check +
       tests on push to `main` and on pull requests); shared UI primitives in `components/ui/` used by 19 files, no visual change
       intended; `pickedAccountId` replaces the debit-card rule duplicated in the entry form and the import inbox; unreferenced v1
@@ -82,6 +82,20 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       `peekReference`, `getReversals`, four payee functions, seven `domain/accounting.ts` exports); cleanups (own `LICENSE`, unused
       Tailwind palettes and `@/*` alias removed, duplicate `deploy` script removed, `engines.node`). 174 tests; `tsc` clean; web
       build exports. Review findings and what is still open: `docs/BACKLOG.md`.
+- [x] Session 2026-11-13, second pass (backlog worked through; in a downloaded copy without `.git`, so **not committed or
+      released**: see [Start here](BACKLOG.md)). Found already done in the code but not recorded: colour tokens and the maroon
+      brand colour, keypad Save, Undo logic in `db/`, sync icon + pull-to-refresh, scope chip on the period row, most-used
+      categories, note suggestions, emoji grid, donut chart, centred web column, toasts. Done: ESLint (`npm run lint`, in CI and
+      in `npm run release`) and the hook bugs it found; `@types/node`; `utils/` → `services/`; Favourites → `app/favorites/`,
+      Backup / Export → `app/data/`, `setup/import` → `onboarding/import`; `db/accountsView.ts`, `db/entryForm.ts` (`saveEntry`),
+      `domain/entryValues.ts`, `domain/accountForm.ts`, `domain/accountGroups.ts` (group capability flags); Trans. tab views
+      in `components/transactions/`; the big test file split by subject; Undo after inbox Dismiss / Add / Same and after Delete;
+      bigger inbox chips; × to clear a one-month budget; Enter saves on the web; composed screen-reader labels on account and
+      stats rows; 12 px minimum text; Erase in its own section; "Net worth"; leftovers (`package.json` version, `eas.json`
+      profiles, metro header hook removed after a re-test, CSV fixtures in `.gitignore`, More's sync-state read). Docs: links
+      instead of section names, ROADMAP pruned, BACKLOG statuses re-checked. 213 tests (31 suites); `tsc`, lint clean; web build
+      exports. Not looked at on a phone or in a browser.
+      Then, at the user's request: `db/reconcile.ts` and its test deleted (S3); 212 tests.
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
       receipt photo, Back up now → Files, keyboard + keypad bottom row
 

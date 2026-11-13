@@ -8,7 +8,7 @@ import { addCandidates, confirmItems, listPending } from '../imports';
 import { addPerson, listPeople, personInText } from '../people';
 import { categoryTotals, dailyTotals, listTxRows, rowTotals, txRowTotals } from '../stats';
 import { createTransaction, getTransaction } from '../transactions';
-import { transactionEntryValues } from '../../components/mm/entryValues';
+import { transactionEntryValues } from '../entryForm';
 import { exportBackup, restoreBackup } from '../backup';
 import { migrate, repairEarlyV8 } from '../schema';
 import { createTestDb } from './testDb';

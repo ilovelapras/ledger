@@ -4,9 +4,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import { today } from '../../domain/dates';
 import { exportBackup, parseBackupFile, restoreBackupOnDevice } from '../../db/backup';
 import { errorMessage, useDb, useMutation } from '../../hooks/useLedger';
-import { readPickedText } from '../../utils/readPicked';
-import { shareTextFile } from '../../utils/share';
-import { loadSyncState } from '../../utils/syncState';
+import { readPickedText } from '../../services/readPicked';
+import { shareTextFile } from '../../services/share';
+import { loadSyncState } from '../../services/syncState';
 import { ListItem } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 

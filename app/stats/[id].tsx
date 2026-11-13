@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { format, parseISO } from 'date-fns';
 import { chartSlices } from '../../domain/chart';
@@ -8,8 +8,8 @@ import { currencyDecimals } from '../../domain/money';
 import { periodContaining, shiftPeriod } from '../../domain/periods';
 import { getAccount } from '../../db/accounts';
 import { categoryTotals, listTxRows, type ScopeFilter } from '../../db/stats';
-import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, TxListItem, usePeriodPrefs } from '../../components/mm/Common';
+import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
+import { Amount, TxListItem } from '../../components/mm/Common';
 import { BarChart, compact, PercentBadge } from '../../components/mm/Charts';
 import { EmptyText, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
@@ -51,7 +51,23 @@ export default function CategoryStats() {
   const color = type === 'income' ? colors.income : colors.expense;
 
   return (
-    <ScrollView className="flex-1" style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
+    // The rows are a FlatList (a long period can have hundreds); the totals, breakdown and chart are its header.
+    <FlatList
+      className="flex-1"
+      style={{ backgroundColor: colors.canvas }}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      data={data.rows}
+      keyExtractor={(r) => String(r.id)}
+      renderItem={({ item: r }) => (
+        <TxListItem row={r} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${r.id}`)} />
+      )}
+      ListEmptyComponent={
+        <Pressable onPress={() => router.back()}>
+          <EmptyText className="py-8">No transactions.</EmptyText>
+        </Pressable>
+      }
+      ListHeaderComponent={
+    <>
       <Stack.Screen options={{ title: `${data.cat ? `${data.cat.icon ?? ''} ${data.cat.name}` : 'Category'}${scope === 'all' ? '' : scope === 'household' ? ' · Household' : ' · Personal'}` }} />
       <View className="bg-surface px-4 py-3">
         <Text className="text-xs text-muted">{`${displayDate(p.from)} – ${displayDate(p.to)}`}</Text>
@@ -81,14 +97,8 @@ export default function CategoryStats() {
       </View>
 
       <SectionLabel>Transactions</SectionLabel>
-      {data.rows.map((r) => (
-        <TxListItem key={r.id} row={r} baseCurrency={baseCurrency} showScope={scope === 'all'} onPress={() => router.push(`/transaction/${r.id}`)} />
-      ))}
-      {data.rows.length === 0 ? (
-        <Pressable onPress={() => router.back()}>
-          <EmptyText className="py-8">No transactions.</EmptyText>
-        </Pressable>
-      ) : null}
-    </ScrollView>
+    </>
+      }
+    />
   );
 }

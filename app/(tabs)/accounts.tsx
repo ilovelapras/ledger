@@ -7,8 +7,9 @@ import { dayBefore, displayDate, today } from '../../domain/dates';
 import { paymentDueAfter } from '../../domain/card';
 import { formatMoney } from '../../domain/money';
 import { listBanks, type Bank } from '../../db/banks';
-import { getCardStatus, isBankGroup, listBankAccounts, moneyAccountBalances, type MoneyAccount, type MoneyAccountBalance } from '../../db/moneyAccounts';
-import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS } from '../../db/seed';
+import { accountsView, type BankAccountView } from '../../db/accountsView';
+import { getCardStatus, listBankAccounts, moneyAccountBalances, type MoneyAccountBalance } from '../../db/moneyAccounts';
+import { groupInfo } from '../../domain/accountGroups';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { Amount } from '../../components/mm/Common';
 import { AccountIcon, BankLogo } from '../../components/mm/AccountIcon';
@@ -16,69 +17,19 @@ import { ChoiceSheet } from '../../components/mm/Sheets';
 import { owesLabel } from '../../components/mm/People';
 import { colors } from '../../components/ui/theme';
 
-/** A bank account with its currencies (each a balance row). */
-interface BankAccountView {
-  header: MoneyAccount;
-  rows: MoneyAccountBalance[];
-  /** Sum of the currencies in the main currency. */
-  base: number;
-}
-
 export default function Accounts() {
   const { baseCurrency } = useSettings();
   const t = today();
   const data = useLedgerQuery(
     (db) => {
       const balances = moneyAccountBalances(db, t);
-      const cards = new Map(balances.filter((b) => b.account.grp === 'card').map((b) => [b.account.id, getCardStatus(db, b.account.id, t)]));
+      const cards = new Map(balances.filter((b) => groupInfo(b.account.grp).hasStatement).map((b) => [b.account.id, getCardStatus(db, b.account.id, t)]));
       return { balances, cards, headers: listBankAccounts(db), banks: listBanks(db) };
     },
     [t]
   );
 
-  const view = useMemo(() => {
-    let assets = 0;
-    let liabilities = 0;
-    const headerIds = new Set(data.headers.map((h) => h.id));
-    const rowsOf = new Map<number, MoneyAccountBalance[]>();
-    // Cards, loans and bank-linked investments, listed under their bank account. Listing only: the bank account's own
-    // balance never includes a card's bill, a loan or an investment.
-    const linked = new Map<number, MoneyAccountBalance[]>();
-    const byGroup = new Map<string, MoneyAccountBalance[]>();
-    for (const b of data.balances) {
-      // A debit card repeats its bank's balance, so it must not be counted twice.
-      if (b.account.include_in_totals && b.mirrorOf == null) {
-        if (b.account.type === 'asset') assets += b.base;
-        else liabilities += b.base;
-      }
-      const parent = b.account.parent_id;
-      if (parent != null && headerIds.has(parent)) {
-        rowsOf.set(parent, [...(rowsOf.get(parent) ?? []), b]);
-        continue;
-      }
-      const grp = b.account.grp ?? '';
-      const link = BANK_LINKED_GROUPS.includes(grp) || OPTIONAL_BANK_GROUPS.includes(grp) ? b.account.payment_account_id : null;
-      if (link != null && headerIds.has(link)) {
-        linked.set(link, [...(linked.get(link) ?? []), b]);
-        // Cards and loans always belong to a bank, so they are only listed there; investments also keep their own group.
-        if (BANK_LINKED_GROUPS.includes(grp)) continue;
-      }
-      const key = groupInfo(b.account.grp).key;
-      byGroup.set(key, [...(byGroup.get(key) ?? []), b]);
-    }
-    const accountView = (h: MoneyAccount): BankAccountView => {
-      const rows = rowsOf.get(h.id) ?? [];
-      return { header: h, rows, base: rows.reduce((s, r) => s + r.base, 0) };
-    };
-    const banks = data.banks.map((bank) => {
-      const accounts = data.headers.filter((h) => h.bank_id === bank.id).map(accountView);
-      return { bank, accounts, base: accounts.reduce((s, a) => s + a.base, 0) };
-    });
-    const groups = ACCOUNT_GROUPS.filter((g) => byGroup.has(g.key)).map((g) => ({ group: g, items: byGroup.get(g.key)! }));
-    // Groups with nothing in them yet, offered at the bottom (bank groups, cards and loans are added under a bank).
-    const empty = ACCOUNT_GROUPS.filter((g) => !byGroup.has(g.key) && !isBankGroup(g.key) && !BANK_LINKED_GROUPS.includes(g.key));
-    return { assets, liabilities, linked, banks, groups, empty };
-  }, [data]);
+  const view = useMemo(() => accountsView(data.balances, data.headers, data.banks), [data]);
 
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const toggle = (id: number) =>
@@ -110,18 +61,39 @@ export default function Accounts() {
   /** Cash, card, loan, investment…: one account, one currency. */
   const row = (b: MoneyAccountBalance, nested: boolean) => {
     // A debit card's money is the bank's, so its balance is never shown next to the card.
-    const hideAmount = b.account.grp === 'debit_card';
+    const hideAmount = groupInfo(b.account.grp).mirrorsBank;
     const card = data.cards.get(b.account.id);
     const foreign = b.account.currency !== baseCurrency;
     const shown = b.account.type === 'liability' ? -b.native : b.native;
     // Between the name and the amount: a credit card's next due date, or an investment's maturity date.
-    const due = b.account.grp === 'card' ? card?.dueDate ?? (b.account.payment_day ? paymentDueAfter(dayBefore(t), b.account.payment_day) : null) : null;
+    const due = groupInfo(b.account.grp).hasStatement ? card?.dueDate ?? (b.account.payment_day ? paymentDueAfter(dayBefore(t), b.account.payment_day) : null) : null;
     const middle = due ? `Due ${format(parseISO(due), 'd MMM')}` : b.account.maturity_date ? `Matures ${displayDate(b.account.maturity_date)}` : null;
+    const status = card
+      ? `Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`
+      : hideAmount
+        ? 'Debit card'
+        : groupInfo(b.account.grp).isPerson
+          ? owesLabel({ balance: b.native, currency: b.account.currency }).text
+          : !b.account.include_in_totals
+            ? 'Not in totals'
+            : null;
+    // Read out as one line: name, status, date, balance (with "owed" for a liability, so it doesn't rely on colour).
+    const spoken = [
+      b.account.name,
+      status,
+      middle,
+      hideAmount ? null : `${formatMoney(shown, b.account.currency, { parens: false })}${b.account.type === 'liability' && shown < 0 ? ' owed' : ''}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
     return (
       <Pressable
         key={b.account.id}
         onPress={() => router.push(`/account/${b.mirrorOf ?? b.account.id}`)}
         onLongPress={() => router.push({ pathname: '/account/edit', params: { id: String(b.account.id) } })}
+        accessibilityRole="button"
+        accessibilityLabel={spoken}
+        accessibilityHint="Opens the account. Hold to edit it."
         className={`flex-row items-center border-b border-hairline bg-surface py-3 pr-4 active:bg-surface-2 ${nested ? 'pl-12' : 'pl-4'}`}
       >
         <View className="mr-3">
@@ -133,7 +105,7 @@ export default function Accounts() {
             <Text className="text-xs text-muted">{`Payable ${formatMoney(card.payable, b.account.currency, { code: false })}`}</Text>
           ) : hideAmount ? (
             <Text className="text-xs text-muted">Debit card</Text>
-          ) : b.account.grp === 'people' ? (
+          ) : groupInfo(b.account.grp).isPerson ? (
             <Text className="text-xs" style={{ color: owesLabel({ balance: b.native, currency: b.account.currency }).color }}>
               {owesLabel({ balance: b.native, currency: b.account.currency }).text}
             </Text>
@@ -146,7 +118,7 @@ export default function Accounts() {
         {hideAmount ? null : (
           <View className="items-end">
             <Amount value={shown} currency={b.account.currency} tone={shown < 0 ? 'expense' : 'income'} className="text-[15px]" />
-            {foreign ? <Text className="text-[11px] text-muted">{`${b.account.currency} · ${formatMoney(b.base, baseCurrency, { parens: false })}`}</Text> : null}
+            {foreign ? <Text className="text-xs text-muted">{`${b.account.currency} · ${formatMoney(b.base, baseCurrency, { parens: false })}`}</Text> : null}
           </View>
         )}
       </Pressable>
@@ -164,6 +136,16 @@ export default function Accounts() {
         <Pressable
           onPress={() => open()}
           onLongPress={() => router.push({ pathname: '/account/edit', params: { id: String(h.id) } })}
+          accessibilityRole="button"
+          accessibilityLabel={[
+            h.name,
+            groupInfo(h.grp).label,
+            a.rows.length > 1 ? `${a.rows.length} currencies` : null,
+            single ? formatMoney(single.native, single.account.currency, { parens: false }) : formatMoney(a.base, baseCurrency, { parens: false }),
+          ]
+            .filter(Boolean)
+            .join(', ')}
+          accessibilityHint="Opens the account. Hold to edit it."
           className="flex-row items-center border-b border-hairline bg-surface py-3 pl-4 pr-4 active:bg-surface-2"
         >
           <View className="mr-3">
@@ -183,7 +165,7 @@ export default function Accounts() {
               <Amount value={a.base} currency={baseCurrency} tone={a.base < 0 ? 'expense' : 'income'} className="text-[15px]" />
             )}
             {singleForeign ? (
-              <Text className="text-[11px] text-muted">{`${single!.account.currency} · ${formatMoney(single!.base, baseCurrency, { parens: false })}`}</Text>
+              <Text className="text-xs text-muted">{`${single!.account.currency} · ${formatMoney(single!.base, baseCurrency, { parens: false })}`}</Text>
             ) : null}
           </View>
         </Pressable>
@@ -201,7 +183,7 @@ export default function Accounts() {
                     {formatMoney(r.native, r.account.currency, { code: false, parens: false })}
                   </Text>
                   {r.account.currency !== baseCurrency ? (
-                    <Text className="text-[11px] text-muted" style={{ fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-xs text-muted" style={{ fontVariant: ['tabular-nums'] }}>
                       {`≈ ${formatMoney(r.base, baseCurrency, { parens: false })}`}
                     </Text>
                   ) : null}
@@ -222,7 +204,7 @@ export default function Accounts() {
       <View key={group.key} className="mt-2">
         <SectionHead
           title={group.label}
-          sum={group.key === 'debit_card' ? null : group.type === 'liability' ? -sum : sum}
+          sum={group.mirrorsBank ? null : group.type === 'liability' ? -sum : sum}
           color={group.type === 'liability' ? colors.expense : colors.income}
           currency={baseCurrency}
           onAdd={() => addAccount({ grp: group.key })}
@@ -252,7 +234,7 @@ export default function Accounts() {
       <View className="flex-row border-b border-line bg-surface py-3">
         <Head label="Assets" value={view.assets} color={colors.income} currency={baseCurrency} />
         <Head label="Liabilities" value={view.liabilities} color={colors.expense} currency={baseCurrency} />
-        <Head label="Total" value={view.assets - view.liabilities} color={colors.ink} currency={baseCurrency} />
+        <Head label="Net worth" value={view.assets - view.liabilities} color={colors.ink} currency={baseCurrency} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {cash.map(groupSection)}
@@ -312,7 +294,7 @@ export default function Accounts() {
 /** Dropdown label for what is linked to a bank account: "Cards", "Loans", "Investments", or "Linked" when mixed. */
 function linkedLabel(items: MoneyAccountBalance[]): string {
   const kind = (b: MoneyAccountBalance) =>
-    b.account.grp === 'loan' ? 'Loans' : OPTIONAL_BANK_GROUPS.includes(b.account.grp ?? '') ? 'Investments' : 'Cards';
+    b.account.grp === 'loan' ? 'Loans' : groupInfo(b.account.grp).mayLinkBank ? 'Investments' : 'Cards';
   const kinds = new Set(items.map(kind));
   return kinds.size === 1 ? [...kinds][0] : 'Linked';
 }

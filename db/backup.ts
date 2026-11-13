@@ -4,7 +4,7 @@ import { attachmentFileName } from './attachments';
 import { getAllPaged, LedgerError, type Db } from './client';
 import { groupBankAccounts } from './banks';
 import { addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
-import { groupForSubtype } from './seed';
+import { groupForSubtype } from '../domain/accountGroups';
 import { getSettings, removeRetiredSettings, setSetting } from './settings';
 
 // Every table of the current schema (a test checks none is missing). Foreign keys are off during restore,
@@ -40,7 +40,7 @@ export function exportBackup(db: Db): Backup {
   return { app: 'ledger', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables };
 }
 
-/** Per-phone import choices (`capture_*`, see utils/capture.ts): notification access and the like belong to one phone. */
+/** Per-phone import choices (`capture_*`, see services/capture.ts): notification access and the like belong to one phone. */
 export const DEVICE_SETTING_PREFIX = 'capture_';
 
 /** Runs `replace` (restore, pull, erase) and puts this device's own settings back afterwards. Settings of removed

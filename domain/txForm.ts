@@ -27,7 +27,9 @@ export interface TxFormValues {
   date: string;
   reference: string;
   payeeName: string;
+  /** Shown as "Note" in the entry form and lists (one line). */
   description: string;
+  /** Shown as "Description" in the entry form (longer text). */
   memo: string;
   /** Expenses: personal or household. */
   scope: ExpenseScope;

@@ -19,7 +19,7 @@ export default function Favorites() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={() => router.push('/settings/favorites-add')} hitSlop={10} className="px-2" accessibilityLabel="Add favourites">
+            <Pressable onPress={() => router.push('/favorites/add')} hitSlop={10} className="px-2" accessibilityLabel="Add favourites">
               <Ionicons name="add" size={26} color={colors.ink} />
             </Pressable>
           ),

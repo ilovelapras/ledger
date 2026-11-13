@@ -1,6 +1,6 @@
 // Web build start-up:
 // - React Native's Alert does nothing in a browser, which would silently break every confirm dialog
-//   (delete, restore, erase…). Show them as in-app dialogs instead (utils/webAlerts.ts, components/AlertHost.web.tsx).
+//   (delete, restore, erase…). Show them as in-app dialogs instead (services/webAlerts.ts, components/AlertHost.web.tsx).
 // - Ask the browser to keep this site's storage (the database, receipt photos) instead of clearing it under pressure.
 
 import { Alert } from 'react-native';

@@ -48,7 +48,7 @@ export default function BudgetSettings() {
             key={s}
             onPress={() => setScope(s)}
             className="flex-1 items-center rounded-md py-2"
-            style={{ backgroundColor: scope === s ? '#fee2e2' : 'transparent' }}
+            style={{ backgroundColor: scope === s ? colors.brandSoft : 'transparent' }}
           >
             <Text className="text-sm font-medium" style={{ color: scope === s ? colors.brand : colors.muted }}>
               {s === 'default' ? 'Every month' : 'One month only'}
@@ -82,7 +82,19 @@ export default function BudgetSettings() {
               className="flex-row items-center border-b border-hairline bg-surface px-4 py-3.5 active:bg-surface-2"
             >
               <Text className="flex-1 text-[15px] text-ink">{`${cat.icon ?? ''} ${cat.name}`}</Text>
-              {scope === 'month' && override != null ? <Text className="mr-2 text-[11px] text-muted">this month</Text> : null}
+              {scope === 'month' && override != null ? (
+                // Visible way to drop the override (holding the row does the same).
+                <Pressable
+                  onPress={() => mutate((db) => clearMonthOverride(db, cat.id, month))}
+                  hitSlop={10}
+                  className="mr-2 min-h-[32px] flex-row items-center rounded-full bg-surface-3 pl-2.5 pr-1.5 active:bg-line"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove this month's ${cat.name} budget and use the every-month budget`}
+                >
+                  <Text className="mr-1 text-xs text-muted">this month</Text>
+                  <Ionicons name="close" size={14} color={colors.muted} />
+                </Pressable>
+              ) : null}
               <Text className="text-[15px]" style={{ color: shown ? colors.ink : colors.faint }}>
                 {shown ? formatMoney(shown, baseCurrency, { code: false }) : 'Set'}
               </Text>
@@ -90,7 +102,7 @@ export default function BudgetSettings() {
           );
         })}
         {scope === 'month' ? (
-          <Text className="px-4 pt-3 text-xs text-muted">Hold a category to remove its one-month override and use the every-month budget again.</Text>
+          <Text className="px-4 pt-3 text-xs text-muted">Tap × on "this month" (or hold the category) to remove its one-month budget and use the every-month budget again.</Text>
         ) : null}
       </ScrollView>
       <PromptModal

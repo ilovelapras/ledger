@@ -9,7 +9,7 @@ import { formatMoney } from '../../domain/money';
 import { listBanks } from '../../db/banks';
 import { listCategories, mostUsedCategories, type CategoryType } from '../../db/categories';
 import { accountPickSections, type MoneyAccount } from '../../db/moneyAccounts';
-import { groupInfo } from '../../db/seed';
+import { groupInfo } from '../../domain/accountGroups';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { COLUMN_WIDTH } from '../Providers';
 import { SectionLabel } from '../ui';
@@ -207,7 +207,7 @@ export function AccountSheet({
             </View>
             {s.rows.map((b) => {
               const a = b.account;
-              const debit = a.grp === 'debit_card';
+              const debit = groupInfo(a.grp).mirrorsBank;
               const amount = a.type === 'liability' ? -b.native : b.native;
               const several = s.rows.filter((x) => x.account.name === a.name).length > 1;
               const name = a.currency !== baseCurrency || several ? `${a.name} · ${a.currency}` : a.name;

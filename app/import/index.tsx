@@ -16,6 +16,8 @@ import {
   dismissItems,
   listPending,
   markMatched,
+  reopenItems,
+  type HandledItem,
   type ImportChoice,
   type ImportMode,
   type InboxItem,
@@ -25,7 +27,7 @@ import { useDb, useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { ScopeTag } from '../../components/mm/Common';
 import { AccountSheet, CategorySheet, ChoiceSheet } from '../../components/mm/Sheets';
-import { SectionLabel } from '../../components/ui';
+import { SectionLabel, showToast } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
@@ -86,9 +88,26 @@ export default function ImportInbox() {
   const openInForm = (it: InboxItem) =>
     router.push({ pathname: '/transaction/new', params: { importId: String(it.id), choice: JSON.stringify(choice(it)) } });
 
+  // Dismiss, Add and "Same" each say what happened, with Undo: the items come back with their bank text.
+  const handled = (list: InboxItem[]): HandledItem[] => list.map((it) => ({ id: it.id, raw: it.raw }));
+  const undo = (items: HandledItem[], removeTransactions = false) => ({
+    label: 'Undo',
+    onPress: () => mutate((d) => reopenItems(d, items, { removeTransactions }), 'Could not undo'),
+  });
+  const plural = (n: number) => (n === 1 ? '1 item' : `${n} items`);
+  const dismiss = (list: InboxItem[]) => {
+    const items = handled(list);
+    if (mutate((d) => (dismissItems(d, items.map((h) => h.id)), true))) showToast(`Dismissed ${plural(items.length)}`, undo(items));
+  };
   const addTicked = () => {
     if (!ticked.length) return;
-    mutate((d) => confirmItems(d, ticked.map((it) => ({ id: it.id, choice: choice(it) }))), 'Could not add');
+    const items = handled(ticked);
+    const ids = mutate((d) => confirmItems(d, ticked.map((it) => ({ id: it.id, choice: choice(it) }))), 'Could not add');
+    if (ids) showToast(`Added ${ids.length === 1 ? '1 transaction' : `${ids.length} transactions`}`, undo(items, true));
+  };
+  const same = (it: InboxItem) => {
+    const items = handled([it]);
+    if (mutate((d) => (markMatched(d, it.id, it.matchId!), true))) showToast('Marked as already in your books', undo(items));
   };
 
   const current = sheet ? items.find((it) => it.id === sheet.id) : undefined;
@@ -187,7 +206,7 @@ export default function ImportInbox() {
                     <Text className="text-[15px]" style={{ color, fontVariant: ['tabular-nums'] }}>
                       {formatMoney(it.amount, it.currency, { code: it.currency !== (accounts.get(c.accountId ?? -1)?.currency ?? it.currency) })}
                     </Text>
-                    <Pressable onPress={() => mutate((d) => dismissItems(d, [it.id]))} hitSlop={8} className="mt-2" accessibilityLabel="Dismiss">
+                    <Pressable onPress={() => dismiss([it])} hitSlop={8} className="mt-2 h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Dismiss">
                       <Ionicons name="close-circle-outline" size={20} color={colors.muted} />
                     </Pressable>
                   </View>
@@ -217,7 +236,7 @@ export default function ImportInbox() {
                     Add anyway
                   </Text>
                 </Pressable>
-                <Pressable onPress={() => mutate((d) => markMatched(d, it.id, it.matchId!))} hitSlop={6}>
+                <Pressable onPress={() => same(it)} hitSlop={6}>
                   <Text className="text-xs font-semibold" style={{ color: colors.brand }}>
                     Same
                   </Text>
@@ -232,7 +251,7 @@ export default function ImportInbox() {
       {toReview.length ? (
         <View className="absolute bottom-0 left-0 right-0 flex-row border-t border-line bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
           <Pressable
-            onPress={() => mutate((d) => dismissItems(d, ticked.map((it) => it.id)))}
+            onPress={() => dismiss(ticked)}
             disabled={!ticked.length}
             className="mr-3 flex-1 items-center rounded-lg border border-line-strong py-3"
           >
@@ -240,7 +259,7 @@ export default function ImportInbox() {
               Dismiss
             </Text>
           </Pressable>
-          <Pressable onPress={addTicked} disabled={!ticked.length} className="flex-[2] items-center rounded-lg py-3" style={{ backgroundColor: ticked.length ? colors.brand : '#f3a5a7' }}>
+          <Pressable onPress={addTicked} disabled={!ticked.length} className="flex-[2] items-center rounded-lg py-3" style={{ backgroundColor: colors.brand, opacity: ticked.length ? 1 : 0.4 }}>
             <Text className="font-semibold text-white">{ticked.length ? `Add ${ticked.length}` : 'Add'}</Text>
           </Pressable>
         </View>
@@ -297,11 +316,13 @@ function Chip({ label, onPress, missing }: { label: string; onPress: () => void;
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={4}
-      className="max-w-[180px] rounded border px-1.5 py-0.5"
-      style={{ borderColor: missing ? colors.brand : colors.line, backgroundColor: missing ? '#fef2f2' : colors.surface2 }}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={missing ? `${label.replace(/\?$/, '')}: choose` : `${label}: change`}
+      className="min-h-[36px] max-w-[180px] justify-center rounded-md border px-2.5 py-1.5"
+      style={{ borderColor: missing ? colors.brand : colors.line, backgroundColor: missing ? colors.brandSoft : colors.surface2 }}
     >
-      <Text numberOfLines={1} className="text-[11px]" style={{ color: missing ? colors.brand : colors.ink2 }}>
+      <Text numberOfLines={1} className="text-xs" style={{ color: missing ? colors.brand : colors.ink2 }}>
         {label}
       </Text>
     </Pressable>

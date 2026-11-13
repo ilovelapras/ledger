@@ -3,15 +3,6 @@
     "version": ">= 5.7.0"
   },
   "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal",
-      "ios": {
-        "resourceClass": "m-medium",
-        "simulator": false
-      },
-      "channel": "development"
-    },
     "preview": {
       "developmentClient": false,
       "distribution": "internal",
@@ -23,14 +14,6 @@
         "buildType": "apk"
       },
       "channel": "preview"
-    },
-    "production": {
-      "developmentClient": false,
-      "distribution": "internal",
-      "ios": {
-        "resourceClass": "m-medium"
-      },
-      "channel": "production"
     }
   }
 }

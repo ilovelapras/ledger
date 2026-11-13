@@ -1,12 +1,12 @@
 import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import type { AlertButton } from 'react-native';
-import { alertLayout, useWebAlerts } from '../utils/webAlerts';
+import { alertLayout, useWebAlerts } from '../services/webAlerts';
 
 const BLUE = '#007aff';
 const RED = '#ff3b30';
 
-/** Web build: shows Alert.alert calls as dialogs styled like the iPhone's (see utils/webAlerts.ts). */
+/** Web build: shows Alert.alert calls as dialogs styled like the iPhone's (see services/webAlerts.ts). */
 export function AlertHost() {
   const alert = useWebAlerts((s) => s.queue[0]);
   const close = useWebAlerts((s) => s.close);

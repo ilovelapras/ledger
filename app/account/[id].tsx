@@ -12,10 +12,10 @@ import { getAccount } from '../../db/accounts';
 import { getBank } from '../../db/banks';
 import { getAccountLedger } from '../../db/reports';
 import { getCardStatus, isBankGroup, listCurrencyRows, moneyAccountBalances } from '../../db/moneyAccounts';
-import { listTxRows } from '../../db/stats';
-import { groupInfo } from '../../db/seed';
-import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, categoryLabel, PeriodHeader, ScopeTag, usePeriodPrefs } from '../../components/mm/Common';
+import { categoryLabel, listTxRows } from '../../db/stats';
+import { groupInfo } from '../../domain/accountGroups';
+import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
+import { Amount, PeriodHeader, ScopeTag } from '../../components/mm/Common';
 import { EmptyText } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
@@ -71,7 +71,7 @@ export default function AccountScreen() {
   const balanceNow = sign * data.now.closingNative;
   const lines = [...l.lines].reverse();
   const card = data.card;
-  const isCard = a.grp === 'card';
+  const isCard = groupInfo(a.grp).hasStatement;
   const multi = !!bank && bank.rows.length > 1;
   const editId = bank ? bank.header.id : a.id;
   const total = bank ? bank.rows.reduce((s, r) => s + r.base, 0) : 0;
@@ -160,7 +160,7 @@ export default function AccountScreen() {
             >
               <View className="w-12">
                 <Text className="text-base font-semibold text-ink">{format(parseISO(x.date), 'd')}</Text>
-                <Text className="text-[10px] text-muted">{format(parseISO(x.date), 'EEE')}</Text>
+                <Text className="text-xs text-muted">{format(parseISO(x.date), 'EEE')}</Text>
               </View>
               <View className="mr-2 flex-1">
                 <Text numberOfLines={1} className="text-[15px] text-ink">
@@ -175,7 +175,7 @@ export default function AccountScreen() {
               </View>
               <View className="items-end">
                 <Amount value={signed} currency={ccy} tone={signed < 0 ? 'expense' : 'income'} className="text-[15px]" />
-                <Text className="text-[11px] text-muted" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="text-xs text-muted" style={{ fontVariant: ['tabular-nums'] }}>
                   {formatMoney(sign * x.nativeBalance, ccy, { code: false, parens: false })}
                 </Text>
               </View>
@@ -194,7 +194,7 @@ export default function AccountScreen() {
           <Text className="text-base font-bold text-white">Pay</Text>
         </Pressable>
       ) : null}
-      {a.grp === 'people' && balanceNow !== 0 ? (
+      {groupInfo(a.grp).isPerson && balanceNow !== 0 ? (
         <Pressable
           onPress={() =>
             router.push({

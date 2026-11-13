@@ -1,226 +1,200 @@
 # Backlog
 
-Open code-health and UI items from the repo review of 2026-11-13, with what was done that day and what is left.
-Feature work (capture Phase 2, automatic balances, dark mode…) is in `docs/ROADMAP.md`.
+Code-health and UI items from the repo review of 2026-11-13, with their status. Feature work (capture Phase 2,
+automatic balances, dark mode…) is in [ROADMAP.md](ROADMAP.md); what was done, and when, is in [CHANGELOG.md](CHANGELOG.md).
 
 Status: **done**, **part** (started; what remains is stated), **open**, **decide** (needs the user's call).
 
+Re-checked against the code on 2026-11-13 (second pass). Several items were already done in the code although this file
+still listed them as open (marked "found done" below); the rest was done in that pass or is listed as still open.
+
 ## Start here (next session)
 
-The work of 2026-11-13 is committed and pushed to `main` (c0f14c6) but **not released** (no web deploy, no
-`eas update` yet).
+Where things stand (end of 2026-11-13): the second pass is finished and checked (212 tests in 31 suites, `tsc`, lint,
+web build all pass) but it was made in a **downloaded copy without `.git`**
+(`C:\Users\sp16566\Documents\Projects\ledger-main\ledger-main`), so it is **not committed, pushed or released**, and
+**no screen has been looked at** (the browser couldn't reach the local server). The user said the rest can wait.
 
-1. Look over the changes: `git show --stat c0f14c6`.
-2. Check the screens that now use `components/ui/` on a phone or in the web build (`npm run preview`). The change
-   was meant to look identical; it was verified by type-check, tests and a web export, **not by eye**. Screens to open:
-   More, Data storage, Backup & restore, Add/Edit account, Add bank, new entry (Save button and footer), onboarding,
-   import setup and inbox, Stats (empty states), a category drill-down, Favourites, Repeat.
-3. Confirm the first run of the new CI workflow went green: GitHub → Actions → "CI" (the `gh` CLI is not installed
-   on this PC).
-4. `npm run release -- "shared UI primitives, cleanup"` ships it (no native change: no new APK needed).
-5. Then pick the next item below. Suggested order: S2 lint → U1/U2/U3 colour tokens → S4 split the big screens →
-   U5/U8 import inbox and Connections screen.
+Do these in order:
+
+1. **Get the changes into the real repo.** Copy this folder over the real checkout (keep its `.git`; skip
+   `node_modules/`), then `git status` / `git diff` to review. Expect:
+   - moved: `utils/` → `services/`; `app/settings/backup.tsx`, `export.tsx` → `app/data/`; `app/settings/favorites.tsx`,
+     `favorites-add.tsx` → `app/favorites/index.tsx`, `add.tsx`; `app/setup/import.tsx` → `app/onboarding/import.tsx`;
+     `db/__tests__/ledger.test.ts` → `engine.test.ts`.
+   - new: `components/transactions/`, `domain/accountGroups.ts`, `domain/entryValues.ts`, `domain/accountForm.ts`,
+     `db/accountsView.ts`, `db/entryForm.ts`, `hooks/useEnterKey.ts`, `eslint.config.js`, the split `db/__tests__/*.test.ts`.
+   - removed: `components/mm/entryValues.ts`, `db/__tests__/tracker.test.ts`, `db/reconcile.ts` (S3).
+2. **Install and check.** `npm ci` (new dev packages `eslint`, `eslint-config-expo`, `@types/node`), then `npm test`,
+   `npx tsc --noEmit`, `npm run lint`, `npm run build:web`. On npm 11.20+ approve install scripts first if `preview` /
+   `deploy:web` complain (`docs/KNOWN_ISSUES.md`).
+3. **Look at the changed screens** with `npm run preview` or on the phone (Expo Go):
+   - Trans.: all five views, search, pull-to-refresh; Delete a transaction → "Transaction deleted · Undo".
+   - Accounts: rows, "Net worth" header, add chips; Add / Edit account and bank (Delete is the shared red outline button).
+   - Stats: category rows, Income / Exp. tabs; a category drill-down (now a scrolling list).
+   - More: "Erase all data" in its own section at the bottom; Favourites, Backup & restore, Export still open.
+   - Budget setting → One month only: × on "this month" clears the override.
+   - Import inbox: bigger chips; Undo after Dismiss, Add and "Same".
+   - Onboarding (incl. the import step), Data storage ("Last synced" date).
+   - Web only: Enter saves a new entry; Escape closes a sheet.
+4. **Commit and ship.** Commit (from the default branch, branch first if you prefer), push, check GitHub → Actions → CI is
+   green (it now runs lint too), then `npm run release -- "lint, refactors, undo, accessibility"`. No native change, so no
+   new APK. Delete the stale branches `web-parity` (local) and `origin/ledger-app`.
+5. **Then, when there is time** (all optional, nothing is broken):
+   - S3: decide about the test-only engine functions (below).
+   - S4.3 / S4.4: split the entry-form and account-form JSX into smaller components.
+   - S5: merge the look-alike controls (segmented tabs, pick rows, tiles, totals headers, round buttons).
+   - S6: rename `components/mm/` and split `Common.tsx` / `Sheets.tsx` (with S5).
+   - U3 / U11 / U13 leftovers; S8 + U8 when the notification capture work starts (ROADMAP "Next").
 
 ## Structure
 
 ### S1. `CLAUDE.md` was five documents in one — done
-Split into `docs/ARCHITECTURE.md`, `CAPTURE.md`, `RELEASING.md`, `KNOWN_ISSUES.md`, `CHANGELOG.md`, `ROADMAP.md`;
-`CLAUDE.md` keeps the rules and a map (558 → 114 lines). Sections were moved verbatim and a script confirmed every
-line of the old file is present in the new set.
-- open: the moved text still says "see Shipping updates" etc. by section name; `CLAUDE.md` → "Where things are" maps
-  each name to its doc. Turn them into links when a doc is next edited.
-- open: `docs/ROADMAP.md` still carries finished items and old dates (kept verbatim); prune it.
+Split into `docs/` on 2026-11-13. Second pass: the "see <section name>" references are links now, and `docs/ROADMAP.md` is
+pruned to what is still to come (finished items live in the changelog; the Google Cloud steps stay as reference).
 
-### S2. No lint, no CI — part
-- done: `.github/workflows/ci.yml` runs `npm run typecheck` and `npm test` on push to `main` and on pull requests
-  (Linux runner, about 2 minutes). Not yet seen running: it starts with the first push.
-- open: ESLint. There are 11 `eslint-disable` comments but ESLint is not installed, so `react-hooks/exhaustive-deps`
-  is never checked. Add `eslint` + `eslint-config-expo`, an `npm run lint` script, and a lint step in CI.
-- open: `@types/node` is named in `tsconfig.json` `types` but is only installed as a dependency of another package.
-  Add it to `devDependencies`.
-- open: optional release workflow on push to `main` (needs `EXPO_TOKEN`, `CLOUDFLARE_API_TOKEN` secrets).
+### S2. No lint, no CI — done (one option left)
+- done: `.github/workflows/ci.yml` runs type-check, **lint** and tests on push to `main` and on pull requests.
+- done: ESLint 9 + `eslint-config-expo` (`eslint.config.js`), `npm run lint` (no warnings allowed), also run by
+  `npm run release`. Fixed what it found: a hook-named function that wasn't a hook (`storage.tsx`), a ref written during
+  render (`SyncRunner`), a recursive `useCallback` (`useSync`, now a plain `runSync`), state reset in effects
+  (`PromptModal`, `People`), a variable reassigned inside `map` (`Charts`), duplicate and unused imports.
+  `react/no-unescaped-entities` is off (an HTML rule; apostrophes in `<Text>` are fine).
+- done: `@types/node` in `devDependencies`.
+- option: a release workflow on push to `main` (needs the `EXPO_TOKEN` and `CLOUDFLARE_API_TOKEN` secrets): in ROADMAP.
 
-### S3. Unused v1 engine code — part
-Checked with a script that lists every export in `db/` and `domain/` and where it is used.
-- done (nothing referenced them, tests included): `db/index.ts`; `updateAccount`, `setAccountActive`, `suggestCode`
-  (`db/accounts.ts`); `monthlyIncomeExpense` (`db/reports.ts`); `peekReference` (`db/settings.ts`); `getReversals`
-  (`db/transactions.ts`); `listPayees`, `getPayee`, `updatePayee`, `deletePayee` (`db/payees.ts`); `getNormalBalance`,
-  `naturalSign`, `isMoneyAccount`, `ACCOUNT_TYPES`, `SUBTYPE_LABELS`, `SUBTYPES_BY_TYPE`, `accountPath`
-  (`domain/accounting.ts`).
-- correction to the first review: `db/payees.ts` and `db/reports.ts` are **not** dead. `createTransaction` calls
-  `setPayeeDefaultAccount`; `bookRate`, `accountTotals` and `getAccountLedger` are used by screens.
-- kept, with the reason:
-  - `getTrialBalance`, `getBalanceSheet`, `getProfitAndLoss`: no screen, but the tests use them to prove the books
-    balance after every kind of posting.
-  - `getAudit` (`db/audit.ts`): the only reader of `audit_log`, which the app writes on every change.
-- decide: `db/reconcile.ts` (bank reconciliation: 116 lines, tested, no screen, not in the app bundle because nothing
-  imports it). It is close to what PDF statement import will need (matching statement lines to entries), so it was
-  left. Delete it with its test in `db/__tests__/ledger.test.ts` if statement import will go through the import inbox
-  instead. `updateTransaction` / `voidTransaction` refuse to touch a reconciled entry either way.
-- decide: engine functions only the tests call: `reverseTransaction`, `listTransactions`, `journalCsv`,
-  `createAccount`, `deleteAccount`, `ensurePayee` (and the payee path in `createTransaction`: no screen sets
-  `payee_id`, so `learnPayee` never does anything in the app). Remove with their tests, or keep as the engine's
-  reference behaviour.
-- tables `payees`, `reconciliations`, `audit_log` and the v2 `favorites` stay: migrations are never edited and old
-  backups contain them.
+### S3. Unused v1 engine code — part (one decision left)
+Done on 2026-11-13: unreferenced code removed (see the changelog).
+- done: `db/reconcile.ts` and its test deleted at the user's request (statement import will go through the import inbox).
+  The `reconciliations` table and the `cleared = 'reconciled'` status stay (migrations are never edited; old backups may
+  have them), and `updateTransaction` / `voidTransaction` still refuse to touch a reconciled entry.
+- decide: engine functions only the tests call: `reverseTransaction`, `listTransactions`, `journalCsv`, `createAccount`,
+  `deleteAccount`, `ensurePayee` (and the payee path in `createTransaction`: no screen sets `payee_id`). Remove with their
+  tests, or keep as the engine's reference behaviour.
+- kept on purpose: `getTrialBalance` / `getBalanceSheet` / `getProfitAndLoss` (tests prove the books balance), `getAudit`;
+  tables `payees`, `reconciliations`, `audit_log`, v2 `favorites` (migrations are never edited; old backups have them).
 
-### S4. Large screens mix data shaping with rendering — open (proposal)
-`components/mm/EntryForm.tsx` (about 770 lines), `app/account/edit.tsx` (about 590), `app/(tabs)/index.tsx` (about 515),
-`app/(tabs)/accounts.tsx` (about 380). The rules inside them cannot be tested, because tests cover only `domain/`,
-`db/` and `worker/`. Proposed order, smallest risk first; each step is one commit with no visible change:
-1. **Accounts tab view model.** Move the `useMemo` that builds assets / liabilities / banks / groups / linked /
-   empty groups out of `app/(tabs)/accounts.tsx` into a pure `accountsView(balances, headers, banks)` in
-   `db/moneyAccounts.ts` (or `domain/accountsView.ts`), with tests: a debit card is not counted twice, cards and
-   loans appear only under their bank, an investment appears in both places, liabilities are signed.
-2. **Trans. tab into files.** `app/(tabs)/index.tsx` holds five views and search. Move each to
-   `components/transactions/` (`DailyView`, `CalendarView`, `PeriodViews` for weekly + monthly, `SummaryView`,
-   `SearchView`, `DayHeader`); the screen keeps the header, filter, period and tab state. Pure file moves.
-3. **Entry form rules.** Out of `EntryForm.tsx` into tested functions:
-   - `domain/entryCheck.ts` `entryProblem(values, ctx, currency)`: the "what is still missing" message (the `check` memo).
-   - `db/saveEntry.ts` `saveEntry(db, values, { editId, photos, starred })`: update / instalments / repeat / plain
-     create, attachments, star, `last_money_account` (the body of `save`).
-   - `domain/txForm.ts` `switchMode(values, mode)` and `resetForNext(values)`: the two `reset(...)` blocks.
-   Then split the JSX into `components/entry/`: `ModeTabs`, `IncomeKindTabs`, `AmountRows`, `RepeatFields`,
-   `PhotoStrip`, and the sheets block.
-4. **Account form rules.** `app/account/edit.tsx` validates the initial balance and rate twice (single account and
-   each currency of a bank account). One `domain/accountForm.ts` `parseOpening(text, rateText, currency, base)`
-   returning the amount, the rate or the message; then split the JSX into `BankAccountFields`, `CardFields`,
-   `InvestmentFields`.
-5. **Group capabilities as data.** `grp === 'card'` / `'debit_card'` / `'people'` / `'investments'` checks are spread
-   over screens. Give each entry of `ACCOUNT_GROUPS` flags (`needsBank`, `mayLinkBank`, `mirrorsBank`, `hasStatement`,
-   `hasMaturity`, `isPerson`) and move `ACCOUNT_GROUPS`, `BANK_GROUPS`, `BANK_LINKED_GROUPS`, `OPTIONAL_BANK_GROUPS`,
-   `groupInfo` from `db/seed.ts` to `domain/accountGroups.ts` (five UI files import them from `db/seed`).
+### S4. Large screens mix data shaping with rendering — part
+1. done: Accounts tab view model → `db/accountsView.ts` `accountsView(balances, headers, banks)`, 5 tests (debit card counted
+   once, cards and loans only under their bank, an investment in both places, liabilities positive, empty groups).
+2. done: Trans. tab views → `components/transactions/` (`DailyView`, `CalendarView`, `PeriodViews`, `SummaryView`,
+   `SearchView`, `DayHeader`); `app/(tabs)/index.tsx` 552 → 148 lines.
+3. part: the rules are out of `EntryForm.tsx` and tested: `domain/entryCheck.ts` `entryProblem` (found done),
+   `db/entryForm.ts` `saveEntry` (update / instalments / repeat / create, photos, star, last account) and
+   `transactionEntryValues`, `domain/entryValues.ts` `switchMode` / `resetForNext` / `newEntryValues`; 9 tests.
+   open: split the JSX into `components/entry/` (`ModeTabs`, `IncomeKindTabs`, `AmountRows`, `RepeatFields`,
+   `PhotoStrip`, the sheets block); `EntryForm.tsx` is still about 790 lines. Needs a look on screen after.
+4. part: `domain/accountForm.ts` `parseOpening(text, rate, currency, base)` replaces the two copies; 3 tests.
+   open: split the JSX of `app/account/edit.tsx` into `BankAccountFields`, `CardFields`, `InvestmentFields`.
+5. done: `domain/accountGroups.ts`: `ACCOUNT_GROUPS` with flags (`holdsBank`, `needsBank`, `mayLinkBank`, `mirrorsBank`,
+   `hasStatement`, `hasMaturity`, `isPerson`), `groupInfo`, the bank lists derived from the flags; screens and
+   `db/moneyAccounts.ts` ask the flags instead of comparing keys (SQL `WHERE grp = …` stays). 3 tests.
 
 ### S5. No shared UI primitives — part
-- done: `components/ui/` with `SectionLabel`, `ListItem`, `FormRow`, `PrimaryButton`, `FooterBar`, `EmptyText`,
-  `Chevron`; 19 files switched over. Local copies removed: `Item` (More), `Action` (Data storage, Backup),
-  `Row` (entry form), `Empty` (Trans.); `Field` in `app/account/edit.tsx` now wraps `FormRow`.
-- done: the debit-card rule duplicated in the entry form and the import inbox is `pickedAccountId`
-  (`db/moneyAccounts.ts`), with a test.
-- open, each needs a look on screen because the copies differ slightly today:
-  - `SegmentedControl`: seven hand-rolled versions (`ScopeFilterBar`, `SubTabs`, entry-form mode tabs, income-kind
-    tabs, `ScopeToggle`, budgets "Every month / One month only", Stats income / expense). Settle on two looks
-    (underline tabs, filled segments) and one component with a `variant`.
-  - `Chip`: `FilterChip` (Trans. search), `Chip` (import inbox), `AddChip` (Accounts), `Tag` / `ScopeTag` (`Common`),
-    the linked-accounts chip (Accounts).
-  - `PickRow`: `PickRow` (entry form) and `Pick` (account form) differ only in placeholder and disabled handling.
-  - `Tile`: the 3-column grid cell is written four times (`Tile`, `BankTile`, the account sheet, `app/bank/edit.tsx`).
-  - `TotalsHeader`: `TotalsBar` / `Cell` (`Common`) and `Head` (Accounts) are the same three-column summary.
-  - `Card` + `Line` (Trans. summary) and the card statement box on the account page.
-  - `DangerButton`: "Delete account" / "Delete bank" outline buttons.
-  - Round floating buttons: `Fab` (`Common`) and three inline copies on the account page (+, Pay, Settle up).
+- done (2026-11-13): `components/ui/` `SectionLabel`, `ListItem`, `FormRow`, `PrimaryButton`, `FooterBar`, `EmptyText`,
+  `Chevron`; `pickedAccountId`.
+- found done: `Chip` (Trans. search and Stats use it), `EmptyState`, `Toast`, `theme.ts` + `colors.json` moved to
+  `components/ui/`.
+- done (second pass): `DangerButton` now used by Delete/Hide account and Delete bank (it existed, unused).
+- open, each needs a look on screen because the copies differ slightly:
+  - `SegmentedControl`: `SubTabs` (`Common`), entry-form mode tabs and income-kind tabs, `ScopeToggle` (entry form),
+    budgets "Every month / One month only", Stats Income / Exp. Settle on underline tabs and filled segments.
+  - `PickRow` (entry form) and `Pick` (account form).
+  - The 3-column tile: `Tile`, `BankTile` (`Sheets`), `app/bank/edit.tsx`.
+  - `TotalsBar` / `Cell` (`Common`) and `Head` (Accounts); `Card` + `Line` (`SummaryView`) and the card statement box.
+  - The inbox's own small `Chip` (now 36 px) vs `components/ui` `Chip`; `AddChip` (Accounts).
+  - Round floating buttons: `Fab` (`Common`) and the inline ones on the account page (+, Pay, Settle up).
   - `Option` (Data storage) could be `ListItem` with a `right` slot.
-- open: move `components/mm/theme.ts` to `components/ui/theme.ts` when the colour tokens are done (U2).
 
-### S6. Naming and placement — open
-- `components/mm/` is an opaque name and holds non-components: `entryValues.ts` (form defaults → `domain/` or
-  `components/entry/`), `theme.ts`, the `usePeriodPrefs` hook and `categoryLabel` in `Common.tsx`. `Common.tsx` and
-  `Sheets.tsx` are grab-bags: split by what they are.
-- `utils/` is really services (sync, Google auth, Drive, photos, updates, share) plus platform stand-ins; `capture.ts`
-  is a feature registry. Rename to `services/` or split `services/` and `platform/`.
-- `app/setup/import.tsx` and `app/import/setup.tsx` are two different screens. Rename the first (for example
-  `app/onboarding/import.tsx`).
-- `app/settings/` also holds Favourites, Export and Backup, which are not settings.
-- In code, the form's "Note" is `transactions.description` and its "Description" is `memo`.
-- Stale branches: local `web-parity`, `origin/ledger-app`.
+### S6. Naming and placement — part
+- done: `utils/` → `services/` (sync, Google auth, Drive, photos, updates, share, capture, platform stand-ins).
+- done: `app/setup/import.tsx` → `app/onboarding/import.tsx`; Favourites → `app/favorites/`; Backup and Export →
+  `app/data/`. Data storage stays at `app/settings/storage.tsx`: it is the Google sign-in redirect URI.
+- done: `components/mm/` no longer holds non-components: `entryValues` → `domain/entryValues.ts` + `db/entryForm.ts`,
+  `usePeriodPrefs` → `hooks/useLedger.ts`, `categoryLabel` → `db/stats.ts` (theme was found moved already).
+- done: `transactions.description` / `memo` carry comments: shown as "Note" / "Description".
+- open: rename `components/mm/` (opaque) and split `Common.tsx` / `Sheets.tsx` by what they are; best done with S5.
+- open: stale branches `web-parity` (local) and `origin/ledger-app`: delete in the real checkout.
 
-### S7. Tests — open
-- `db/__tests__/tracker.test.ts` is an 850-line catch-all; `tracker` and `ledger` say nothing. Split by subject:
-  accounts, banks, cards, recurrences, budgets, backup, sync, schema.
-- No component tests (`jest-expo` conflicts with the React Native version). S4 moves the rules into `domain/` and
-  `db/` where they can be tested.
+### S7. Tests — done
+`db/__tests__/tracker.test.ts` is split by subject: `schema`, `accounts`, `banks`, `cards`, `recurrences`, `favorites`,
+`stats` (incl. Household / Personal), `budgets`, `categories`, `backup`, `sync`; shared `setup()` / `expense()` are in
+`testDb.ts`. `ledger.test.ts` → `engine.test.ts`. Component tests stay out (`jest-expo` conflicts with this React Native);
+S4 moved the rules to where they are tested.
 
 ### S8. Groundwork before the notification and API capture work — open
-- An allowlist of sender apps (package names); store nothing from any other notification.
+Do this together with the notification listener; none of it has anything to act on before then.
+- An exact allowlist of sender app package names (the user's banks); store nothing from any other notification.
+  `domain/importing/alerts.ts` `SENDERS` only recognises the bank from text today.
 - Each consent card says what is read, what is kept, and how to turn it off.
-- A "delete imported messages" action (raw text is already cleared once an item is handled).
+- A "delete imported messages" action (raw text is already cleared once an item is handled, and on Dismiss).
 - Broker and exchange keys: read-only scope, SecureStore only (already the rule in `docs/CAPTURE.md`).
-- A "sources seen" column on `import_items` would close the known dedupe gap noted in `docs/CAPTURE.md`.
+- A "sources seen" column on `import_items` (new migration v10) for the dedupe gap noted in `docs/CAPTURE.md`.
 
-### S9. Small leftovers — open
-- `package.json` `version` is 1.0.0 while `app.json` is 1.2.0 (`app.json` is the real one).
-- `metro.config.js` sets headers through `enhanceMiddleware`, which `docs/KNOWN_ISSUES.md` says the dev server
-  ignores. Re-test on SDK 58, then fix or remove it.
-- `eas.json` has `development` and `production` profiles that are never used.
-- `.gitignore` ignores every `*.csv`, which would also block a CSV test fixture.
-- `app/(tabs)/more.tsx` calls `loadSyncState()` (a SecureStore read) on every render.
+### S9. Small leftovers — done
+- `package.json` `version` = 1.2.0 (as `app.json`).
+- `metro.config.js`: the header hook was re-tested on SDK 58 and still doesn't reach the page; removed
+  (`docs/KNOWN_ISSUES.md`).
+- `eas.json`: only the `preview` profile (the one every build uses).
+- `.gitignore` lets CSV files under `__tests__/` and `__fixtures__/` through.
+- More reads the sync state once and when the tab comes back into view, not on every render.
 
 ## User interface
 
-All from reading the code on 2026-11-13, not from looking at the running app. None of these is started.
+### U1. The brand colour is the expense red — found done
+`brand` is maroon `#7a1622`; `expense` red and `danger` are separate tokens.
 
-### U1. The brand colour is the expense red — open
-`MM.accent` and `MM.expense` are both `#e5484d` (`components/mm/theme.ts`). Selected filters, the + button, Save,
-"missing" chips in the inbox, delete and errors all look the same. Pick a separate brand colour (the icon's maroon
-`#5C0C12` family, or a dark neutral) and keep red for expense, over-budget, destructive and error.
+### U2. No colour tokens — done
+Found done: `components/ui/colors.json` → Tailwind classes and `theme.ts`; no `gray-…` classes left. Second pass: the last
+four hex values in screens (disabled-button pink, budget toggle tint) are tokens now. Left on purpose: the chart palette
+(`Charts.tsx`) and the iOS-style dialog colours (`AlertHost.web.tsx`).
 
-### U2. No colour tokens — open
-33 distinct hex values across 32 files (`#9ca3af` 34 times, `#111827` 25, `#374151` 14); `theme.ts` has 7 colours.
-Define semantic tokens in `tailwind.config.js` (text, muted text, surface, border, brand, income, expense, danger,
-warning) backed by CSS variables, and replace the literals. Prerequisite for dark mode (`docs/ROADMAP.md`).
+### U3. Contrast and text size — part
+- found done: `muted` (`#636b78`) is the lightest informative text; `PercentBadge` uses dark text.
+- done: no text under 12 px left (seven 10–11 px labels and a chart label raised).
+- open: check fixed heights (`h-12`, `h-16` calendar cells) with the phone's font size turned up.
 
-### U3. Contrast and text size — open
-- `text-gray-400` (`#9ca3af`, about 2.5:1 on white) carries information: "Debit card", "Not in totals",
-  subcategory names, foreign-currency amounts, hints. Use `gray-500` (about 4.8:1) as the lightest informative text.
-- `PercentBadge` (`components/mm/Charts.tsx`) puts white text on the yellow and orange palette colours.
-- 17 uses of 10–11 px text (tags, calendar amounts, sub-labels). Make 12 px the minimum.
-- Fixed heights (`h-12`, the `h-16` calendar cells) may clip with large system text: check with the phone's font
-  size turned up.
+### U4. Saving a new entry takes an extra tap — found done
+The keypad shows Save once the entry is complete, and the missing-field hint.
 
-### U4. Saving a new entry takes an extra tap — open
-While the keypad is open it replaces the Save footer (`EntryForm.tsx`), so the path is Done, then Save. The reason
-Save is disabled is a grey sentence at the bottom of the scroll. Proposal: the keypad's "Done" becomes "Save" when
-the entry is complete; show the missing-field message beside the button; mark the missing row.
+### U5. Import inbox touch targets and undo — done
+Undo logic was found in `db/` (`reopenItems`, `restoreTransaction`, tested) but unused. Now: Dismiss, Add and "Same" in
+the inbox and Delete on a transaction show a bar with Undo. Inbox chips are 36 px tall (plus hit slop) and the per-row
+dismiss is a 44 px target.
 
-### U5. Import inbox touch targets and undo — open
-`app/import/index.tsx`: chips are 11 px text with 2 px padding (about 20 px tall, side by side); the Household /
-Personal tag is a toggle about 16 px tall; dismiss (×) sits under the amount and acts at once. Make the targets at
-least 44 px, and show an "Undo" bar after Dismiss and after Add (items keep a `status`, so both can be reversed).
-Deleting a transaction could offer the same Undo (delete is a soft delete).
+### U6. Trans. tab chrome — found done
+The All / Household / Personal filter is a chip on the period row (`ScopeChip`).
 
-### U6. Trans. tab chrome — open
-Up to five bars stack above the first transaction: import banner, All / Household / Personal, period, five
-sub-tabs, totals. Fold the scope filter into a chip on the period row (as Stats does for Weekly / Monthly).
-
-### U7. Hidden long-press actions — open
-Edit an account from the Accounts tab, add on a calendar day, remove a photo, clear a one-month budget override:
-all long-press only, found through hint text. Add a visible control for each (swipe actions or a "⋯").
+### U7. Hidden long-press actions — done
+Account edit (the account page has Edit), add on a calendar day (the day's list has an add button) and remove a photo
+(× on the photo) were found visible already. Budget setting now shows × on "this month" to clear the override.
 
 ### U8. Import is two screens that link to each other — open
-"Import transactions" (`import/setup`) and "Import inbox" (`import/index`); the inbox's header icon is a "+" that
-opens setup. As sources grow (notifications, Gmail, PDF, brokers), use one **Connections** screen: a card per source
-with status (On · last received · N to review / Needs permission / Error), a switch, "what this reads", and a test
-button; the inbox stays the review list. A linked account page shows "Balance from <provider> · updated <time> ·
-Refresh".
+One **Connections** screen per source (status, switch, "what this reads", test button), the inbox as the review list, and
+"Balance from <provider> · updated <time> · Refresh" on a linked account. Build it with S8, when the sources exist.
 
-### U9. Sync is invisible outside More → Data storage — open
-No indicator, no pull-to-refresh, and a failed sync shows nothing on the main tabs. Add a small cloud state icon in
-the Trans. header (synced / syncing / failed, tap for detail) and pull-to-refresh that calls `sync()`.
+### U9. Sync is invisible outside More → Data storage — found done
+Cloud icon in the Trans. header (`useSyncIndicator`), pull-to-refresh on Daily.
 
-### U10. Entry speed — open
-- No recent or most-used categories at the top of the category sheet.
-- No suggestions while typing a note (past notes exist: `noteTotals`; `import_rules` already maps merchant → category).
-- The account sheet is an ungrouped 3-column grid; several currencies of one account differ only by a 10 px label.
-  Group by bank and show balances.
-- Account and category icons are typed as emoji into a text field. Offer an emoji grid.
+### U10. Entry speed — found done
+Most-used categories at the top of the category sheet, note suggestions, the account sheet grouped by section
+(`accountPickSections`), an emoji grid (`EmojiGrid`).
 
-### U11. Accessibility — open
-138 `Pressable`s, 35 `accessibilityLabel`s, 10 roles. List rows are read as separate fragments: give `TxListItem`,
-account rows and stat rows one composed label and `accessibilityRole="button"`. Amounts rely on blue / red alone:
-add a sign or an arrow. (`PrimaryButton` and `ListItem` in `components/ui/` are the place to add roles once.)
+### U11. Accessibility — part
+- found done: `TxListItem` has one composed label; `ListItem` and `PrimaryButton` set roles.
+- done: account rows, bank account rows, Stats category rows and the Income / Exp. tabs read as one label with a role
+  (liabilities say "owed").
+- open: amounts still rely on blue / red on screen; a sign or arrow would need a look against Money Manager's style.
 
-### U12. Wide screens — open
-On iPad and Mac the web app stretches to the full window. Wrap the app in a centred column (480–640 px) on the web.
-Add Enter to save and Escape to close sheets.
+### U12. Wide screens — done
+Found done: a centred column on the web, Escape closes sheets. Done: Enter saves the entry form on the web
+(`hooks/useEnterKey.ts`; ignored in multi-line boxes, on buttons and while a sheet or dialog is open). Not tried in a
+browser yet.
 
-### U13. Smaller items — open
-- Pie chart: the 10-colour palette repeats from the 11th category; labels are cut at 9 characters; no total in the
-  middle. A donut with the total in the centre and slices under 3% grouped as "Other" would read better.
-- `app/stats/[id].tsx` and the import inbox render every row at once in a `ScrollView`; use `FlatList`.
-- Empty states are a grey sentence. The first-run Trans. and Stats tabs should offer the next action.
-- Date formats are mixed: `MM.yyyy` and `MM.dd ~ MM.dd` (Trans.), `EEE d/M/yy` (entry form), `d MMM` elsewhere,
-  `toLocaleString()` (Data storage). Put the display formats in `domain/dates.ts`.
-- Copy says "this phone" on the web (onboarding, Data storage).
-- "Erase all data" sits directly under Export in More; move it to its own section at the bottom.
-- The Accounts tab's "Total" is net worth: say so, and consider a net-worth trend.
-- No feedback on save or delete beyond the screen closing.
+### U13. Smaller items — part
+- found done: donut with the total in the middle and slices under 3% as "Other"; display date formats in
+  `domain/dates.ts`; empty states (`EmptyState`); a "Saved" bar after saving.
+- done: the category drill-down is a `FlatList`; "this phone" → "this device" in copy the web also shows; Data storage's
+  "Last synced" uses `displayDateTime`; Erase all data has its own section at the bottom of More; the Accounts tab says
+  "Net worth".
+- open: the import inbox still renders in a `ScrollView` (usually a few items); a net-worth trend.

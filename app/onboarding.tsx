@@ -5,7 +5,7 @@ import { CURRENCIES } from '../domain/money';
 import { unofferedCapture } from '../db/capture';
 import { setBaseCurrency, setSetting } from '../db/settings';
 import { useDb, useMutation, useSettings } from '../hooks/useLedger';
-import { availableCapture } from '../utils/capture';
+import { availableCapture } from '../services/capture';
 import { ChoiceSheet } from '../components/mm/Sheets';
 import { PrimaryButton } from '../components/ui';
 import { colors } from '../components/ui/theme';
@@ -25,7 +25,7 @@ export default function Onboarding() {
     });
     if (!ok) return;
     // Step 2 (optional): the import features this phone can use.
-    if (unofferedCapture(db, availableCapture().map((f) => f.key)).length) router.replace({ pathname: '/setup/import', params: { next: 'accounts' } });
+    if (unofferedCapture(db, availableCapture().map((f) => f.key)).length) router.replace({ pathname: '/onboarding/import', params: { next: 'accounts' } });
     else router.replace('/accounts');
   };
 
@@ -35,7 +35,7 @@ export default function Onboarding() {
       <View>
         <Text className="text-3xl font-bold text-ink">Ledger</Text>
         <Text className="mt-2 text-base leading-6 text-muted">
-          Track income, expenses and transfers across cash, bank accounts and cards. Everything stays on this phone.
+          Track income, expenses and transfers across cash, bank accounts and cards. Everything stays on this device.
         </Text>
       </View>
       <View>

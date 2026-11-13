@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { displayDateTime } from '../../domain/dates';
 import { Ionicons } from '@expo/vector-icons';
 import { useGoogleConnect } from '../../hooks/useGoogleConnect';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
-import { isGoogleConfigured, signOutOfGoogle } from '../../utils/googleAuth';
-import { loadSyncState, updateSyncState, type StorageMode } from '../../utils/syncState';
+import { isGoogleConfigured, signOutOfGoogle } from '../../services/googleAuth';
+import { loadSyncState, updateSyncState, type StorageMode } from '../../services/syncState';
 import { ListItem, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
@@ -19,10 +20,10 @@ export default function StorageSettings() {
   // Web: Google sends the user back to this screen after signing in.
   useEffect(() => void resumeRedirect(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const useDevice = () => {
+  const switchToDevice = () => {
     Alert.alert(
       'Store on this device only?',
-      'Your data stays on this phone and stops syncing. The copy already in Google Drive is not deleted.',
+      'Your data stays on this device and stops syncing. The copy already in Google Drive is not deleted.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -42,7 +43,7 @@ export default function StorageSettings() {
     refresh();
   };
 
-  const pick = (mode: StorageMode) => (mode === 'device' ? useDevice() : void connect());
+  const pick = (mode: StorageMode) => (mode === 'device' ? switchToDevice() : void connect());
   const onDrive = state.mode === 'gdrive';
 
   return (
@@ -52,7 +53,7 @@ export default function StorageSettings() {
         <Option
           icon="phone-portrait-outline"
           title="On this device"
-          sub="Private to this phone. Back up from More → Backup."
+          sub="Private to this device. Back up from More → Backup."
           selected={!onDrive}
           onPress={() => (onDrive ? pick('device') : undefined)}
         />
@@ -82,7 +83,7 @@ export default function StorageSettings() {
           <SectionLabel className="px-4 pb-1 pt-6">Google Drive</SectionLabel>
           <View className="bg-surface">
             <Row label="Account" value={state.email ?? '—'} />
-            <Row label="Last synced" value={state.lastSyncedAt ? new Date(state.lastSyncedAt).toLocaleString() : 'Not yet'} />
+            <Row label="Last synced" value={state.lastSyncedAt ? displayDateTime(state.lastSyncedAt) : 'Not yet'} />
             <ListItem label="Sync now" icon="sync-outline" busy={busy} onPress={syncNowPressed} />
             <ListItem label="Use a different Google account" icon="swap-horizontal-outline" busy={signingIn} onPress={connect} />
           </View>

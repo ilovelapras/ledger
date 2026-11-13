@@ -9,7 +9,8 @@ import { formMode, getImportItem, importFormValues, markAdded, suggest, type Imp
 import { getTransaction } from '../../db/transactions';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
-import { newEntryValues, transactionEntryValues } from '../../components/mm/entryValues';
+import { newEntryValues } from '../../domain/entryValues';
+import { transactionEntryValues } from '../../db/entryForm';
 
 /**
  * Params:

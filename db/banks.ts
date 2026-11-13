@@ -6,7 +6,7 @@ import { bankBrand, brandForName } from '../domain/banks';
 import type { Account } from '../domain/types';
 import { LedgerError, nowStamp, type Db } from './client';
 import { nextFreeCode } from './categories';
-import { BANK_GROUPS } from './seed';
+import { BANK_GROUPS } from '../domain/accountGroups';
 
 export interface Bank {
   id: number;

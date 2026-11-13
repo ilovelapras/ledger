@@ -1,4 +1,4 @@
-# Type-check and tests on every push to main and every pull request.
+# Type-check, lint and tests on every push to main and every pull request.
 # Runs on Linux (GitHub's free minutes count 1x there; the iOS build's Mac counts 10x), about 2 minutes a run.
 name: CI
 
@@ -33,6 +33,9 @@ jobs:
 
       - name: Type-check
         run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
 
       - name: Tests (domain, database, worker)
         run: npm test

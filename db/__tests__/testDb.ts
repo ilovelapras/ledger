@@ -1,6 +1,8 @@
 // node:sqlite adapter implementing the Db interface, so repository SQL runs for real in Jest.
 import { DatabaseSync } from 'node:sqlite';
 import type { Db, Param } from '../client';
+import { emptyForm, type TxFormValues } from '../../domain/txForm';
+import { getAccountByCode } from '../accounts';
 import { migrate } from '../schema';
 
 export function createTestDb(opts: { migrate?: boolean } = {}): Db {
@@ -41,4 +43,22 @@ export function addCreditCard(db: Db): number {
   const id = createMoneyAccount(db, { name: 'Credit Card', grp: 'card', currency: 'SGD', includeInTotals: true, paymentAccountId: bank });
   db.runSync(`UPDATE accounts SET code = '2010' WHERE id = ?`, [id]);
   return id;
+}
+
+/** Fresh books with a credit card, and `a(code)` to look an account up by its code. */
+export function setup() {
+  const db = createTestDb();
+  addCreditCard(db);
+  const a = (code: string) => getAccountByCode(db, code)!;
+  return { db, a };
+}
+
+/** Entry-form values for an expense paid from `money` (account code) into `category` (account code). */
+export function expense(a: (c: string) => { id: number }, money: string, category: string, amount: string, date: string, note = ''): TxFormValues {
+  return {
+    ...emptyForm('payment', date),
+    moneyAccountId: a(money).id,
+    description: note,
+    lines: [{ accountId: a(category).id, amount, side: 'dr', rate: '', memo: '' }],
+  };
 }

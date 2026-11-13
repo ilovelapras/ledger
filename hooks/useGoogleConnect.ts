@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { startEmptyBooks } from '../db/sync';
-import { isCompletingSignIn, signInWithGoogle, takeRedirectSignIn } from '../utils/googleAuth';
-import { cloudHasBooks, type Resolution } from '../utils/sync';
-import { loadSyncState, updateSyncState } from '../utils/syncState';
+import { isCompletingSignIn, signInWithGoogle, takeRedirectSignIn } from '../services/googleAuth';
+import { cloudHasBooks, type Resolution } from '../services/sync';
+import { loadSyncState, updateSyncState } from '../services/syncState';
 import { errorMessage, useMutation } from './useLedger';
 import { useSync, useSyncStatus } from './useSync';
 

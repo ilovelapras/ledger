@@ -106,18 +106,19 @@ The code is layered, and each layer only depends on the ones above it in this li
 4. **`app/` and `components/`** — screens and shared UI.
 
 Alongside these:
-- **`utils/`** — device services: sync runner, Google sign-in, Drive client, receipt photos, file
+- **`services/`** — device services: sync runner, Google sign-in, Drive client, receipt photos, file
   sharing, app updates. Files ending in `.web.ts` replace the native version in the web build.
 - **`worker/`** — Cloudflare Worker for `/api/google/*`. It adds the OAuth client secret to token
   requests and stores nothing.
 
 ```
 app/          Screens (tabs: Trans., Stats, Accounts, More; then stack screens)
-components/   Shared UI (components/ui: rows, buttons, labels; components/mm: entry form, keypad, sheets, charts)
+components/   Shared UI (components/ui: rows, buttons, labels, colour tokens; components/mm: entry form, keypad, sheets,
+              charts; components/transactions: the Trans. tab views)
 domain/       Business rules, pure TypeScript
 db/           SQLite repositories, schema, migrations, backup, sync snapshots
 hooks/        Data and sync hooks
-utils/        Device services and their web variants
+services/     Device services and their web variants
 worker/       Cloudflare Worker (Google sign-in for the web app)
 scripts/      build-web.mjs, release.mjs
 public/       Web static files: headers, manifest, privacy page, icons
@@ -147,6 +148,7 @@ Requirements: Node 22.13 or newer (the tests use `node:sqlite`), npm.
 npm install          # also applies patches/
 npm test             # domain, database and worker tests
 npm run typecheck    # tsc --noEmit
+npm run lint         # ESLint (eslint-config-expo, includes react-hooks rules); no warnings allowed
 npx expo start       # scan the QR code with Expo Go
 ```
 

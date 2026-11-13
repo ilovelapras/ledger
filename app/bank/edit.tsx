@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { bankBrand, SG_BANKS } from '../../domain/banks';
 import { createBank, getBank, removeBank, UNKNOWN_BANK_NAME, updateBank } from '../../db/banks';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
-import { FooterBar, PrimaryButton, SectionLabel } from '../../components/ui';
+import { DangerButton, FooterBar, PrimaryButton, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 /** Add or edit a bank: pick it from the Singapore banks (its logo) or type another name. Params: id (edit). */
@@ -92,12 +91,7 @@ export default function EditBank() {
           {existing ? 'Its accounts are listed under it on the Accounts tab.' : 'Next, add your accounts at this bank. Each account can hold several currencies.'}
         </Text>
         {existing ? (
-          <Pressable onPress={remove} className="mx-4 mt-6 flex-row items-center justify-center rounded-lg border py-3" style={{ borderColor: colors.expense }}>
-            <Ionicons name="trash-outline" size={18} color={colors.expense} />
-            <Text className="ml-2 text-base font-medium" style={{ color: colors.expense }}>
-              Delete bank
-            </Text>
-          </Pressable>
+          <DangerButton label="Delete bank" icon="trash-outline" onPress={remove} className="mx-4 mt-6" />
         ) : null}
       </ScrollView>
       <FooterBar>

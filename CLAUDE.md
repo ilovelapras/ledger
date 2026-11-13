@@ -36,7 +36,7 @@ area you are about to change before changing it**, and update it when the work i
 | Database | expo-sqlite (synchronous API via `SQLiteProvider`) |
 | State | Zustand (`version` counter bumped after writes) |
 | Forms | React Hook Form + Zod |
-| Styling | NativeWind 4 (Tailwind CSS v3); colours in `components/mm/theme.ts` |
+| Styling | NativeWind 4 (Tailwind CSS v3); colour tokens in `components/ui/colors.json` (classes) and `components/ui/theme.ts` (style props) |
 | Icons | `@expo/vector-icons` Ionicons (iOS + Android); emoji for categories/accounts |
 | Charts | react-native-svg, hand-drawn (`components/mm/Charts.tsx`) — no chart library |
 | Photos / secrets | expo-image-picker, expo-file-system, expo-secure-store (sync state, Google tokens) |
@@ -67,10 +67,10 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
   service to read other apps (bank apps block themselves while one is active). Credentials and API keys go in
   SecureStore only, never in the database, backups or Drive snapshots. Details: `docs/CAPTURE.md`.
 - **Layers.** `domain/` imports nothing from React Native, Expo or `db/`; `db/` imports nothing from the UI or
-  `utils/`. Screens read through `useLedgerQuery` and write through `useMutation` (`hooks/useLedger.ts`).
+  `services/`. Screens read through `useLedgerQuery` and write through `useMutation` (`hooks/useLedger.ts`).
 - **Shared UI.** Before writing a row, button, section label or empty state in a screen, use the one in
   `components/ui/`; add a new primitive there when the same markup appears in a second screen.
-- **Before calling work finished:** `npm test` and `npx tsc --noEmit`; for anything that touches the web build,
+- **Before calling work finished:** `npm test`, `npx tsc --noEmit` and `npm run lint`; for anything that touches the web build,
   `npm run build:web`. Tests cover `domain/`, `db/` and `worker/` only, so screens need a look on a phone or in the
   web build (`npm run preview`).
 - **Expo APIs:** check the versioned docs (https://docs.expo.dev/versions/v58.0.0/) before using one (`AGENTS.md`).
@@ -80,7 +80,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 ## Current state
 - App version 1.2.0 (= the over-the-air runtime), Expo SDK 58, schema v9. Default branch `main`.
 - Installed APK was built from tag `apk-1.2.0`; every release is tagged `release-YYYYMMDD-HHMM`.
-- CI (`.github/workflows/ci.yml`) runs the type-check and tests on every push to `main` and on pull requests.
+- CI (`.github/workflows/ci.yml`) runs the type-check, lint and tests on every push to `main` and on pull requests.
 - What was done when: `docs/CHANGELOG.md`. What is next: `docs/BACKLOG.md`, then `docs/ROADMAP.md`.
 
 ## Where things are
@@ -106,6 +106,7 @@ Section names in quotes are the headings inside each doc; older notes refer to t
 cd C:\Users\loois\ledger
 npm test                 # domain + database tests
 npx tsc --noEmit         # type-check
+npm run lint             # ESLint, no warnings allowed
 npx expo start --clear   # scan the QR code with Expo Go (iPhone camera / Android Expo Go app)
 npm run release -- "what changed"   # ship: checks + web deploy + eas update + tag (see Shipping updates)
 npm run build:apk        # new APK after a native change (bump expo.version first; free tier: 15 Android builds)

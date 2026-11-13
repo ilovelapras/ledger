@@ -48,6 +48,9 @@ yarn-error.*
 *.sqlite
 ledger-backup-*.json
 *.csv
+# …except anonymised test fixtures next to the tests
+!**/__tests__/**/*.csv
+!**/__fixtures__/**/*.csv
 
 # wrangler files
 .wrangler

@@ -4,7 +4,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { markCaptureOffered, setCaptureOn, unofferedCapture } from '../../db/capture';
 import { useDb, useMutation } from '../../hooks/useLedger';
-import { availableCapture } from '../../utils/capture';
+import { availableCapture } from '../../services/capture';
 import { PrimaryButton } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
@@ -56,7 +56,7 @@ export default function ImportOptIn() {
         <Text className="text-2xl font-bold text-ink">Save typing</Text>
         <Text className="mt-2 text-base leading-6 text-muted">
           Ledger can pick up transactions from your bank's alerts and put them in an inbox for you to check. Nothing is
-          added to your books until you tap Add, and everything stays on this phone.
+          added to your books until you tap Add, and everything stays on this device.
         </Text>
       </View>
 
@@ -82,7 +82,8 @@ export default function ImportOptIn() {
         label={on.size ? `Turn on ${on.size === 1 ? 'this' : `these ${on.size}`}` : 'Choose any to turn on'}
         onPress={() => void finish(true)}
         disabled={busy || on.size === 0}
-        color={on.size ? colors.brand : '#f3a5a7'}
+        color={colors.brand}
+        dimmed={on.size === 0}
       />
       <Pressable onPress={() => void finish(false)} disabled={busy} className="h-11 items-center justify-center">
         <Text className="text-base font-medium" style={{ color: colors.muted }}>

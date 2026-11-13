@@ -45,12 +45,11 @@ export function DonutChart({
   const outer = size / 2 - 4;
   const inner = outer * 0.62;
   const mid = (outer + inner) / 2;
-  let angle = 0;
-  const pieces = slices.map((s) => {
-    const start = angle;
-    angle += s.share * Math.PI * 2;
-    return { ...s, start, end: angle };
-  });
+  const pieces: (ChartSlice & { start: number; end: number })[] = [];
+  for (const s of slices) {
+    const start = pieces.length ? pieces[pieces.length - 1].end : 0;
+    pieces.push({ ...s, start, end: start + s.share * Math.PI * 2 });
+  }
   const summary = slices.length
     ? `${label} ${value}: ${slices.map((s) => `${s.label} ${Math.round(s.share * 100)}%`).join(', ')}`
     : `${label} ${value}`;
@@ -118,7 +117,7 @@ export function BarChart({
             <G key={i}>
               <Rect x={x} y={y} width={barW} height={h} rx={3} fill={i === data.length - 1 ? color : `${color}88`} />
               {d.value > 0 ? (
-                <SvgText x={x + barW / 2} y={y - 4} fontSize={11} fill={colors.muted} textAnchor="middle">
+                <SvgText x={x + barW / 2} y={y - 4} fontSize={12} fill={colors.muted} textAnchor="middle">
                   {format(d.value)}
                 </SvgText>
               ) : null}

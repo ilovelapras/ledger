@@ -7,7 +7,7 @@ import { today } from '../../domain/dates';
 import { isCaptureOn, markCaptureOffered, setCaptureOn } from '../../db/capture';
 import { addCandidates, countPending } from '../../db/imports';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { availableCapture, type CaptureFeature } from '../../utils/capture';
+import { availableCapture, type CaptureFeature } from '../../services/capture';
 import { Chevron, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
@@ -52,7 +52,7 @@ export default function ImportSetup() {
         <Chevron />
       </Pressable>
 
-      <Section title="Automatic import on this phone">
+      <Section title="Automatic import on this device">
         {features.length ? (
           features.map((f) => (
             <View key={f.key} className="mb-2 rounded-xl bg-surface p-4">
@@ -96,7 +96,7 @@ export default function ImportSetup() {
           onPress={read}
           disabled={!text.trim()}
           className="mt-3 items-center rounded-lg py-3"
-          style={{ backgroundColor: text.trim() ? colors.brand : '#f3a5a7' }}
+          style={{ backgroundColor: colors.brand, opacity: text.trim() ? 1 : 0.4 }}
         >
           <Text className="font-semibold text-white">Add to inbox</Text>
         </Pressable>

@@ -14,7 +14,8 @@ import { writeAudit } from './audit';
 import { getBank, listBanks } from './banks';
 import { nextFreeCode } from './categories';
 import { accountTotals } from './reports';
-import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, isSystemAccount, SYSTEM_CODES, type AccountGroup } from './seed';
+import { ACCOUNT_GROUPS, BANK_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, type AccountGroup } from '../domain/accountGroups';
+import { isSystemAccount, SYSTEM_CODES } from './seed';
 import { getSettings } from './settings';
 import { createTransaction, getTransaction, updateTransaction, voidTransaction } from './transactions';
 
@@ -79,7 +80,7 @@ export function postingAccount(db: Db, id: number, currency?: string): Account |
  * spend from its bank account, so it resolves to that account's row in the card's currency (else its main one).
  */
 export function pickedAccountId(db: Db, picked: Pick<Account, 'id' | 'grp' | 'payment_account_id' | 'currency'>): number {
-  const bank = picked.grp === 'debit_card' && picked.payment_account_id != null ? postingAccount(db, picked.payment_account_id, picked.currency) : null;
+  const bank = groupInfo(picked.grp).mirrorsBank && picked.payment_account_id != null ? postingAccount(db, picked.payment_account_id, picked.currency) : null;
   return (bank ?? picked).id;
 }
 
@@ -130,9 +131,9 @@ function checkInput(db: Db, input: MoneyAccountInput): void {
 
 /** Which optional fields a group keeps: anything else is cleared, so switching groups leaves no stale data. */
 function groupFields(input: MoneyAccountInput) {
-  const isCard = input.grp === 'card';
+  const isCard = groupInfo(input.grp).hasStatement;
   const banked = BANK_LINKED_GROUPS.includes(input.grp) || OPTIONAL_BANK_GROUPS.includes(input.grp);
-  const investment = input.grp === 'investments';
+  const investment = groupInfo(input.grp).hasMaturity;
   return {
     statementDay: isCard ? input.statementDay ?? null : null,
     paymentDay: isCard ? input.paymentDay ?? null : null,
@@ -427,7 +428,7 @@ export function moneyAccountBalances(db: Db, asOf: string, includeHidden = false
     .filter((b) => includeHidden || b.account.is_active)
     .map((b) => {
       const bankId = b.account.payment_account_id;
-      if (b.account.grp !== 'debit_card' || bankId == null) return b;
+      if (!groupInfo(b.account.grp).mirrorsBank || bankId == null) return b;
       // The card's currency at its bank account, else the account's main currency.
       const rows = own.filter((x) => x.account.parent_id === bankId && x.account.is_active);
       const bank =
@@ -482,7 +483,7 @@ export function accountPickSections(db: Db, asOf: string): AccountPickSection[] 
 /** Statement position of a credit card (amounts in the card's currency). */
 export function getCardStatus(db: Db, accountId: number, today: string): CardStatus | null {
   const a = getAccount(db, accountId);
-  if (!a || a.grp !== 'card' || !a.statement_day) return null;
+  if (!a || !groupInfo(a.grp).hasStatement || !a.statement_day) return null;
   const close = lastStatementClose(today, a.statement_day);
   const owed = (to: string) => nativeBalanceOf(a, accountTotals(db, { to, accountId }));
   const paid =

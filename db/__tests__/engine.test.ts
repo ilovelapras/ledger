@@ -1,9 +1,9 @@
+// The double-entry engine on a real (in-memory) SQLite database: seed, posting rules, reports, accounts, backup.
 import { buildOpeningBalance, buildPayment, buildReceipt, buildTransfer } from '../../domain/posting';
 import type { Account } from '../../domain/types';
 import { createAccount, getAccountByCode, listAccounts, requireAccountByCode, deleteAccount } from '../accounts';
 import { exportBackup, journalCsv, parseBackupFile, resetAll, restoreBackup, restoreBackupOnDevice } from '../backup';
 import type { Db } from '../client';
-import { completeReconciliation, setCleared, unreconciledLines, undoLastReconciliation } from '../reconcile';
 import { bookRate, getAccountLedger, getBalanceSheet, getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { SYSTEM_CODES } from '../seed';
@@ -289,22 +289,6 @@ describe('reports', () => {
     expect(listTransactions(db, { search: 'Groceries' })).toHaveLength(1);
     expect(listTransactions(db, { search: '106.50' })).toHaveLength(1);
     expect(listTransactions(db, { accountId: a('1110').id })).toHaveLength(4);
-  });
-});
-
-describe('reconciliation', () => {
-  it('requires the cleared balance to match, then locks the lines', () => {
-    const { db, a } = setup();
-    const { card, groceryId } = seedActivity(db, a);
-    const lines = unreconciledLines(db, card.id, '2026-01-31');
-    expect(lines).toHaveLength(2);
-    expect(() => completeReconciliation(db, card.id, '2026-01-31', 60650)).toThrow(/match/);
-    lines.forEach((l) => setCleared(db, l.entry_id, true));
-    completeReconciliation(db, card.id, '2026-01-31', 60650);
-    expect(unreconciledLines(db, card.id, '2026-01-31')).toHaveLength(0);
-    expect(() => voidTransaction(db, groceryId, 'x')).toThrow(/reconciliation/);
-    undoLastReconciliation(db, card.id);
-    expect(unreconciledLines(db, card.id, '2026-01-31')).toHaveLength(2);
   });
 });
 

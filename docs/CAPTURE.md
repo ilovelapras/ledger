@@ -17,7 +17,7 @@ Every source → `Candidate` → `addCandidates` (`db/imports.ts`; dedupe below)
   The merchants must look alike (`sameMerchant` in `domain/importing/match.ts`).
 - Known residual (would need a "sources seen" column): two same-merchant, same-amount, same-day spends where the email
   arrives for both but the push for only one → the 2nd email merges into the 1st item.
-- Opt-in: features live in `utils/capture.ts` `CAPTURE_FEATURES` (key, title, description, needs, `available()`, `enable()`);
+- Opt-in: features live in `services/capture.ts` `CAPTURE_FEATURES` (key, title, description, needs, `available()`, `enable()`);
   per-phone `capture_<key>` + `capture_offered` settings (`db/capture.ts`), kept across restore/pull (`DEVICE_SETTING_PREFIX`).
   A new feature added there is offered once (setup screen), then lives under the Trans. tab's tray icon (Import transactions). Paste needs no opt-in.
 - [x] Phase 1 (JS only): inbox, alert parser (DBS/POSB, OCBC, UOB, Citi, HSBC, SC wording), paste a message, iPhone Shortcuts deep link,

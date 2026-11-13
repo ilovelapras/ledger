@@ -6,16 +6,16 @@ import { Tabs } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { unofferedCapture } from '../../db/capture';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { availableCapture } from '../../utils/capture';
+import { availableCapture } from '../../services/capture';
 import { colors } from '../../components/ui/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 function icon(name: IconName, focusedName: IconName) {
   // The tab bar passes our tint colours (plain strings); its ColorValue type also allows null.
-  return ({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) => (
-    <Ionicons name={focused ? focusedName : name} color={typeof color === 'string' ? color : undefined} size={size} />
-  );
+  return function TabIcon({ color, focused, size }: { color: ColorValue; focused: boolean; size: number }) {
+    return <Ionicons name={focused ? focusedName : name} color={typeof color === 'string' ? color : undefined} size={size} />;
+  };
 }
 
 export default function TabsLayout() {
@@ -23,7 +23,7 @@ export default function TabsLayout() {
   // Once per phone: offer import features it hasn't been offered (books set up before them, or a new one in an update).
   const unoffered = useLedgerQuery((db) => unofferedCapture(db, availableCapture().map((f) => f.key)).length, []);
   if (!settings.onboarded) return <Redirect href="/onboarding" />;
-  if (unoffered) return <Redirect href="/setup/import" />;
+  if (unoffered) return <Redirect href="/onboarding/import" />;
 
   return (
     <Tabs

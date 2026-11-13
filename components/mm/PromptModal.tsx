@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { colors } from '../ui/theme';
 
@@ -27,9 +27,13 @@ export function PromptModal({
   onSubmit: (text: string) => void;
 }) {
   const [text, setText] = useState(initial);
-  useEffect(() => {
-    if (visible) setText(initial);
-  }, [visible, initial]);
+  // Start from `initial` each time the prompt opens (state adjusted during render, not in an effect).
+  const openedWith = visible ? initial : null;
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (openedWith !== shownFor) {
+    setShownFor(openedWith);
+    if (openedWith !== null) setText(openedWith);
+  }
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

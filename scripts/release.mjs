@@ -11,7 +11,7 @@
 //
 // Release steps:
 //   1. on main, nothing uncommitted, not behind origin/main, signed in to Expo / Cloudflare
-//   2. npm test + tsc --noEmit
+//   2. npm test + tsc --noEmit + lint
 //   3. native check: since the commit the installed APK was built from (tag apk-<expo.version>), nothing needs
 //      a new APK: no new/changed package with native code, no new/changed native app.json setting (removals are
 //      fine), no changed icon/splash file, no patch touching android/ios code. An update needing native code the
@@ -109,6 +109,8 @@ function checks() {
   sh('npx jest');
   step('tsc --noEmit');
   sh('npx tsc --noEmit');
+  step('lint');
+  sh('npx eslint . --max-warnings 0');
 }
 
 // ---- 3. native check ----------------------------------------------------------------------------------------

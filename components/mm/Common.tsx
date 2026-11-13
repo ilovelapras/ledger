@@ -2,18 +2,13 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatMoney } from '../../domain/money';
-import { periodLabel, rangeSubtitle, type Period, type PeriodPrefs } from '../../domain/periods';
-import type { ScopeFilter, TxRow } from '../../db/stats';
+import { periodLabel, rangeSubtitle, type Period } from '../../domain/periods';
+import { categoryLabel, type ScopeFilter, type TxRow } from '../../db/stats';
 import type { ExpenseScope } from '../../domain/types';
-import { useSettings } from '../../hooks/useLedger';
+import { usePeriodPrefs } from '../../hooks/useLedger';
 import { Chip } from '../ui';
 import { colors, kindColor } from '../ui/theme';
 import { ChoiceSheet } from './Sheets';
-
-export function usePeriodPrefs(): PeriodPrefs {
-  const s = useSettings();
-  return { monthStartDay: s.monthStartDay, weekStart: s.weekStart };
-}
 
 /** ‹ Oct 2026 ›, with room at the right for the screen's filter chips. */
 export function PeriodHeader({
@@ -90,12 +85,6 @@ function Cell({ label, children }: { label: string; children: React.ReactNode })
       {children}
     </View>
   );
-}
-
-export function categoryLabel(r: Pick<TxRow, 'kind' | 'category_name' | 'parent_category_name'>): string {
-  if (r.kind === 'transfer') return 'Transfer';
-  if (r.kind === 'reversal' || r.kind === 'journal') return 'Adjustment';
-  return r.parent_category_name ?? r.category_name ?? '—';
 }
 
 /** Whose expense it is: amber "Household" or blue "Personal". */

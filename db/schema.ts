@@ -2,7 +2,8 @@ import type { AccountSubtype, AccountType } from '../domain/types';
 import type { Db } from './client';
 import { SG_INVESTMENTS } from '../domain/banks';
 import { groupBankAccounts } from './banks';
-import { groupForSubtype, seedChartOfAccounts, seedMoneyManagerChart } from './seed';
+import { groupForSubtype } from '../domain/accountGroups';
+import { seedChartOfAccounts, seedMoneyManagerChart } from './seed';
 
 export const DB_NAME = 'ledger.db';
 export const DEFAULT_BASE_CURRENCY = 'SGD';

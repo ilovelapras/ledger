@@ -8,8 +8,8 @@ import { formatMoney } from '../../domain/money';
 import { periodContaining, shiftPeriod, type PeriodKind } from '../../domain/periods';
 import { getBudgetSummary } from '../../db/budgets';
 import { categoryTotals, noteTotals, type ScopeFilter } from '../../db/stats';
-import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount, PeriodHeader, ScopeChip, SubTabs, usePeriodPrefs } from '../../components/mm/Common';
+import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
+import { Amount, PeriodHeader, ScopeChip, SubTabs } from '../../components/mm/Common';
 import { DonutChart, PercentBadge } from '../../components/mm/Charts';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { Chevron, Chip, EmptyText } from '../../components/ui';
@@ -79,7 +79,13 @@ export default function Stats() {
             const on = type === t;
             const color = t === 'income' ? colors.income : colors.expense;
             return (
-              <Pressable key={t} onPress={() => setType(t)} className="flex-1 items-center py-2.5" style={{ borderBottomWidth: 2, borderColor: on ? color : 'transparent' }}>
+              <Pressable
+                key={t}
+                onPress={() => setType(t)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${t === 'income' ? 'Income' : 'Expenses'} ${formatMoney(sumOf(data[t]), baseCurrency, { parens: false })}`}
+                className="flex-1 items-center py-2.5" style={{ borderBottomWidth: 2, borderColor: on ? color : 'transparent' }}>
                 <Text className="text-sm" style={{ color: on ? color : colors.muted }}>
                   {`${t === 'income' ? 'Income' : 'Exp.'}  `}
                   <Text className="font-semibold">
@@ -106,6 +112,8 @@ export default function Stats() {
               <Pressable
                 key={r.id}
                 onPress={() => router.push({ pathname: '/stats/[id]', params: { id: String(r.id), from: period.from, to: period.to, type, scope } })}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.name}, ${Math.round((total ? r.amount / total : 0) * 100)} percent, ${formatMoney(r.amount, baseCurrency, { parens: false })}`}
                 className="flex-row items-center border-b border-hairline bg-surface px-4 py-3 active:bg-surface-2"
               >
                 <PercentBadge share={total ? r.amount / total : 0} color={chart.colorOf.get(r.id) ?? 0} />

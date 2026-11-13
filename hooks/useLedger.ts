@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { create } from 'zustand';
 import type { Db } from '../db/client';
+import type { PeriodPrefs } from '../domain/periods';
 import { getSettings, type Settings } from '../db/settings';
 
 interface LedgerState {
@@ -24,12 +25,19 @@ export function useDb(): Db {
 export function useLedgerQuery<T>(fn: (db: Db) => T, deps: unknown[]): T {
   const db = useDb();
   const version = useLedgerStore((s) => s.version);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // The caller's deps are spread in, so the linter can't check them: callers list what `fn` reads.
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo
   return useMemo(() => fn(db), [db, version, ...deps]);
 }
 
 export function useSettings(): Settings {
   return useLedgerQuery(getSettings, []);
+}
+
+/** Month start day and week start, for the period helpers in domain/periods.ts. */
+export function usePeriodPrefs(): PeriodPrefs {
+  const s = useSettings();
+  return { monthStartDay: s.monthStartDay, weekStart: s.weekStart };
 }
 
 export function errorMessage(e: unknown): string {

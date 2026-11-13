@@ -13,11 +13,11 @@ import { purgeOldImports } from '../db/imports';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
 import { removeRetiredSettings } from '../db/settings';
-import { loadReceiptPhotos } from '../utils/photos';
-import { secureStorage } from '../utils/secureStorage';
-import { clearExports } from '../utils/share';
-import { updateSyncState } from '../utils/syncState';
-import { setupWeb } from '../utils/webSetup';
+import { loadReceiptPhotos } from '../services/photos';
+import { secureStorage } from '../services/secureStorage';
+import { clearExports } from '../services/share';
+import { updateSyncState } from '../services/syncState';
+import { setupWeb } from '../services/webSetup';
 
 setupWeb();
 // Backup / CSV files from earlier exports are not needed once shared.
@@ -58,7 +58,7 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ title: 'Welcome', gestureEnabled: false, headerBackVisible: false }} />
-          <Stack.Screen name="setup/import" options={{ title: 'Import', gestureEnabled: false, headerBackVisible: false }} />
+          <Stack.Screen name="onboarding/import" options={{ title: 'Import', gestureEnabled: false, headerBackVisible: false }} />
           <Stack.Screen name="transaction/new" options={{ title: 'New', presentation: 'modal' }} />
           <Stack.Screen name="transaction/[id]" options={{ title: 'Transaction' }} />
           <Stack.Screen name="account/[id]" options={{ title: 'Account' }} />
@@ -69,11 +69,11 @@ export default function RootLayout() {
           <Stack.Screen name="settings/budgets" options={{ title: 'Budget setting' }} />
           <Stack.Screen name="settings/categories" options={{ title: 'Categories' }} />
           <Stack.Screen name="settings/repeat" options={{ title: 'Repeat transaction setting' }} />
-          <Stack.Screen name="settings/favorites" options={{ title: 'Favourites' }} />
-          <Stack.Screen name="settings/favorites-add" options={{ title: 'Add favourites' }} />
+          <Stack.Screen name="favorites/index" options={{ title: 'Favourites' }} />
+          <Stack.Screen name="favorites/add" options={{ title: 'Add favourites' }} />
           <Stack.Screen name="settings/storage" options={{ title: 'Data storage' }} />
-          <Stack.Screen name="settings/backup" options={{ title: 'Backup & restore' }} />
-          <Stack.Screen name="settings/export" options={{ title: 'Export to spreadsheet' }} />
+          <Stack.Screen name="data/backup" options={{ title: 'Backup & restore' }} />
+          <Stack.Screen name="data/export" options={{ title: 'Export to spreadsheet' }} />
           <Stack.Screen name="import/index" options={{ title: 'Import inbox' }} />
           <Stack.Screen name="import/setup" options={{ title: 'Import transactions' }} />
         </Stack>

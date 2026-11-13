@@ -1,22 +1,23 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { CURRENCIES } from '../../domain/money';
 import { resetAll } from '../../db/backup';
 import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
-import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
+import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { ChoiceSheet } from '../../components/mm/Sheets';
-import { checkForUpdate as fetchUpdate, restartApp, updatesEnabled, versionLabel } from '../../utils/appUpdates';
-import { loadSyncState } from '../../utils/syncState';
+import { checkForUpdate as fetchUpdate, restartApp, updatesEnabled, versionLabel } from '../../services/appUpdates';
+import { loadSyncState } from '../../services/syncState';
 import { ListItem, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 export default function More() {
-  const db = useDb();
   const mutate = useMutation();
   const s = useSettings();
-  const sync = loadSyncState();
+  // A SecureStore read: once, then again whenever the tab comes back into view (Data storage may have changed it).
+  const [sync, setSync] = useState(loadSyncState);
+  useFocusEffect(useCallback(() => setSync(loadSyncState()), []));
   const storageLabel = sync.mode === 'gdrive' ? sync.email ?? 'Google Drive' : 'This device';
   const locked = useLedgerQuery(hasEntries, []);
   const [sheet, setSheet] = useState<'currency' | 'monthStart' | 'weekStart' | null>(null);
@@ -75,7 +76,7 @@ export default function More() {
         <ListItem icon="cash-outline" label="Income categories" onPress={() => router.push({ pathname: '/settings/categories', params: { type: 'income' } })} />
         <ListItem icon="pie-chart-outline" label="Budget setting" onPress={() => router.push('/settings/budgets')} />
         <ListItem icon="repeat-outline" label="Repeat transaction setting" onPress={() => router.push('/settings/repeat')} />
-        <ListItem icon="star-outline" label="Favourites" onPress={() => router.push('/settings/favorites')} />
+        <ListItem icon="star-outline" label="Favourites" onPress={() => router.push('/favorites')} />
       </Section>
 
       <Section title="Preferences">
@@ -95,14 +96,13 @@ export default function More() {
 
       <Section title="Data">
         <ListItem icon="cloud-outline" label="Data storage" value={storageLabel} onPress={() => router.push('/settings/storage')} />
-        <ListItem icon="save-outline" label="Backup & restore" onPress={() => router.push('/settings/backup')} />
+        <ListItem icon="save-outline" label="Backup & restore" onPress={() => router.push('/data/backup')} />
         <ListItem
           icon="grid-outline"
           label="Export to spreadsheet"
           sub="Transactions for Excel or Google Sheets"
-          onPress={() => router.push('/settings/export')}
+          onPress={() => router.push('/data/export')}
         />
-        <ListItem icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>
       <Text className="px-6 pt-2 text-xs text-muted">
         {Platform.OS === 'web'
@@ -111,6 +111,10 @@ export default function More() {
       </Text>
       <Section title="App">
         <ListItem icon="refresh-outline" label="Check for updates" value={checking ? 'Checking…' : undefined} onPress={checkForUpdate} />
+      </Section>
+      {/* Kept apart from Export, at the bottom, so it is never tapped by mistake. */}
+      <Section title="Erase">
+        <ListItem icon="trash-outline" label="Erase all data" danger onPress={reset} />
       </Section>
       <Text className="mt-6 text-center text-xs text-muted">{versionLabel()}</Text>
 

@@ -59,7 +59,9 @@ export interface Transaction {
   kind: TxKind;
   reference: string;
   payee_id: number | null;
+  /** Shown as "Note" in the entry form and lists (one line). */
   description: string;
+  /** Shown as "Description" in the entry form (longer text). */
   memo: string | null;
   status: TxStatus;
   void_reason: string | null;
@@ -114,7 +116,9 @@ export interface TransactionInput {
   kind: TxKind;
   reference?: string | null;
   payee_id?: number | null;
+  /** Shown as "Note" in the entry form and lists (one line). */
   description: string;
+  /** Shown as "Description" in the entry form (longer text). */
   memo?: string | null;
   entries: EntryInput[];
 }

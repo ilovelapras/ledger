@@ -7,10 +7,11 @@ import { displayDate } from '../../domain/dates';
 import { formatMoney } from '../../domain/money';
 import { isStarred, setStarred } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
-import { getTransaction, voidTransaction } from '../../db/transactions';
+import { getTransaction, restoreTransaction, voidTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
-import { transactionEntryValues } from '../../components/mm/entryValues';
+import { transactionEntryValues } from '../../db/entryForm';
+import { showToast } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 export default function TransactionScreen() {
@@ -45,7 +46,10 @@ export default function TransactionScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          if (mutate((d) => (voidTransaction(d, txId, 'Deleted'), true), 'Could not delete')) router.back();
+          if (!mutate((d) => (voidTransaction(d, txId, 'Deleted'), true), 'Could not delete')) return;
+          router.back();
+          // Delete is a soft delete, so it can be undone from the bar the list shows next.
+          showToast('Transaction deleted', { label: 'Undo', onPress: () => mutate((d) => restoreTransaction(d, txId), 'Could not undo') });
         },
       },
     ]);

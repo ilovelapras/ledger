@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { presetRange, today } from '../../domain/dates';
 import { countTransactions, transactionsCsv, type DateRange } from '../../db/stats';
 import { useDb, useLedgerQuery } from '../../hooks/useLedger';
 import { DateRangePicker, type RangeChoice } from '../../components/mm/DateRangePicker';
-import { shareTextFile } from '../../utils/share';
+import { shareTextFile } from '../../services/share';
 import { colors } from '../../components/ui/theme';
 
 /** Export to spreadsheet: pick a date range (like Money Manager), then share a CSV with one row per transaction. */

@@ -9,7 +9,7 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 **Claude: ship every finished change with `npm run release`, never by running the steps by hand** (user's request, 2026-11-12).
 1. Commit on `main` (merge the branch first), then `npm run release -- "what changed"` (`scripts/release.mjs`). It stops if:
    not on `main`, uncommitted changes, behind `origin/main`, not signed in (Expo → user runs `! npx eas-cli login`; Cloudflare →
-   `! npx wrangler login`), `npm test` / `tsc` fail, or a change needs a new APK (step 2). Then it runs `npm run deploy:web` →
+   `! npx wrangler login`), `npm test` / `tsc` / lint fail, or a change needs a new APK (step 2). Then it runs `npm run deploy:web` →
    `eas update` (channel `preview`, runtime = `expo.version`, Android + sideloaded iPhone) → annotated tag `release-YYYYMMDD-HHMM`
    (message, web version id, update group: no need to note those ids here by hand) → pushes `main` + tags.
    `--dry-run` = checks only. `--web-only` / `--app-only` = one side (a web-only fix needs no `eas update`).

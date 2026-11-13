@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, Text, View, type ImageSourcePropType } from 'react-native';
-import { groupInfo } from '../../db/seed';
+import { groupInfo } from '../../domain/accountGroups';
 import { isBankGroup } from '../../db/moneyAccounts';
 
 // One file per key in SG_BANKS and SG_INVESTMENTS (domain/banks.ts).

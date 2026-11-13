@@ -7,11 +7,11 @@ import { displayDate, today } from '../../domain/dates';
 import { formatMoney, toDecimalString } from '../../domain/money';
 import { getAccount } from '../../db/accounts';
 import { getCardStatus, postingAccount } from '../../db/moneyAccounts';
-import { listTxRows } from '../../db/stats';
+import { categoryLabel, listTxRows } from '../../db/stats';
 import { useDb } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
-import { newEntryValues } from '../../components/mm/entryValues';
-import { categoryLabel } from '../../components/mm/Common';
+import { newEntryValues } from '../../domain/entryValues';
+
 import { colors } from '../../components/ui/theme';
 
 /**

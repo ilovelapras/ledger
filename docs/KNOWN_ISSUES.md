@@ -13,24 +13,29 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
   iPhone gets no SharedArrayBuffer and the database never opens). It also sends `frame-ancestors 'none'` / `X-Frame-Options: DENY`,
   `nosniff` and `no-referrer` (2026-11-07; no script CSP: inline service-worker script + wasm). Bump `cacheId` in `workbox-config.js`
   when headers change (now `ledger-v3`).
-- Web build stand-ins (`*.web.ts`): `utils/secureStorage` (localStorage), `share` (share sheet / download), `readPicked` (fetch),
+- Web build stand-ins (`*.web.ts`): `services/secureStorage` (localStorage), `share` (share sheet / download), `readPicked` (fetch),
   `photos` (IndexedDB), `googleAuth` (redirect sign-in), `appUpdates` (service worker), `webSetup` (Alert → in-app dialogs,
   `navigator.storage.persist()`). See "Web app (iPhone / iPad / Mac)".
 - Workbox `navigateFallbackDenylist` keeps `/api/*` away from the cached `index.html`; `version.json` is in `globIgnores`.
 - Windows PowerShell 5.1 does not support `&&`; chain with `;`. For commit messages with quotes use `git commit -F file`.
 - Google sign-in needs an APK built with
-  `@react-native-google-signin` (`utils/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).
+  `@react-native-google-signin` (`services/googleAuth.ts` loads it only if the native module exists, so Expo Go and older APKs don't crash).
 - Existing debit cards that already have their own transactions/initial balance now show their bank's balance instead (their old entries remain in the database, not migrated).
 - jest-expo is not used (peer-dep conflict with React Native); tests cover `domain/` and `db/` only.
 - `.npmrc` sets `legacy-peer-deps=true`: `@react-native-community/datetimepicker` lists `react-native-windows` (pinned to an older
   React Native) as an optional peer, which otherwise stops `npm install` and EAS Build.
-- SDK 58 upgrade (2026-11-01, branch `sdk-58`): `File.write()` is async (awaited in `utils/share.ts`); strict React Native types.
+- SDK 58 upgrade (2026-11-01, branch `sdk-58`): `File.write()` is async (awaited in `services/share.ts`); strict React Native types.
   Native change: needs `expo.version` 1.2.0 + new APK and `.ipa` (the 1.1.0 APK gets no OTA updates built on SDK 58).
   The store Expo Go now only runs SDK 58 projects.
 - Lesson from v8 (2026-11-01): a migration that has run anywhere, including Expo Go or a local web build, must never be edited;
   add a new one. Editing v8 after Expo Go had run it gave "no such column: t.starred" until v9 repaired it.
-- Web dev server (`npx expo start` → web) does not send the COOP/COEP headers (seen in SDK 57) (`enhanceMiddleware` in `metro.config.js` is
-  ignored), so SQLite fails there; test the web app with `npm run build:web` + a static server that sends `public/_headers`.
+- Web dev server (`npx expo start` → web) does not send the COOP/COEP headers on the HTML page, so SQLite fails there. Re-tested on
+  SDK 58 (2026-11-13): Metro's `server.enhanceMiddleware` only reaches Metro's own responses (the JS bundle got the headers, the page
+  didn't), so that hook was removed from `metro.config.js`. Test the web app with `npm run preview` (or `npm run build:web` + any
+  static server that sends `public/_headers`).
+- npm 11.20+ (comes with Node 26) skips dependency install scripts until approved: `npm install-scripts ls`.
+  `esbuild` and `workerd` (wrangler's runtime) are among them, so approve them before `npm run preview` / `deploy:web` there
+  (`npm install-scripts approve esbuild workerd`). The root `postinstall` (patch-package) still runs.
 - This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
   `exp://<Wi-Fi IP>:8081` in Expo Go) if the phone can't connect.
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.

@@ -1,4 +1,5 @@
 import type { AccountSubtype, AccountType } from '../domain/types';
+import { groupInfo, type AccountGroup } from '../domain/accountGroups';
 import { nowStamp, type Db } from './client';
 
 interface SeedAccount {
@@ -70,47 +71,6 @@ export const DEFAULT_CHART: SeedAccount[] = [
   { code: '5890', name: 'Miscellaneous', type: 'expense' },
   { code: '5900', name: 'Exchange Loss', type: 'expense' },
 ];
-
-/** Money Manager account groups. Card, overdraft and loan hold what you owe (liabilities). */
-export const ACCOUNT_GROUPS = [
-  { key: 'cash', label: 'Cash', type: 'asset', subtype: 'cash', icon: '💵' },
-  { key: 'accounts', label: 'Personal Account', type: 'asset', subtype: 'bank', icon: '🏦' },
-  { key: 'joint', label: 'Joint Account', type: 'asset', subtype: 'bank', icon: '👫' },
-  { key: 'card', label: 'Credit Card', type: 'liability', subtype: 'credit_card', icon: '💳' },
-  { key: 'debit_card', label: 'Debit Card', type: 'asset', subtype: 'bank', icon: '💳' },
-  { key: 'savings', label: 'Savings', type: 'asset', subtype: 'bank', icon: '🐖' },
-  { key: 'prepaid', label: 'Top-Up/Prepaid', type: 'asset', subtype: 'cash', icon: '📱' },
-  { key: 'investments', label: 'Investments', type: 'asset', subtype: 'investment', icon: '📈' },
-  { key: 'overdraft', label: 'Overdrafts', type: 'liability', subtype: 'loan', icon: '🧾' },
-  { key: 'loan', label: 'Loan', type: 'liability', subtype: 'loan', icon: '🏛️' },
-  { key: 'insurance', label: 'Insurance', type: 'asset', subtype: 'general', icon: '🛡️' },
-  // Friends: money they owe you (split bills, loans) is an asset; a negative balance is what you owe them.
-  { key: 'people', label: 'People', type: 'asset', subtype: 'receivable', icon: '🧑' },
-  { key: 'others', label: 'Others', type: 'asset', subtype: 'general', icon: '📁' },
-] as const satisfies readonly { key: string; label: string; type: AccountType; subtype: AccountSubtype; icon: string }[];
-
-/** Groups that hold a bank balance, and the card and loan groups that must be mapped to one of them. */
-export const BANK_GROUPS: readonly string[] = ['accounts', 'joint', 'savings'];
-export const BANK_LINKED_GROUPS: readonly string[] = ['card', 'debit_card', 'loan'];
-/** Groups that may optionally be linked to a bank account (e.g. the account an investment pays out to). */
-export const OPTIONAL_BANK_GROUPS: readonly string[] = ['investments'];
-
-export type AccountGroup = (typeof ACCOUNT_GROUPS)[number]['key'];
-
-export function groupInfo(key: string | null | undefined) {
-  return ACCOUNT_GROUPS.find((g) => g.key === key) ?? ACCOUNT_GROUPS[ACCOUNT_GROUPS.length - 1];
-}
-
-/** Map a v1 subtype to a Money Manager group (used when upgrading books that already have transactions). */
-export function groupForSubtype(type: AccountType, subtype: AccountSubtype): AccountGroup {
-  if (type === 'liability') return subtype === 'credit_card' ? 'card' : 'loan';
-  switch (subtype) {
-    case 'cash': return 'cash';
-    case 'bank': return 'accounts';
-    case 'investment': return 'investments';
-    default: return 'others';
-  }
-}
 
 interface MMSeed {
   code: string;

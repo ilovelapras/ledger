@@ -9,23 +9,22 @@ import { format } from 'date-fns';
 import { displayDate, displayWeekday, fromISO, toISO } from '../../domain/dates';
 import { amountCurrency as currencyOfAmount, entryProblem, type EntryField } from '../../domain/entryCheck';
 import { FREQ_LABELS, FREQS, type Freq } from '../../domain/recurrence';
-import { emptyLine, formToEntries, MODE_TO_KIND, type FormMode, type TxFormValues } from '../../domain/txForm';
-import { postingValues, type FriendValues } from '../../domain/split';
+import { type FormMode } from '../../domain/txForm';
+import { groupInfo } from '../../domain/accountGroups';
+import { resetForNext, switchMode, type EntryValues } from '../../domain/entryValues';
+import { saveEntry } from '../../db/entryForm';
+import { myShare, type IncomeKind } from '../../domain/split';
 import { hasOperator, pressKey } from '../../domain/calc';
 import type { Account, ExpenseScope } from '../../domain/types';
 import { formatMoney, parseMoney, toDecimalString } from '../../domain/money';
-import { myShare, type IncomeKind } from '../../domain/split';
 import { addAttachment, listAttachments, removeAttachment } from '../../db/attachments';
-import { setStarred } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
 import { pickedAccountId } from '../../db/moneyAccounts';
 import { bookRate } from '../../db/reports';
-import { createInstallments, createRepeating } from '../../db/recurrences';
-import { setSetting } from '../../db/settings';
 import { noteSuggestions } from '../../db/stats';
-import { createTransaction, updateTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../utils/photos';
+import { useEnterKey } from '../../hooks/useEnterKey';
+import { deletePhotoFile, PHOTOS_SUPPORTED, pickReceiptPhoto, receiptUri } from '../../services/photos';
 import { Keypad } from './Keypad';
 import { PersonSheet, SplitSheet } from './People';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
@@ -33,12 +32,7 @@ import { PickerField } from './PickerField';
 import { Chevron, FooterBar, FormRow, PrimaryButton, showToast } from '../ui';
 import { colors } from '../ui/theme';
 
-export interface EntryValues extends TxFormValues, FriendValues {
-  time: string;
-  repeat: Freq | 'off';
-  repeatEnd: string;
-  installments: number;
-}
+export type { EntryValues };
 
 const schema = z
   .object({
@@ -130,10 +124,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
     }
   }, [money?.id, from?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (externalAmount) setAmountText(externalAmount.field, externalAmount.text);
-  }, [externalAmount?.field, externalAmount?.text]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // What the entry still needs (null: it can be saved), and which row that is.
   const problem = useMemo(() => entryProblem(v, ctx), [v, ctx]);
   const check = problem?.message ?? null;
@@ -153,17 +143,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
 
   const setMode = (mode: FormMode) => {
     if (editId || mode === v.mode) return;
-    const cur = getValues();
-    reset({
-      ...cur,
-      mode,
-      lines: [emptyLine(mode === 'receipt' ? 'cr' : 'dr')],
-      fromId: mode === 'transfer' ? cur.moneyAccountId : cur.fromId,
-      sent: mode === 'transfer' ? cur.lines[0]?.amount ?? '' : cur.sent,
-      installments: 1,
-      splits: [],
-      incomeKind: 'income',
-    });
+    reset(switchMode(getValues(), mode));
   };
 
   /** Income / Refund / Paid back: changes what the money in is set against (an income or expense category, or a friend). */
@@ -182,6 +162,10 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
     field === 'amount' ? v.lines?.[0]?.amount ?? '' : (v[field] as string) ?? '';
   const setAmountText = (field: KeypadField, text: string) =>
     field === 'amount' ? setValue('lines.0.amount', text) : setValue(field, text);
+
+  useEffect(() => {
+    if (externalAmount) setAmountText(externalAmount.field, externalAmount.text);
+  }, [externalAmount?.field, externalAmount?.text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Close (or switch) the keypad, finishing any pending "10+5" calculation first. */
   const openKeypad = (next: KeypadField | null) => {
@@ -207,53 +191,12 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   const save = (again: boolean) =>
     handleSubmit(
       (values) => {
-        const id = mutate((d) => {
-          const posting = postingValues(values, amountCurrency);
-          const entries = formToEntries(posting, buildFormContext(d));
-          const input = {
-            date: values.date,
-            time: values.time || null,
-            kind: MODE_TO_KIND[posting.mode],
-            description: values.description,
-            memo: values.memo,
-            scope: values.scope,
-            entries,
-          };
-          let txId: number;
-          if (editId) {
-            updateTransaction(d, editId, input);
-            txId = editId;
-          } else if (values.mode === 'payment' && values.installments > 1) {
-            txId = createInstallments(d, values, values.installments);
-          } else if (values.repeat !== 'off') {
-            txId = createRepeating(d, values, values.repeat, values.repeatEnd || null);
-          } else {
-            txId = createTransaction(d, input);
-          }
-          for (const uri of photos) addAttachment(d, txId, uri);
-          if (starred && !editId) setStarred(d, txId, true);
-          // Remember choices for the next entry, like Money Manager.
-          if (values.mode !== 'transfer' && values.moneyAccountId) setSetting(d, 'last_money_account', String(values.moneyAccountId));
-          return txId;
-        });
+        const id = mutate((d) => saveEntry(d, values, { editId, photos, starred }));
         if (id == null) return;
         unsavedPhotos.current = [];
         showToast(editId ? 'Changes saved' : again ? 'Saved. Add the next one.' : 'Saved');
         if (again) {
-          const keep = getValues();
-          reset({
-            ...keep,
-            lines: [emptyLine(keep.mode === 'receipt' ? 'cr' : 'dr')],
-            sent: '',
-            received: '',
-            fee: '',
-            description: '',
-            memo: '',
-            repeat: 'off',
-            repeatEnd: '',
-            installments: 1,
-            splits: [],
-          });
+          reset(resetForNext(getValues()));
           setPhotos([]);
           setStarredNew(false);
           setKeypad('amount');
@@ -262,6 +205,9 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
       },
       () => Alert.alert('Check the entry', 'Some fields are not valid.')
     )();
+
+  // Web keyboards: Enter saves (or opens what is still missing), like tapping Save.
+  useEnterKey(() => (problem ? openMissing(problem.field) : save(false)));
 
   // Saved transactions keep photos in the database; new ones hold them until Save.
   const saved = useLedgerQuery((d) => (editId ? listAttachments(d, editId) : []), [editId]);
@@ -540,7 +486,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
                 )}
               </FormRow>
             ) : null}
-            {v.mode === 'payment' && money?.grp === 'card' ? (
+            {v.mode === 'payment' && groupInfo(money?.grp).hasStatement ? (
               <PickRow
                 label="Instalments"
                 value={v.installments > 1 ? `${v.installments} months` : 'One-time'}

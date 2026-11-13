@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatMoney, parseMoney, toDecimalString } from '../../domain/money';
@@ -98,9 +98,12 @@ export function SplitSheet({
 }) {
   const people = useLedgerQuery(listPeople, []);
   const [shares, setShares] = useState<Map<number, string>>(new Map());
-  useEffect(() => {
+  // Start from the saved splits each time the sheet opens (state adjusted during render, not in an effect).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) setShares(new Map(splits.map((s) => [s.personId, s.amount])));
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const list: SplitShare[] = [...shares].map(([personId, amount]) => ({ personId, amount }));
   const mine = myShare(total, list, currency);

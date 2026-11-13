@@ -366,3 +366,10 @@ export function spendingByAccount(db: Db, from: string, to: string, scope?: Scop
     [from, to, ...s.params]
   );
 }
+
+/** The category column of a transaction row: its main category, or Transfer / Adjustment. */
+export function categoryLabel(r: Pick<TxRow, 'kind' | 'category_name' | 'parent_category_name'>): string {
+  if (r.kind === 'transfer') return 'Transfer';
+  if (r.kind === 'reversal' || r.kind === 'journal') return 'Adjustment';
+  return r.parent_category_name ?? r.category_name ?? '—';
+}

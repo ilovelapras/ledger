@@ -6,7 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Ionicons } from '@expo/vector-icons';
 import { bankBrand, investmentBrand, SG_INVESTMENTS } from '../../domain/banks';
-import { CURRENCIES, parseMoney, parseRate, toDecimalString } from '../../domain/money';
+import { CURRENCIES, toDecimalString } from '../../domain/money';
+import { parseOpening } from '../../domain/accountForm';
 import { getAccount } from '../../db/accounts';
 import { createBank, getBank } from '../../db/banks';
 import type { Db } from '../../db/client';
@@ -23,14 +24,14 @@ import {
   updateMoneyAccount,
   type CurrencyInput,
 } from '../../db/moneyAccounts';
-import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, type AccountGroup } from '../../db/seed';
+import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, type AccountGroup } from '../../domain/accountGroups';
 import { displayDate, fromISO, today, toISO } from '../../domain/dates';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { BankSheet, BrandSheet, ChoiceSheet } from '../../components/mm/Sheets';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { PickerField } from '../../components/mm/PickerField';
 import { PromptModal } from '../../components/mm/PromptModal';
-import { Chevron, FooterBar, FormRow, PrimaryButton, SectionLabel } from '../../components/ui';
+import { Chevron, DangerButton, FooterBar, FormRow, PrimaryButton, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const day = z
@@ -115,10 +116,10 @@ export default function EditAccount() {
   const v = useWatch({ control }) as Values;
   const group = groupInfo(v.grp);
   const isBank = isBankGroup(v.grp);
-  const isCard = v.grp === 'card';
-  const isDebit = v.grp === 'debit_card';
+  const isCard = groupInfo(v.grp).hasStatement;
+  const isDebit = groupInfo(v.grp).mirrorsBank;
   const needsBank = BANK_LINKED_GROUPS.includes(v.grp);
-  const isInvestment = v.grp === 'investments';
+  const isInvestment = groupInfo(v.grp).hasMaturity;
   const mayLinkBank = OPTIONAL_BANK_GROUPS.includes(v.grp);
   const foreign = v.currency !== baseCurrency;
   const linked = payFrom.find((a) => a.id === v.paymentAccountId);
@@ -129,7 +130,7 @@ export default function EditAccount() {
 
   const submit = handleSubmit((vals) => {
     if (isBankGroup(vals.grp)) return saveBankAccount(vals);
-    const debit = vals.grp === 'debit_card';
+    const debit = groupInfo(vals.grp).mirrorsBank;
     const bankAcct = payFrom.find((a) => a.id === vals.paymentAccountId);
     if (BANK_LINKED_GROUPS.includes(vals.grp) && !bankAcct) {
       const what = vals.grp === 'loan' ? 'loan' : `${debit ? 'debit' : 'credit'} card`;
@@ -142,10 +143,9 @@ export default function EditAccount() {
     }
     // A debit card has no balance of its own: it mirrors its bank account and uses its main currency.
     const currency = debit && bankAcct ? bankAcct.currency : vals.currency;
-    const amount = !debit && vals.initial.trim() ? parseMoney(vals.initial, currency) : 0;
-    if (amount == null) return Alert.alert('Initial balance', `Not a valid ${currency} amount.`);
-    const rate = !debit && currency !== baseCurrency ? parseRate(vals.rate) ?? undefined : undefined;
-    if (!debit && currency !== baseCurrency && amount !== 0 && !rate) return Alert.alert('Exchange rate', `Enter how many ${baseCurrency} one ${currency} is worth.`);
+    const opening = debit ? ({ ok: true, amount: 0, rate: undefined } as const) : parseOpening(vals.initial, vals.rate, currency, baseCurrency);
+    if (!opening.ok) return Alert.alert(opening.title, opening.message);
+    const { amount, rate } = opening;
     const input = {
       name: vals.name,
       grp: vals.grp as AccountGroup,
@@ -172,12 +172,9 @@ export default function EditAccount() {
     if (currencies.length === 0) return Alert.alert('Currencies', 'Add at least one currency.');
     const list: CurrencyInput[] = [];
     for (const c of currencies) {
-      const amount = c.initial.trim() ? parseMoney(c.initial, c.currency) : 0;
-      if (amount == null) return Alert.alert('Initial balance', `Not a valid ${c.currency} amount.`);
-      const rate = c.currency !== baseCurrency ? parseRate(c.rate) ?? undefined : undefined;
-      if (c.currency !== baseCurrency && amount !== 0 && !rate)
-        return Alert.alert('Exchange rate', `Enter how many ${baseCurrency} one ${c.currency} is worth.`);
-      list.push({ currency: c.currency, initial: amount, rate });
+      const opening = parseOpening(c.initial, c.rate, c.currency, baseCurrency);
+      if (!opening.ok) return Alert.alert(opening.title, opening.message);
+      list.push({ currency: c.currency, initial: opening.amount, rate: opening.rate });
     }
     const ok = mutate((d) => {
       const input = {
@@ -332,7 +329,7 @@ export default function EditAccount() {
                   ? 'Amount owed'
                   : isInvestment
                     ? 'Initial balance / Principal amount'
-                    : v.grp === 'people'
+                    : groupInfo(v.grp).isPerson
                       ? 'Already owes you (− if you owe)'
                       : 'Initial balance'
               }
@@ -427,11 +424,7 @@ export default function EditAccount() {
         </Text>
 
         {existing ? (
-          <Pressable onPress={remove} className="mx-4 mt-6 items-center rounded-lg border py-3" style={{ borderColor: colors.expense }}>
-            <Text className="text-base font-medium" style={{ color: colors.expense }}>
-              {used ? 'Hide account' : 'Delete account'}
-            </Text>
-          </Pressable>
+          <DangerButton label={used ? 'Hide account' : 'Delete account'} onPress={remove} className="mx-4 mt-6" />
         ) : null}
       </ScrollView>
       <FooterBar>
