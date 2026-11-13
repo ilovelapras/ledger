@@ -82,8 +82,8 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       `peekReference`, `getReversals`, four payee functions, seven `domain/accounting.ts` exports); cleanups (own `LICENSE`, unused
       Tailwind palettes and `@/*` alias removed, duplicate `deploy` script removed, `engines.node`). 174 tests; `tsc` clean; web
       build exports. Review findings and what is still open: `docs/BACKLOG.md`.
-- [x] Session 2026-11-13, second pass (backlog worked through; in a downloaded copy without `.git`, so **not committed or
-      released**: see [Start here](BACKLOG.md)). Found already done in the code but not recorded: colour tokens and the maroon
+- [x] Session 2026-11-13, second pass (backlog worked through; pushed to `main` as c5cf9af, **not released**; made in a copy
+      without `.git`, see [Start here](BACKLOG.md)). Found already done in the code but not recorded: colour tokens and the maroon
       brand colour, keypad Save, Undo logic in `db/`, sync icon + pull-to-refresh, scope chip on the period row, most-used
       categories, note suggestions, emoji grid, donut chart, centred web column, toasts. Done: ESLint (`npm run lint`, in CI and
       in `npm run release`) and the hook bugs it found; `@types/node`; `utils/` → `services/`; Favourites → `app/favorites/`,

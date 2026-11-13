@@ -10,24 +10,19 @@ still listed them as open (marked "found done" below); the rest was done in that
 
 ## Start here (next session)
 
-Where things stand (end of 2026-11-13): the second pass is finished and checked (212 tests in 31 suites, `tsc`, lint,
-web build all pass) but it was made in a **downloaded copy without `.git`**
-(`C:\Users\sp16566\Documents\Projects\ledger-main\ledger-main`), so it is **not committed, pushed or released**, and
-**no screen has been looked at** (the browser couldn't reach the local server). The user said the rest can wait.
+Where things stand (end of 2026-11-13): the second pass is finished, checked (212 tests in 31 suites, `tsc`, lint,
+web build all pass) and **pushed to `main` (c5cf9af), but not released**, and **no screen has been looked at** (the
+browser couldn't reach the local server). The user said the rest can wait.
 
 Do these in order:
 
-1. **Get the changes into the real repo.** Copy this folder over the real checkout (keep its `.git`; skip
-   `node_modules/`), then `git status` / `git diff` to review. Expect:
-   - moved: `utils/` → `services/`; `app/settings/backup.tsx`, `export.tsx` → `app/data/`; `app/settings/favorites.tsx`,
-     `favorites-add.tsx` → `app/favorites/index.tsx`, `add.tsx`; `app/setup/import.tsx` → `app/onboarding/import.tsx`;
-     `db/__tests__/ledger.test.ts` → `engine.test.ts`.
-   - new: `components/transactions/`, `domain/accountGroups.ts`, `domain/entryValues.ts`, `domain/accountForm.ts`,
-     `db/accountsView.ts`, `db/entryForm.ts`, `hooks/useEnterKey.ts`, `eslint.config.js`, the split `db/__tests__/*.test.ts`.
-   - removed: `components/mm/entryValues.ts`, `db/__tests__/tracker.test.ts`, `db/reconcile.ts` (S3).
+1. **Get the code.** `git pull` (or clone https://github.com/ilovelapras/ledger), then `git show --stat c5cf9af` for what
+   moved: `utils/` → `services/`, Backup / Export → `app/data/`, Favourites → `app/favorites/`, `setup/import` →
+   `onboarding/import`, new `components/transactions/` and `domain/` / `db/` modules, the split tests, `db/reconcile.ts`
+   removed.
 2. **Install and check.** `npm ci` (new dev packages `eslint`, `eslint-config-expo`, `@types/node`), then `npm test`,
    `npx tsc --noEmit`, `npm run lint`, `npm run build:web`. On npm 11.20+ approve install scripts first if `preview` /
-   `deploy:web` complain (`docs/KNOWN_ISSUES.md`).
+   `deploy:web` complain (`docs/KNOWN_ISSUES.md`). Check GitHub → Actions → CI went green for c5cf9af (it now lints too).
 3. **Look at the changed screens** with `npm run preview` or on the phone (Expo Go):
    - Trans.: all five views, search, pull-to-refresh; Delete a transaction → "Transaction deleted · Undo".
    - Accounts: rows, "Net worth" header, add chips; Add / Edit account and bank (Delete is the shared red outline button).
@@ -37,9 +32,8 @@ Do these in order:
    - Import inbox: bigger chips; Undo after Dismiss, Add and "Same".
    - Onboarding (incl. the import step), Data storage ("Last synced" date).
    - Web only: Enter saves a new entry; Escape closes a sheet.
-4. **Commit and ship.** Commit (from the default branch, branch first if you prefer), push, check GitHub → Actions → CI is
-   green (it now runs lint too), then `npm run release -- "lint, refactors, undo, accessibility"`. No native change, so no
-   new APK. Delete the stale branches `web-parity` (local) and `origin/ledger-app`.
+4. **Ship.** `npm run release -- "lint, refactors, undo, accessibility"` (no native change, so no new APK). Delete the
+   stale branches `web-parity` (local) and `origin/ledger-app`.
 5. **Then, when there is time** (all optional, nothing is broken):
    - S3: decide about the test-only engine functions (below).
    - S4.3 / S4.4: split the entry-form and account-form JSX into smaller components.
