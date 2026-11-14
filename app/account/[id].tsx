@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format, parseISO } from 'date-fns';
 import { displayDate, today } from '../../domain/dates';
@@ -15,9 +14,9 @@ import { getCardStatus, isBankGroup, listCurrencyRows, moneyAccountBalances } fr
 import { categoryLabel, listTxRows } from '../../db/stats';
 import { groupInfo } from '../../domain/accountGroups';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
-import { Amount, PeriodHeader, ScopeTag } from '../../components/mm/Common';
-import { EmptyText, HeaderAction } from '../../components/ui';
+import { Amount, Card, CardRow, EmptyText, Fab, FloatingButton, HeaderAction, ScopeTag } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { PeriodHeader } from '../../components/period/PeriodHeader';
 
 /**
  * Params: id (any money account; a bank account or one of its currencies), cur (currency to show first).
@@ -111,7 +110,7 @@ export default function AccountScreen() {
                           key={r.account.id}
                           onPress={() => setPicked(r.account.currency)}
                           className="rounded-lg border px-3 py-2"
-                          style={{ borderColor: on ? colors.brand : colors.line, backgroundColor: on ? `${colors.brand}12` : '#fff' }}
+                          style={{ borderColor: on ? colors.brand : colors.line, backgroundColor: on ? `${colors.brand}12` : colors.surface }}
                           accessibilityRole="tab"
                           accessibilityState={{ selected: on }}
                         >
@@ -129,12 +128,12 @@ export default function AccountScreen() {
                 </>
               ) : null}
               {card ? (
-                <View className="mt-3 rounded-lg bg-surface-2 p-3">
+                <Card inset className="mt-3">
                   <Row label="Balance payable" value={formatMoney(card.payable, ccy, { code: false })} strong />
                   <Row label="Outstanding balance" value={formatMoney(card.outstanding, ccy, { code: false })} />
                   <Row label="Last statement" value={displayDate(card.lastClose)} />
                   {card.dueDate ? <Row label="Payment due" value={displayDate(card.dueDate)} /> : null}
-                </View>
+                </Card>
               ) : isCard ? (
                 <Text className="mt-2 text-xs text-muted">Set a statement day in Edit to see what's payable.</Text>
               ) : null}
@@ -181,17 +180,17 @@ export default function AccountScreen() {
         ListEmptyComponent={<EmptyText>No transactions this month.</EmptyText>}
       />
       {isCard ? (
-        <Pressable
+        <FloatingButton
           onPress={() => router.push({ pathname: '/card/pay', params: { id: String(a.id), from: period.from, to: period.to } })}
-          accessibilityLabel={`Pay ${a.name}`}
-          className="absolute left-5 h-14 w-14 items-center justify-center rounded-full"
-          style={{ bottom: 24 + insets.bottom, backgroundColor: colors.income, elevation: 6 }}
-        >
-          <Text className="text-base font-bold text-white">Pay</Text>
-        </Pressable>
+          label={`Pay ${a.name}`}
+          text="Pay"
+          color={colors.income}
+          side="left"
+          bottom={24 + insets.bottom}
+        />
       ) : null}
       {groupInfo(a.grp).isPerson && balanceNow !== 0 ? (
-        <Pressable
+        <FloatingButton
           onPress={() =>
             router.push({
               pathname: '/transaction/new',
@@ -202,32 +201,25 @@ export default function AccountScreen() {
                   : { mode: 'transfer', toId: String(a.id), amount: toDecimalString(-balanceNow, ccy) },
             })
           }
-          accessibilityLabel={balanceNow > 0 ? `${a.name} paid you back` : `Pay ${a.name} back`}
-          className="absolute left-5 h-14 flex-row items-center justify-center rounded-full px-5"
-          style={{ bottom: 24 + insets.bottom, backgroundColor: colors.income, elevation: 6 }}
-        >
-          <Text className="text-base font-bold text-white">Settle up</Text>
-        </Pressable>
+          label={balanceNow > 0 ? `${a.name} paid you back` : `Pay ${a.name} back`}
+          text="Settle up"
+          color={colors.income}
+          side="left"
+          bottom={24 + insets.bottom}
+        />
       ) : null}
-      <Pressable
-        onPress={() => router.push({ pathname: '/transaction/new', params: { accountId: String(a.id) } })}
-        accessibilityLabel="Add transaction"
-        className="absolute right-5 h-14 w-14 items-center justify-center rounded-full"
-        style={{ bottom: 24 + insets.bottom, backgroundColor: colors.brand, elevation: 6 }}
-      >
-        <Ionicons name="add" size={30} color={colors.onBrand} />
-      </Pressable>
+      <Fab onPress={() => router.push({ pathname: '/transaction/new', params: { accountId: String(a.id) } })} bottom={24 + insets.bottom} />
     </View>
   );
 }
 
+/** A line of a card's statement: the payable amount stands out in red. */
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <View className="flex-row justify-between py-0.5">
-      <Text className={`text-sm ${strong ? 'font-semibold text-ink' : 'text-muted'}`}>{label}</Text>
+    <CardRow label={label} strong={strong}>
       <Text className={`text-sm ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? colors.expense : colors.ink2, fontVariant: ['tabular-nums'] }}>
         {value}
       </Text>
-    </View>
+    </CardRow>
   );
 }

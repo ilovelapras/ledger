@@ -1,9 +1,8 @@
 import { parseMoney } from '../domain/money';
-import { buildReversal, validateEntries } from '../domain/posting';
+import { validateEntries } from '../domain/posting';
 import type { Account, Entry, EntryInput, ExpenseScope, Transaction, TransactionInput, TxKind, TxStatus } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db, type Param } from './client';
 import { writeAudit } from './audit';
-import { setPayeeDefaultAccount } from './payees';
 import { consumeReference, getSettings } from './settings';
 
 export interface EntryWithAccount extends Entry {
@@ -149,14 +148,7 @@ function insertEntries(db: Db, txId: number, entries: EntryInput[]): void {
   });
 }
 
-/** Remember the category used with a payee so the next entry can prefill it. */
-function learnPayee(db: Db, input: TransactionInput): void {
-  if (!input.payee_id || (input.kind !== 'payment' && input.kind !== 'receipt')) return;
-  const category = input.entries[1];
-  if (category) setPayeeDefaultAccount(db, input.payee_id, category.account_id);
-}
-
-export function createTransaction(db: Db, input: TransactionInput, opts: { reversesId?: number } = {}): number {
+export function createTransaction(db: Db, input: TransactionInput): number {
   assertValid(db, input);
   let id = 0;
   inTransaction(db, () => {
@@ -165,7 +157,7 @@ export function createTransaction(db: Db, input: TransactionInput, opts: { rever
     id = db.runSync(
       `INSERT INTO transactions (date, time, kind, reference, payee_id, description, memo, status, reverses_id,
          recurrence_id, installment, scope, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'posted', ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'posted', NULL, ?, ?, ?, ?, ?)`,
       [
         input.date,
         input.time || null,
@@ -174,7 +166,6 @@ export function createTransaction(db: Db, input: TransactionInput, opts: { rever
         input.payee_id ?? null,
         input.description.trim(),
         input.memo?.trim() || null,
-        opts.reversesId ?? null,
         input.recurrence_id ?? null,
         input.installment ?? null,
         scopeOf(db, input),
@@ -183,7 +174,6 @@ export function createTransaction(db: Db, input: TransactionInput, opts: { rever
       ]
     ).lastInsertRowId;
     insertEntries(db, id, input.entries);
-    learnPayee(db, input);
     writeAudit(db, 'create', 'transaction', id, null, getTransaction(db, id));
   });
   return id;
@@ -219,7 +209,6 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
     );
     db.runSync('DELETE FROM entries WHERE transaction_id = ?', [id]);
     insertEntries(db, id, input.entries);
-    learnPayee(db, input);
     writeAudit(db, 'update', 'transaction', id, before, getTransaction(db, id));
   });
 }
@@ -251,32 +240,6 @@ export function restoreTransaction(db: Db, id: number): void {
     db.runSync(`UPDATE transactions SET status = 'posted', void_reason = NULL, updated_at = ? WHERE id = ?`, [nowStamp(), id]);
     writeAudit(db, 'restore', 'transaction', id, before, getTransaction(db, id));
   });
-}
-
-/** Post a mirror-image entry on `date`, leaving the original untouched (use when the original period is locked). */
-export function reverseTransaction(db: Db, id: number, date: string): number {
-  const original = getTransaction(db, id);
-  if (!original) throw new LedgerError('Transaction not found.');
-  if (original.status === 'void') throw new LedgerError('A void transaction cannot be reversed.');
-  const already = db.getFirstSync<{ id: number }>(
-    `SELECT id FROM transactions WHERE reverses_id = ? AND status = 'posted'`,
-    [id]
-  );
-  if (already) throw new LedgerError('This transaction has already been reversed.');
-  const newId = createTransaction(
-    db,
-    {
-      date,
-      kind: 'reversal',
-      payee_id: original.payee_id,
-      description: `Reversal of ${original.reference}${original.description ? ' – ' + original.description : ''}`,
-      memo: null,
-      entries: buildReversal(original.entries),
-    },
-    { reversesId: id }
-  );
-  writeAudit(db, 'reverse', 'transaction', id, null, { reversed_by: newId });
-  return newId;
 }
 
 /** Convert a stored transaction back to the input shape (for edit/duplicate). */

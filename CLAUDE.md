@@ -38,7 +38,7 @@ area you are about to change before changing it**, and update it when the work i
 | Forms | React Hook Form + Zod |
 | Styling | NativeWind 4 (Tailwind CSS v3); colour tokens in `components/ui/colors.json` (classes) and `components/ui/theme.ts` (style props) |
 | Icons | `@expo/vector-icons` Ionicons (iOS + Android); emoji for categories/accounts |
-| Charts | react-native-svg, hand-drawn (`components/mm/Charts.tsx`) — no chart library |
+| Charts | react-native-svg, hand-drawn (`components/charts/Charts.tsx`) — no chart library |
 | Photos / secrets | expo-image-picker, expo-file-system, expo-secure-store (sync state, Google tokens) |
 | Cloud sync | @react-native-google-signin/google-signin (native sign-in); web: OAuth code + PKCE by redirect, code/refresh via the Worker; Drive REST via `fetch` (no SDK) |
 | Tests | Jest + Node's built-in `node:sqlite` (real SQL, no device needed); roots `domain/`, `db/`, `worker/` |

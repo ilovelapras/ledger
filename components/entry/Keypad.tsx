@@ -47,7 +47,7 @@ export function Keypad({
         <Text numberOfLines={2} className="mx-3 flex-1 text-xs text-muted">
           {preview != null ? `= ${toAmountText(preview, currencyDecimals(currency))}` : onSave ? '' : hint ?? ''}
         </Text>
-        <Pressable onPress={() => onChange('')} className="h-11 justify-center px-2" accessibilityRole="button">
+        <Pressable onPress={() => onChange('')} className="min-h-[44px] justify-center px-2" accessibilityRole="button">
           <Text className="text-sm font-medium text-muted">Clear</Text>
         </Pressable>
         <Pressable
@@ -55,14 +55,14 @@ export function Keypad({
             if (pending) onChange(pressKey(value, '=', currency));
             else onDone();
           }}
-          className="h-11 justify-center px-2"
+          className="min-h-[44px] justify-center px-2"
           accessibilityRole="button"
           accessibilityLabel={pending ? 'Equals' : 'Done'}
         >
           <Text className="text-sm font-semibold text-brand">{pending ? '=' : 'Done'}</Text>
         </Pressable>
         {onSave && !pending ? (
-          <Pressable onPress={onSave} className="ml-1 h-9 justify-center rounded-full px-4" style={{ backgroundColor: saveColor }} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button">
+          <Pressable onPress={onSave} className="ml-1 min-h-[36px] justify-center rounded-full px-4 py-1" style={{ backgroundColor: saveColor }} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button">
             <Text className="text-sm font-semibold text-on-brand">Save</Text>
           </Pressable>
         ) : null}

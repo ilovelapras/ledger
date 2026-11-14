@@ -4,9 +4,9 @@ import { router, Stack } from 'expo-router';
 import { format, parseISO } from 'date-fns';
 import { listStarred } from '../../db/favorites';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { TxListItem } from '../../components/mm/Common';
 import { EmptyText, HeaderAction } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { TxListItem } from '../../components/transactions/TxListItem';
 
 /** Favourites: transactions the user starred on their page, newest first, to find them again. */
 export default function Favorites() {

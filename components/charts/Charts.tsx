@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { ChartSlice } from '../../domain/chart';
 import { colors } from '../ui/theme';
 
@@ -88,36 +88,49 @@ export function DonutChart({
   );
 }
 
-/** Simple vertical bars for a monthly trend. */
+/**
+ * Simple vertical bars for a monthly trend; the last bar (the current month) is solid. Values below zero (net worth)
+ * hang under a zero line in `negativeColor`.
+ */
 export function BarChart({
   data,
   color,
+  negativeColor = color,
   height = 140,
   width = 320,
   format,
 }: {
   data: { label: string; value: number }[];
   color: string;
+  negativeColor?: string;
   height?: number;
   width?: number;
   format: (v: number) => string;
 }) {
-  const max = Math.max(1, ...data.map((d) => d.value));
+  const hi = Math.max(1, ...data.map((d) => d.value));
+  const lo = Math.min(0, ...data.map((d) => d.value));
   const slot = width / Math.max(1, data.length);
   const barW = Math.min(28, slot * 0.6);
   const chartH = height - 34;
+  // Room for the value labels: above the bars, and below them too when some hang under zero.
+  const top = 16;
+  const bottom = lo < 0 ? chartH - 16 : chartH;
+  const yOf = (v: number) => top + ((hi - v) / (hi - lo)) * (bottom - top);
+  const zero = yOf(0);
   return (
     <View className="items-center" accessible accessibilityRole="image" accessibilityLabel={data.map((d) => `${d.label} ${format(d.value)}`).join(', ')}>
       <Svg width={width} height={height}>
+        {lo < 0 ? <Line x1={0} x2={width} y1={zero} y2={zero} stroke={colors.line} strokeWidth={1} /> : null}
         {data.map((d, i) => {
-          const h = Math.max(d.value > 0 ? 2 : 0, (d.value / max) * (chartH - 16));
+          const h = Math.max(d.value !== 0 ? 2 : 0, Math.abs(yOf(d.value) - zero));
           const x = i * slot + (slot - barW) / 2;
-          const y = chartH - h;
+          const y = d.value >= 0 ? zero - h : zero;
+          const fill = d.value < 0 ? negativeColor : color;
           return (
             <G key={i}>
-              <Rect x={x} y={y} width={barW} height={h} rx={3} fill={i === data.length - 1 ? color : `${color}88`} />
-              {d.value > 0 ? (
-                <SvgText x={x + barW / 2} y={y - 4} fontSize={12} fill={colors.muted} textAnchor="middle">
+              <Rect x={x} y={y} width={barW} height={h} rx={3} fill={i === data.length - 1 ? fill : `${fill}88`} />
+              {d.value !== 0 ? (
+                <SvgText x={x + barW / 2} y={d.value > 0 ? y - 4 : y + h + 12} fontSize={12} fill={colors.muted} textAnchor="middle">
                   {format(d.value)}
                 </SvgText>
               ) : null}
@@ -143,6 +156,7 @@ export function PercentBadge({ share, color }: { share: number; color: number })
 
 /** Compact amount for chart labels: 1.2k, 35k, 1.4M. */
 export function compact(minor: number, decimals: number): string {
+  if (minor < 0) return `-${compact(-minor, decimals)}`;
   const v = minor / 10 ** decimals;
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
   if (v >= 1000) return `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`;

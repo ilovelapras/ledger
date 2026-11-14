@@ -8,10 +8,10 @@ import { isStarred, setStarred } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
 import { getTransaction, restoreTransaction, voidTransaction } from '../../db/transactions';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { EntryForm } from '../../components/mm/EntryForm';
 import { transactionEntryValues } from '../../db/entryForm';
 import { HeaderAction, showToast } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { EntryForm } from '../../components/entry/EntryForm';
 
 export default function TransactionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

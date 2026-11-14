@@ -17,13 +17,13 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 | Instalments (card) | N monthly payment transactions, `installment` = "k/N" |
 | Favourites | starred past transactions (`transactions.starred`, ☆ on the transaction page and in the new-entry header (starred on save), ★ in lists; More → Favourites lists them, its + opens `settings/favorites-add` to star past transactions from a searchable list; `db/favorites.ts`). Not templates: the v2 `favorites` template table is unused (rows kept in backups) |
 | Budget | `budgets` (month '' = every month, 'YYYY-MM' = override) per main expense category |
-| Banks & multi-currency accounts (v5) | `banks` table (name, `logo` key from `domain/banks.ts` `SG_BANKS`, PNGs in `assets/banks/`, rendered by `components/mm/AccountIcon.tsx`). A bank account (group in `BANK_GROUPS` = Personal Account/Joint Account/Savings) is a **header row** (`is_placeholder = 1`, `bank_id`) with one postable **currency row** per currency (`parent_id` = header, same name/grp/bank_id). Entries only ever hit currency rows; `listMoneyAccounts` = postable rows, `listBankAccounts` = headers, `listCurrencyRows`, `postingAccount(id, currency)` resolves a header to a row, `setAccountCurrencies` adds/removes currencies (removing: deleted if unused, hidden if emptied, refused while it holds money). Non-bank groups stay single rows; an existing account can't switch between bank and non-bank groups |
+| Banks & multi-currency accounts (v5) | `banks` table (name, `logo` key from `domain/banks.ts` `SG_BANKS`, PNGs in `assets/banks/`, rendered by `components/accounts/AccountIcon.tsx`). A bank account (group in `BANK_GROUPS` = Personal Account/Joint Account/Savings) is a **header row** (`is_placeholder = 1`, `bank_id`) with one postable **currency row** per currency (`parent_id` = header, same name/grp/bank_id). Entries only ever hit currency rows; `listMoneyAccounts` = postable rows, `listBankAccounts` = headers, `listCurrencyRows`, `postingAccount(id, currency)` resolves a header to a row, `setAccountCurrencies` adds/removes currencies (removing: deleted if unused, hidden if emptied, refused while it holds money). Non-bank groups stay single rows; an existing account can't switch between bank and non-bank groups |
 | Credit card / loan → bank | Credit Card, Debit Card and Loan accounts (`BANK_LINKED_GROUPS`) must be mapped to a bank account header (`payment_account_id`; a currency row passed in is normalised to its header). The Accounts tab lists them **only** under their bank account (collapsible "Cards" / "Loans" / "Investments" / "Linked" when mixed; open by default); bank-linked investments also keep their Investments group. A bank's + offers Bank account / Credit card / Debit card / Loan. Cards and loans without a visible bank (e.g. loans saved before loans required a bank) fall back to their own group; editing one then asks for a bank. A loan keeps its own currency and amount owed (unlike a debit card). Listing only: a bank account's balance never includes its card bills or investments. A debit card has no balance of its own: it mirrors its bank account's row in the card's currency (else the main one) (`moneyAccountBalances().mirrorOf` = header id), is left out of Assets, and picking it in the entry form posts to that row |
 | Pay card | Card page → round **Pay** button (bottom left) → `card/pay`: transfer bank row → card, with the card's expenses in the viewed period as a tick list; the amount is the ticked total (not an expense: the spending was recorded when charged) |
 | Investments | optional platform (`accounts.brand`, key in `SG_INVESTMENTS`: CDP, Coinhako, Chocolate Finance, GXS, Syfe, StashAway, Endowus, brokers, crypto exchanges…; logo instead of the emoji), optional bank link (`payment_account_id`, `OPTIONAL_BANK_GROUPS`) and optional `maturity_date`; the initial balance is labelled "Initial balance / Principal amount"; the Accounts tab shows "Matures <date>" between name and amount only when a date is set (credit cards show "Due <date>" there: from the statement cycle, or the next `payment_day`) |
 | Household / Personal (v6) | `transactions.scope` on expenses only (`personal` default, `household`); toggle "For" in the expense form (and on refunds); kept by repeats, instalments, copies; filter All / Household / Personal (`ScopeFilterBar` in `components/mm/Common.tsx`, `ScopeFilter` in `db/stats.ts`) on the Trans. tab and the Stats tab (Stats, Budget, Note; carried into the category drill-down as the `scope` param): filtered views show only those expenses, so income is 0; Budget keeps the budget amounts and counts only that scope's spending; expense rows carry an amber Household / blue Personal tag (`ScopeTag`) under All, in search, the category drill-down and account pages |
 | Refund / paid back (Income screen) | Income has three kinds (`IncomeKind`, `domain/split.ts`): **Income** (income category); **Refund** = receipt into an **expense** category (Dr bank / Cr Food: nets that spending, never income; keeps Household/Personal scope, `isRefund` in `db/transactions.ts`, counted by the scope filters); **Paid back** = transfer from a friend's People account into yours (`postingValues`) |
-| People / split bills | account group `people` (asset, subtype receivable; `db/people.ts`, `components/mm/People.tsx`): one account per friend, balance > 0 "owes you", < 0 "you owe". Expense → **Split** sheet (pick/add people, split equally or custom): payment lines = your share → category + each friend's share → their People account, so Stats count only your share (`postingValues`; editing restores the split in `transactionEntryValues`). Paying with a friend's account = they paid for you. Person page → **Settle up** (paid back, or transfer to them). Lists: "Refund" / "Split · bill $X" tags, split rows show your share (`TxRow.category_amount`, `category_type`). Import inbox suggests "paid back" (transfer from the person) when a person's name is in a money-in alert or `import_rules.other_account_id` was learned; Type chip has **Refund** |
+| People / split bills | account group `people` (asset, subtype receivable; `db/people.ts`, `components/sheets/PeopleSheets.tsx`): one account per friend, balance > 0 "owes you", < 0 "you owe". Expense → **Split** sheet (pick/add people, split equally or custom): payment lines = your share → category + each friend's share → their People account, so Stats count only your share (`postingValues`; editing restores the split in `transactionEntryValues`). Paying with a friend's account = they paid for you. Person page → **Settle up** (paid back, or transfer to them). Lists: "Refund" / "Split · bill $X" tags, split rows show your share (`TxRow.category_amount`, `category_type`). Import inbox suggests "paid back" (transfer from the person) when a person's name is in a money-in alert or `import_rules.other_account_id` was learned; Type chip has **Refund** |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
 System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
@@ -79,12 +79,12 @@ app/
 │                               (when the inbox has items), else a one-time import hint (× or opening it sets setting `hint_import`), All / Household / Personal
 │                               filter, month switcher, Income/Exp/Total, Daily | Calendar | Weekly | Monthly | Summary, + button,
 │                               search (text + filter chips: Household or Personal, Favourites, Repeat (`recurrence_id`), Split (a debit to a People account), and a date range in a sheet
-│                               (`components/mm/DateRangePicker`, shared with Export); a filter alone lists matches; the list shows the latest 300,
+│                               (`components/period/DateRangePicker`, shared with Export); a filter alone lists matches; the list shows the latest 300,
 │                               the totals cover every match (`txRowTotals`), with "Showing the latest 300 of N"); Summary → Export this period
 │                               = `transactionsCsv` (same format as More → Export). The screen keeps the header, filter, period
 │                               and tab state; each view is a file in `components/transactions/` (since 2026-11-13)
 ├── (tabs)/stats.tsx            Stats: All / Household / Personal filter, Weekly/Monthly/Annually, Stats (pie + list) | Budget (progress bars) | Note
-├── (tabs)/accounts.tsx         Assets / Liabilities / Net worth (data shaped by `db/accountsView.ts`); Cash, one section per bank (logo, + → account/card), other groups
+├── (tabs)/accounts.tsx         Assets / Liabilities / Net worth › (→ `net-worth`; data shaped by `db/accountsView.ts`); Cash, one section per bank (logo, + → account/card), other groups
 │                               (+ each), People ("owes you" / "you owe" / "settled"), "add" chips for empty groups and a new
 │                               bank; hold to edit (the account page's Edit does the same), tap a bank to edit it
 ├── (tabs)/more.tsx             Categories, budgets, Repeat transaction setting, Favourites (`favorites/`; no Accounts row: it's a tab), main currency,
@@ -102,7 +102,9 @@ app/
 ├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
 ├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions (a FlatList)
-├── import/index.tsx            Import inbox (?text=&sender=&source= deep link ledger://import from iPhone Shortcuts): tick list,
+├── net-worth.tsx               Net worth at the end of each of the last 12 months (this month to date): bars (below zero in red) and a
+│                               list with the change on the month before (`db/netWorth.ts` `netWorthOn`, the Accounts tab's own rules)
+├── import/index.tsx            Import inbox (?text=&sender=&source= deep link ledger://import from iPhone Shortcuts): tick list (a SectionList),
 │                               chips for type/category/account/scope, Add N / Dismiss, "Already in your books?" (Same / Add anyway)
 ├── import/setup.tsx            Import transactions (Trans. tab tray icon): inbox link, a switch per feature on this phone (guide under it), paste a message
 ├── onboarding/import.tsx       "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
@@ -129,24 +131,41 @@ app/
   `merchant` (`merchantKey`, `merchantLabel`, `knownCategory`, `looksLikeTransfer`), `match` (fingerprints, ±3-day window)
 - `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
   `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, `entryForm` (`saveEntry`, `transactionEntryValues`),
-  `accountsView` (the Accounts tab as data: totals, banks, groups, what is listed under each bank account), plus v1 `reports`/`payees`/`audit`;
+  `accountsView` (the Accounts tab as data: totals, banks, groups, what is listed under each bank account), `netWorth` (`netWorthOn`: the
+  same totals on past dates), plus v1 `reports`/`audit` (`payees` removed 2026-11-15: no screen set a payee);
   `schema` (migrations), `seed` (default chart, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
   `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `people`
   (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
   file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`capture_*` stay per phone; retired passcode keys are dropped), `toCsv`
-  (cells starting with `= + - @` kept as text), `journalCsv` (not in the UI). `stats`: `transactionsCsv` (Export to spreadsheet)
-- `components/ui/` — small building blocks every screen shares (added 2026-11-13; import from `components/ui`):
-  `SectionLabel` (grey capitals above a group), `ListItem` (settings-style row: icon, label, sub, value, chevron or spinner),
-  `FormRow` (label left, field right), `PrimaryButton`, `FooterBar` (holds a form's Save button clear of the phone's bottom bar),
-  `EmptyText`, `EmptyState`, `Chevron`, `Chip`, `DangerButton` (delete / hide), `Toast` (`showToast`), `HeaderAction` (an icon
-  or word at the right of a header; the header's right margin is set once in `app/_layout.tsx` (web) and
-  `app/(tabs)/_layout.tsx`), `Toggle` (on/off switch in the brand colour), `theme` + `colors.json` (colour tokens). Use these
-  before writing the markup again in a screen.
+  (cells starting with `= + - @` kept as text). `stats`: `transactionsCsv` (Export to spreadsheet)
+- `components/ui/` — small building blocks every screen shares (import from `components/ui`). Use these before writing the
+  markup again in a screen:
+  - rows and forms: `ListItem` (settings-style row: icon, label, sub, value, chevron, spinner, or a radio with `selected`),
+    `FormRow` (label left, field right), `PickRow` (a form row that opens a sheet: value or "Choose", `missing`, a logo in
+    `leading`), `PickerField` (date / time), `Toggle` (on/off in the brand colour), `EmojiGrid` (icon picker), `SectionLabel`
+  - choices: `Segmented` (two or three choices on a grey track: Every month / One month only, Income / Refund / Paid back,
+    Personal / Household), `UnderlineTabs` (Money Manager's tabs under a header: Daily…, Stats / Budget / Note, Income / Exp.),
+    `Chip` (a pill: switch, `menu` ▾ with a `missing` state, or `action`), `GridTile` (three-column emoji / logo grid)
+  - money: `Amount` (tones; `out` adds the minus of money that went out, `outText`), `TotalsBar` / `PeriodTotals` (Income | Exp.
+    | Total; Assets | Liabilities | Net worth ›), `Tag` / `ScopeTag`
+  - boxes and buttons: `Card` + `CardRow` (Summary cards; `inset`: a card's statement), `PrimaryButton`, `DangerButton`,
+    `FooterBar` (a form's Save clear of the phone's bottom bar), `HeaderAction` (an icon or word at the right of a header; the
+    header's right margin is set once in `app/_layout.tsx` (web) and `app/(tabs)/_layout.tsx`), `FloatingButton` / `Fab` (round
+    + / Pay / Settle up over a list), `EmptyState`, `EmptyText`, `Chevron`, `Toast` (`showToast`)
+  - `theme` + `colors.json`: the colour tokens.
 - `db/moneyAccounts.ts` `pickedAccountId(db, picked)` — the account an entry posts to when an account is picked in a sheet
   (a debit card resolves to its bank account's row); used by the entry form and the import inbox.
-- `components/mm/` — Money Manager UI: `EntryForm` (Income [Income / Refund / Paid back] / Expense [Split] / Transfer, keypad,
-  category grid, repeat, instalments, photos), `People` (`SplitSheet`, `PersonSheet`, `owesLabel`), `Sheets`, `Keypad`, `Charts`, `Common` (period header, totals bar, list row with Refund / Split / ★ tags, `STAR`, FAB), `PromptModal`;
-  `components/transactions/` — the Trans. tab's views (`DailyView`, `CalendarView`, `PeriodViews`, `SummaryView`, `SearchView`, `DayHeader`); `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
+- `components/entry/` — the entry screen: `EntryForm` (state, rules, layout: Income [Income / Refund / Paid back] / Expense
+  [Split] / Transfer), `ModeTabs` (+ `IncomeKindTabs`), `AmountRows` (amount, rate), `NoteField` (note + suggestions),
+  `RepeatFields` (repeat, until, instalments), `PhotoStrip`, `EntrySheets` (every sheet it opens), `Keypad`
+- `components/sheets/` — bottom sheets: `BottomSheet` (the frame), `ChoiceSheet`, `CategorySheet` (Money Manager's grid, most
+  used first), `AccountSheet`, `BankSheets` (`BankSheet`, `BrandSheet`, `LogoTile`), `PeopleSheets` (`PersonSheet`, `SplitSheet`,
+  `owesLabel`), `PromptModal`
+- `components/transactions/` — the Trans. tab's views (`DailyView`, `CalendarView`, `PeriodViews`, `SummaryView`, `SearchView`,
+  `DayHeader`) and `TxListItem` (one transaction in any list, with Refund / Split / ★ tags); `components/period/` — `PeriodHeader`
+  (‹ Oct 2026 ›), `ScopeChip` (All / Household / Personal), `DateRangePicker`; `components/accounts/` — `AccountIcon` / `BankLogo`,
+  `AccountFields` (the account form's schema and field groups); `components/charts/Charts.tsx` — donut, bars (below zero too),
+  `PercentBadge`, `compact`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`, `usePeriodPrefs`; `hooks/useEnterKey.ts` — web: Enter saves the entry form; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`;
   `hooks/useGoogleConnect.ts` — connect / switch Google account (`connect`, web `resumeRedirect`, account-switch prompts)
 - `services/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),

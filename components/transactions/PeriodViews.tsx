@@ -6,7 +6,7 @@ import { formatMoney } from '../../domain/money';
 import { monthsIn, weeksIn, type Period } from '../../domain/periods';
 import { sumTotals, type DayTotals } from '../../db/stats';
 import { usePeriodPrefs, useSettings } from '../../hooks/useLedger';
-import { Amount } from '../mm/Common';
+import { Amount } from '../ui';
 
 function PeriodRow({
   title,
@@ -39,7 +39,7 @@ function PeriodRow({
       <View className="items-end">
         <View className="flex-row gap-3">
           <Amount value={income} currency={currency} tone="income" className="text-sm" />
-          <Amount value={expense} currency={currency} tone="expense" className="text-sm" />
+          <Amount value={expense} currency={currency} tone="expense" out className="text-sm" />
         </View>
         <Amount value={income - expense} currency={currency} tone="neutral" className="text-xs" />
       </View>

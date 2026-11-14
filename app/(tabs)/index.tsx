@@ -9,13 +9,14 @@ import { getSetting, setSetting } from '../../db/settings';
 import { dailyTotals, sumTotals, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, useMutation, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
 import { useSyncIndicator, type SyncIndicator } from '../../hooks/useSync';
-import { Fab, PeriodHeader, ScopeChip, SubTabs, TotalsBar } from '../../components/mm/Common';
-import { colors, HeaderAction } from '../../components/ui';
+import { colors, Fab, HeaderAction, PeriodTotals, UnderlineTabs } from '../../components/ui';
 import { DailyView } from '../../components/transactions/DailyView';
 import { CalendarView } from '../../components/transactions/CalendarView';
 import { WeeklyView, MonthlyView } from '../../components/transactions/PeriodViews';
 import { SummaryView } from '../../components/transactions/SummaryView';
 import { SearchView } from '../../components/transactions/SearchView';
+import { PeriodHeader } from '../../components/period/PeriodHeader';
+import { ScopeChip } from '../../components/period/ScopeChip';
 
 type View_ = 'daily' | 'calendar' | 'weekly' | 'monthly' | 'summary';
 const TABS: { value: View_; label: string }[] = [
@@ -110,8 +111,8 @@ export default function Trans() {
             </View>
           ) : null}
           <PeriodHeader period={period} onShift={shift} right={<ScopeChip value={scope} onChange={setScope} />} />
-          <SubTabs tabs={TABS} value={view} onChange={setView} />
-          <TotalsBar income={totals.income} expense={totals.expense} currency={baseCurrency} />
+          <UnderlineTabs tabs={TABS} value={view} onChange={setView} />
+          <PeriodTotals income={totals.income} expense={totals.expense} currency={baseCurrency} />
           {view === 'daily' ? <DailyView period={period} days={days} scope={scope} canSync={syncState != null} /> : null}
           {view === 'calendar' ? <CalendarView period={period} days={days} scope={scope} /> : null}
           {view === 'weekly' ? <WeeklyView period={period} days={days} /> : null}

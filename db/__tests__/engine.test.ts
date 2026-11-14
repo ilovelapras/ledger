@@ -1,20 +1,18 @@
 // The double-entry engine on a real (in-memory) SQLite database: seed, posting rules, reports, accounts, backup.
 import { buildOpeningBalance, buildPayment, buildReceipt, buildTransfer } from '../../domain/posting';
 import type { Account } from '../../domain/types';
-import { createAccount, getAccountByCode, listAccounts, requireAccountByCode, deleteAccount } from '../accounts';
-import { exportBackup, journalCsv, parseBackupFile, resetAll, restoreBackup, restoreBackupOnDevice } from '../backup';
+import { createAccount, getAccountByCode, listAccounts } from '../accounts';
+import { exportBackup, parseBackupFile, resetAll, restoreBackup, restoreBackupOnDevice } from '../backup';
 import type { Db } from '../client';
 import { bookRate, getAccountLedger, getBalanceSheet, getProfitAndLoss, getTrialBalance } from '../reports';
 import { migrate } from '../schema';
 import { SYSTEM_CODES } from '../seed';
 import { getSetting, getSettings, removeRetiredSettings, setBaseCurrency, setSetting } from '../settings';
 import { addAttachment, attachmentFileName, listAttachments } from '../attachments';
-import { ensurePayee } from '../payees';
 import {
   createTransaction,
   getTransaction,
   listTransactions,
-  reverseTransaction,
   updateTransaction,
   voidTransaction,
   toInput,
@@ -66,14 +64,12 @@ function seedActivity(db: Db, a: (code: string) => Account) {
   createTransaction(db, {
     date: '2026-01-25',
     kind: 'receipt',
-    payee_id: ensurePayee(db, 'Acme Pte Ltd'),
     description: 'January salary',
     entries: buildReceipt({ baseCurrency: base, money: bank, lines: [{ account: a('4010'), amount: 600000 }] }),
   });
   const groceryId = createTransaction(db, {
     date: '2026-01-26',
     kind: 'payment',
-    payee_id: ensurePayee(db, 'FairPrice'),
     description: 'Weekly shop',
     entries: buildPayment({
       baseCurrency: base,
@@ -197,14 +193,7 @@ describe('posting rules', () => {
     expect(listTransactions(db, { status: 'all' })).toHaveLength(0);
   });
 
-  it('learns the payee default category', () => {
-    const { db, a } = setup();
-    seedActivity(db, a);
-    const p = db.getFirstSync<{ default_account_id: number }>(`SELECT default_account_id FROM payees WHERE name = 'FairPrice'`, []);
-    expect(p?.default_account_id).toBe(a('5011').id);
-  });
-
-  it('edits write an audit trail; void removes from balances; reversal nets to zero', () => {
+  it('edits write an audit trail; void removes from balances', () => {
     const { db, a } = setup();
     const { groceryId, card } = seedActivity(db, a);
     const tx = getTransaction(db, groceryId)!;
@@ -217,17 +206,12 @@ describe('posting rules', () => {
     );
     expect(audit.map((x) => x.action)).toEqual(['create', 'update']);
 
-    const before = getTrialBalance(db, '2026-12-31');
-    const rev = reverseTransaction(db, groceryId, '2026-03-01');
-    expect(getTransaction(db, rev)!.kind).toBe('reversal');
-    expect(() => reverseTransaction(db, groceryId, '2026-03-01')).toThrow(/already/);
+    voidTransaction(db, groceryId, 'Entered twice');
     const cardAfter = getAccountLedger(db, card.id, '2000-01-01', '2026-12-31')!;
     expect(cardAfter.closingBase).toBe(50000); // opening balance only
-
-    voidTransaction(db, rev, 'Entered twice');
     const after = getTrialBalance(db, '2026-12-31');
-    expect(after.totalDebit).toBe(before.totalDebit);
-    expect(() => voidTransaction(db, rev, 'again')).toThrow(/void/);
+    expect(after.totalDebit).toBe(after.totalCredit);
+    expect(() => voidTransaction(db, groceryId, 'again')).toThrow(/void/);
   });
 });
 
@@ -282,10 +266,10 @@ describe('reports', () => {
     expect(bookRate(db, usd.id, '2026-12-31')).toBe('1.35');
   });
 
-  it('search finds by payee, account and amount', () => {
+  it('search finds by note, account and amount', () => {
     const { db, a } = setup();
     seedActivity(db, a);
-    expect(listTransactions(db, { search: 'fairprice' })).toHaveLength(1);
+    expect(listTransactions(db, { search: 'weekly shop' })).toHaveLength(1);
     expect(listTransactions(db, { search: 'Groceries' })).toHaveLength(1);
     expect(listTransactions(db, { search: '106.50' })).toHaveLength(1);
     expect(listTransactions(db, { accountId: a('1110').id })).toHaveLength(4);
@@ -293,7 +277,7 @@ describe('reports', () => {
 });
 
 describe('accounts', () => {
-  it('validates code ranges and protects used/system accounts', () => {
+  it('validates code ranges and keeps categories in the base currency', () => {
     const { db, a } = setup();
     seedActivity(db, a);
     expect(() =>
@@ -302,15 +286,11 @@ describe('accounts', () => {
     expect(() =>
       createAccount(db, { code: '5999', name: 'USD expense', type: 'expense', subtype: 'general', parent_id: null, currency: 'USD', is_placeholder: false })
     ).toThrow(/base currency/);
-    expect(() => deleteAccount(db, a('1110').id)).toThrow(/Deactivate/);
-    expect(() => deleteAccount(db, requireAccountByCode(db, '4900').id)).toThrow(/used by the app/);
-    deleteAccount(db, a('5100').id);
-    expect(getAccountByCode(db, '5100')).toBeNull();
   });
 });
 
 describe('backup', () => {
-  it('round-trips through export/restore and exports CSV', () => {
+  it('round-trips through export/restore', () => {
     const { db, a } = setup();
     seedActivity(db, a);
     const backup = JSON.parse(JSON.stringify(exportBackup(db)));
@@ -320,10 +300,6 @@ describe('backup', () => {
     restoreBackup(other, backup);
     expect(getTrialBalance(other, '2026-12-31')).toEqual(tbBefore);
     expect(listTransactions(other)).toHaveLength(6);
-
-    const csv = journalCsv(db, '2026-01-01', '2026-12-31');
-    expect(csv.split('\r\n')[0]).toContain('Debit (SGD)');
-    expect(csv).toContain('"Groceries"'.replace(/"/g, ''));
 
     resetAll(db);
     migrate(db);

@@ -6,9 +6,9 @@ import { unofferedCapture } from '../db/capture';
 import { setBaseCurrency, setSetting } from '../db/settings';
 import { useDb, useMutation, useSettings } from '../hooks/useLedger';
 import { availableCapture } from '../services/capture';
-import { ChoiceSheet } from '../components/mm/Sheets';
 import { PrimaryButton } from '../components/ui';
 import { colors } from '../components/ui/theme';
+import { ChoiceSheet } from '../components/sheets/ChoiceSheet';
 
 export default function Onboarding() {
   const settings = useSettings();

@@ -40,7 +40,7 @@ export function EmojiGrid({ value, onPick, height }: { value: string; onPick: (e
             accessibilityRole="button"
             accessibilityLabel={`Icon ${e}`}
             accessibilityState={{ selected: on }}
-            className={`h-11 w-[12.5%] items-center justify-center rounded-lg active:bg-surface-3 ${on ? 'bg-brand-soft' : ''}`}
+            className={`min-h-[44px] w-[12.5%] items-center justify-center rounded-lg active:bg-surface-3 ${on ? 'bg-brand-soft' : ''}`}
           >
             <Text className="text-xl">{e}</Text>
           </Pressable>

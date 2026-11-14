@@ -6,9 +6,9 @@ import { type Period } from '../../domain/periods';
 import { type DayTotals, type ScopeFilter } from '../../db/stats';
 import { useSettings } from '../../hooks/useLedger';
 import { useSync } from '../../hooks/useSync';
-import { TxListItem } from '../mm/Common';
 import { EmptyState, EmptyText } from '../ui';
 import { useRows, DayHeader, groupByDay } from './DayHeader';
+import { TxListItem } from './TxListItem';
 
 export function DailyView({ period, days, scope, canSync }: { period: Period; days: DayTotals[]; scope: ScopeFilter; canSync: boolean }) {
   const { baseCurrency } = useSettings();

@@ -5,8 +5,7 @@ import { displayMonth } from '../../domain/dates';
 import { type Period } from '../../domain/periods';
 import { listTxRows, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
 import { useLedgerQuery } from '../../hooks/useLedger';
-import { Amount } from '../mm/Common';
-import { colors } from '../ui';
+import { Amount, colors } from '../ui';
 
 export function useRows(period: Period, scope: ScopeFilter) {
   return useLedgerQuery((db) => listTxRows(db, { from: period.from, to: period.to, scope }), [period.from, period.to, scope]);
@@ -26,7 +25,7 @@ export function DayHeader({ date, totals, currency }: { date: string; totals?: D
       {totals ? (
         <>
           <Amount value={totals.income} currency={currency} tone="income" className="w-24 text-right text-sm" />
-          <Amount value={totals.expense} currency={currency} tone="expense" className="w-24 text-right text-sm" />
+          <Amount value={totals.expense} currency={currency} tone="expense" out className="w-24 text-right text-sm" />
         </>
       ) : null}
     </View>

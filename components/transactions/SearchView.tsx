@@ -5,11 +5,11 @@ import { router } from 'expo-router';
 import { presetRange } from '../../domain/dates';
 import { listTxRows, txRowTotals, type DateRange, type ScopeFilter, type TxRow } from '../../db/stats';
 import { useLedgerQuery } from '../../hooks/useLedger';
-import { TotalsBar, TxListItem } from '../mm/Common';
-import { DateRangePicker, rangeLabel, type RangeChoice } from '../mm/DateRangePicker';
-import { BottomSheet } from '../mm/Sheets';
-import { Chip, colors, EmptyText, PrimaryButton } from '../ui';
+import { Chip, colors, EmptyText, PeriodTotals, PrimaryButton } from '../ui';
 import { DayHeader, groupByDay } from './DayHeader';
+import { TxListItem } from './TxListItem';
+import { DateRangePicker, type RangeChoice, rangeLabel } from '../period/DateRangePicker';
+import { BottomSheet } from '../sheets/BottomSheet';
 
 const SEARCH_LIMIT = 300;
 
@@ -61,7 +61,7 @@ export function SearchView({ query, setQuery, baseCurrency }: { query: string; s
         onClose={() => setDatesOpen(false)}
         right={
           dates ? (
-            <Pressable onPress={() => setDates(null)} className="h-11 justify-center px-2" accessibilityRole="button">
+            <Pressable onPress={() => setDates(null)} className="min-h-[44px] justify-center px-2" accessibilityRole="button">
               <Text className="text-[15px] text-brand">Clear</Text>
             </Pressable>
           ) : null
@@ -74,7 +74,7 @@ export function SearchView({ query, setQuery, baseCurrency }: { query: string; s
         />
         <PrimaryButton label="Done" onPress={() => setDatesOpen(false)} className="mx-4 mt-4" />
       </BottomSheet>
-      {rows.length ? <TotalsBar income={total.income} expense={total.expense} currency={baseCurrency} /> : null}
+      {rows.length ? <PeriodTotals income={total.income} expense={total.expense} currency={baseCurrency} /> : null}
       {total.count > rows.length ? (
         <Text className="bg-surface px-4 py-1.5 text-xs text-muted">{`Showing the latest ${rows.length} of ${total.count} · totals include all of them`}</Text>
       ) : null}

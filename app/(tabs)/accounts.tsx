@@ -11,12 +11,11 @@ import { accountsView, type BankAccountView } from '../../db/accountsView';
 import { getCardStatus, listBankAccounts, moneyAccountBalances, type MoneyAccountBalance } from '../../db/moneyAccounts';
 import { groupInfo } from '../../domain/accountGroups';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount } from '../../components/mm/Common';
-import { AccountIcon, BankLogo } from '../../components/mm/AccountIcon';
-import { ChoiceSheet } from '../../components/mm/Sheets';
-import { owesLabel } from '../../components/mm/People';
-import { HeaderAction } from '../../components/ui';
+import { Amount, Chip, HeaderAction, TotalsBar } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { AccountIcon, BankLogo } from '../../components/accounts/AccountIcon';
+import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
+import { owesLabel } from '../../components/sheets/PeopleSheets';
 
 export default function Accounts() {
   const { baseCurrency } = useSettings();
@@ -228,11 +227,14 @@ export default function Accounts() {
           headerRight: () => <HeaderAction onPress={() => router.push('/account/edit')} label="Add account" icon="add" size={26} />,
         }}
       />
-      <View className="flex-row border-b border-line bg-surface py-3">
-        <Head label="Assets" value={view.assets} color={colors.income} currency={baseCurrency} />
-        <Head label="Liabilities" value={view.liabilities} color={colors.expense} currency={baseCurrency} />
-        <Head label="Net worth" value={view.assets - view.liabilities} color={colors.ink} currency={baseCurrency} />
-      </View>
+      <TotalsBar
+        currency={baseCurrency}
+        cells={[
+          { label: 'Assets', value: view.assets, tone: 'income' },
+          { label: 'Liabilities', value: view.liabilities, tone: 'expense' },
+          { label: 'Net worth', value: view.assets - view.liabilities, tone: 'neutral', onPress: () => router.push('/net-worth'), hint: 'Shows how it changed month by month' },
+        ]}
+      />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {cash.map(groupSection)}
         {view.banks.map(({ bank, accounts, base }) => (
@@ -258,9 +260,9 @@ export default function Accounts() {
         {others.map(groupSection)}
 
         <View className="mt-4 flex-row flex-wrap gap-2 px-4">
-          <AddChip label="Bank" icon="🏦" onPress={() => router.push('/bank/edit')} />
+          <Chip action label="🏦 Bank" icon="add" iconColor={colors.brand} accessibilityLabel="Add Bank" onPress={() => router.push('/bank/edit')} />
           {view.empty.map((g) => (
-            <AddChip key={g.key} label={g.label} icon={g.icon} onPress={() => addAccount({ grp: g.key })} />
+            <Chip key={g.key} action label={`${g.icon} ${g.label}`} icon="add" iconColor={colors.brand} accessibilityLabel={`Add ${g.label}`} onPress={() => addAccount({ grp: g.key })} />
           ))}
         </View>
         <Text className="px-4 pt-4 text-center text-xs text-muted">Hold an account to edit it · tap a bank to edit it</Text>
@@ -338,22 +340,3 @@ function SectionHead({
   );
 }
 
-function AddChip({ label, icon, onPress }: { label: string; icon: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} className="flex-row items-center rounded-full border border-line bg-surface px-3 py-1.5 active:bg-surface-2" accessibilityLabel={`Add ${label}`}>
-      <Ionicons name="add" size={14} color={colors.brand} />
-      <Text className="ml-1 text-sm text-ink-2">{`${icon} ${label}`}</Text>
-    </Pressable>
-  );
-}
-
-function Head({ label, value, color, currency }: { label: string; value: number; color: string; currency: string }) {
-  return (
-    <View className="flex-1 items-center">
-      <Text className="text-xs text-muted">{label}</Text>
-      <Text className="text-base font-semibold" style={{ color, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
-        {formatMoney(value, currency, { code: false, parens: false })}
-      </Text>
-    </View>
-  );
-}

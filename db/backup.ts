@@ -1,11 +1,10 @@
-import { toDecimalString } from '../domain/money';
 import type { AccountSubtype, AccountType } from '../domain/types';
 import { attachmentFileName } from './attachments';
 import { getAllPaged, LedgerError, type Db } from './client';
 import { groupBankAccounts } from './banks';
 import { addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
 import { groupForSubtype } from '../domain/accountGroups';
-import { getSettings, removeRetiredSettings, setSetting } from './settings';
+import { removeRetiredSettings, setSetting } from './settings';
 
 // Every table of the current schema (a test checks none is missing). Foreign keys are off during restore,
 // so the order only matters for readability: parents before children.
@@ -157,47 +156,3 @@ export function toCsv(rows: unknown[][]): string {
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-/** One row per journal line — the format accountants import into spreadsheets. */
-export function journalCsv(db: Db, from: string, to: string): string {
-  const base = getSettings(db).baseCurrency;
-  const rows = getAllPaged<{
-    date: string;
-    reference: string;
-    kind: string;
-    status: string;
-    payee: string | null;
-    description: string;
-    code: string;
-    account: string;
-    memo: string | null;
-    debit: number;
-    credit: number;
-    currency: string;
-    fx_amount: number;
-    fx_rate: string;
-    cleared: string;
-  }>(
-    db,
-    `SELECT t.date, t.reference, t.kind, t.status, p.name AS payee, t.description, a.code, a.name AS account,
-            e.memo, e.debit, e.credit, e.currency, e.fx_amount, e.fx_rate, e.cleared
-     FROM entries e
-     JOIN transactions t ON t.id = e.transaction_id
-     JOIN accounts a ON a.id = e.account_id
-     LEFT JOIN payees p ON p.id = t.payee_id
-     WHERE t.date BETWEEN ? AND ?
-     ORDER BY t.date, t.id, e.line_no`,
-    [from, to]
-  );
-  return toCsv([
-    [
-      'Date', 'Reference', 'Type', 'Status', 'Payee', 'Description', 'Account code', 'Account', 'Line memo',
-      `Debit (${base})`, `Credit (${base})`, 'Currency', 'Amount (currency)', 'Rate', 'Cleared',
-    ],
-    ...rows.map((r) => [
-      r.date, r.reference, r.kind, r.status, r.payee, r.description, r.code, r.account, r.memo,
-      r.debit ? toDecimalString(r.debit, base) : '',
-      r.credit ? toDecimalString(r.credit, base) : '',
-      r.currency, toDecimalString(r.fx_amount, r.currency), r.fx_rate, r.cleared,
-    ]),
-  ]);
-}

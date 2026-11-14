@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { bankBrand, SG_BANKS } from '../../domain/banks';
 import { createBank, getBank, removeBank, UNKNOWN_BANK_NAME, updateBank } from '../../db/banks';
 import { useDb, useMutation } from '../../hooks/useLedger';
-import { BankLogo } from '../../components/mm/AccountIcon';
 import { DangerButton, FooterBar, PrimaryButton, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { BankLogo } from '../../components/accounts/AccountIcon';
+import { LogoTile } from '../../components/sheets/BankSheets';
 
 /** Add or edit a bank: pick it from the Singapore banks (its logo) or type another name. Params: id (edit). */
 export default function EditBank() {
@@ -72,18 +73,7 @@ export default function EditBank() {
           {[...SG_BANKS.map((b) => ({ key: b.key as string | null, label: b.name })), { key: null, label: 'Other' }].map((b) => {
             const on = b.key === logo;
             return (
-              <Pressable
-                key={b.key ?? 'other'}
-                onPress={() => choose(b.key)}
-                className="w-1/3 items-center border-b border-r border-hairline px-1 py-3 active:bg-surface-2"
-                style={on ? { backgroundColor: `${colors.brand}12` } : undefined}
-                accessibilityState={{ selected: on }}
-              >
-                <BankLogo logo={b.key} size={34} />
-                <Text numberOfLines={1} className="mt-1 text-[13px] text-ink">
-                  {b.label}
-                </Text>
-              </Pressable>
+              <LogoTile key={b.key ?? 'other'} logo={b.key} label={b.label} on={on} onPress={() => choose(b.key)} />
             );
           })}
         </View>

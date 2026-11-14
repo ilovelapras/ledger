@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { displayDateTime } from '../../domain/dates';
-import { Ionicons } from '@expo/vector-icons';
 import { useGoogleConnect } from '../../hooks/useGoogleConnect';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
 import { isGoogleConfigured, signOutOfGoogle } from '../../services/googleAuth';
@@ -50,16 +49,18 @@ export default function StorageSettings() {
     <ScrollView className="flex-1" style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
       <SectionLabel>Where your data is stored</SectionLabel>
       <View className="bg-surface">
-        <Option
+        <ListItem
           icon="phone-portrait-outline"
-          title="On this device"
+          iconSize={22}
+          label="On this device"
           sub="Private to this device. Back up from More → Backup & restore."
           selected={!onDrive}
           onPress={() => (onDrive ? pick('device') : undefined)}
         />
-        <Option
+        <ListItem
           icon="logo-google"
-          title="Google Drive"
+          iconSize={22}
+          label="Google Drive"
           sub={onDrive ? `Synced to ${state.email ?? 'your Google account'}` : 'Syncs between your iPhone and Android phones.'}
           selected={onDrive}
           onPress={() => (onDrive || signingIn ? undefined : pick('gdrive'))}
@@ -97,18 +98,6 @@ export default function StorageSettings() {
   );
 }
 
-function Option({ icon, title, sub, selected, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} className="flex-row items-center border-b border-hairline px-4 py-3.5 active:bg-surface-2">
-      <Ionicons name={icon} size={22} color={colors.ink2} />
-      <View className="ml-3 flex-1">
-        <Text className="text-[15px] text-ink">{title}</Text>
-        <Text className="text-xs text-muted">{sub}</Text>
-      </View>
-      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.brand : colors.faint} />
-    </Pressable>
-  );
-}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (

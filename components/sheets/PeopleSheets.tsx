@@ -5,9 +5,9 @@ import { formatMoney, parseMoney, toDecimalString } from '../../domain/money';
 import { equalShare, myShare, type SplitShare } from '../../domain/split';
 import { addPerson, listPeople, type Person } from '../../db/people';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { BottomSheet } from './Sheets';
 import { EmptyText } from '../ui';
 import { colors } from '../ui/theme';
+import { BottomSheet } from './BottomSheet';
 
 /** "owes you $75" / "you owe $20" / "settled". */
 export function owesLabel(p: Pick<Person, 'balance' | 'currency'>): { text: string; color: string } {

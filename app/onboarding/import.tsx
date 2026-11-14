@@ -85,7 +85,7 @@ export default function ImportOptIn() {
         color={colors.brand}
         dimmed={on.size === 0}
       />
-      <Pressable onPress={() => void finish(false)} disabled={busy} className="h-11 items-center justify-center">
+      <Pressable onPress={() => void finish(false)} disabled={busy} className="min-h-[44px] items-center justify-center">
         <Text className="text-base font-medium" style={{ color: colors.muted }}>
           Not now
         </Text>

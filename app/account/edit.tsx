@@ -1,10 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Ionicons } from '@expo/vector-icons';
 import { bankBrand, investmentBrand, SG_INVESTMENTS } from '../../domain/banks';
 import { CURRENCIES, toDecimalString } from '../../domain/money';
 import { parseOpening } from '../../domain/accountForm';
@@ -25,45 +23,28 @@ import {
   type CurrencyInput,
 } from '../../db/moneyAccounts';
 import { ACCOUNT_GROUPS, BANK_LINKED_GROUPS, groupInfo, OPTIONAL_BANK_GROUPS, type AccountGroup } from '../../domain/accountGroups';
-import { displayDate, fromISO, today, toISO } from '../../domain/dates';
+import { today } from '../../domain/dates';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { BankSheet, BrandSheet, ChoiceSheet } from '../../components/mm/Sheets';
-import { BankLogo } from '../../components/mm/AccountIcon';
-import { PickerField } from '../../components/mm/PickerField';
-import { PromptModal } from '../../components/mm/PromptModal';
-import { Chevron, DangerButton, FooterBar, FormRow, PrimaryButton, SectionLabel, Toggle } from '../../components/ui';
+import { DangerButton, FooterBar, PrimaryButton, SectionLabel, Toggle } from '../../components/ui';
+import {
+  AccountPick,
+  accountSchema,
+  BalanceFields,
+  BankAccountFields,
+  CardFields,
+  Field,
+  InvestmentFields,
+  type AccountValues,
+  type CurrencyRow,
+} from '../../components/accounts/AccountFields';
 import { colors } from '../../components/ui/theme';
-
-const day = z
-  .string()
-  .regex(/^(|[1-9]|[12]\d|3[01])$/, 'Enter a day from 1 to 31');
-
-const schema = z.object({
-  grp: z.string(),
-  name: z.string().trim().min(1, 'Enter a name').max(60),
-  icon: z.string().max(8),
-  currency: z.string().length(3),
-  initial: z.string().refine((s) => s.trim() === '' || /^-?[\d,]*\.?\d*$/.test(s.trim()), 'Enter a number'),
-  rate: z.string(),
-  includeInTotals: z.boolean(),
-  statementDay: day,
-  paymentDay: day,
-  paymentAccountId: z.number().nullable(),
-  maturityDate: z.string(),
-  brand: z.string(),
-  notes: z.string().max(500),
-});
-type Values = z.infer<typeof schema>;
+import { BankSheet, BrandSheet } from '../../components/sheets/BankSheets';
+import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
+import { BankLogo } from '../../components/accounts/AccountIcon';
+import { PromptModal } from '../../components/sheets/PromptModal';
 
 /** The bank chosen for a bank account: one already in the books, or one to create on save. */
 type BankChoice = { id: number | null; name: string; logo: string | null };
-
-/** One currency of a bank account as typed: initial balance and rate as text. */
-interface CurrencyRow {
-  currency: string;
-  initial: string;
-  rate: string;
-}
 
 /**
  * Params: id (edit), grp (preselected group for a new account), bankId (new bank account under that bank),
@@ -95,8 +76,8 @@ export default function EditAccount() {
     });
   });
 
-  const { control, handleSubmit, setValue, getValues } = useForm<Values>({
-    resolver: zodResolver(schema),
+  const { control, handleSubmit, setValue, getValues } = useForm<AccountValues>({
+    resolver: zodResolver(accountSchema),
     defaultValues: {
       grp: startGrp,
       name: existing?.name ?? '',
@@ -113,7 +94,7 @@ export default function EditAccount() {
       notes: existing?.notes ?? '',
     },
   });
-  const v = useWatch({ control }) as Values;
+  const v = useWatch({ control }) as AccountValues;
   const group = groupInfo(v.grp);
   const isBank = isBankGroup(v.grp);
   const isCard = groupInfo(v.grp).hasStatement;
@@ -121,7 +102,6 @@ export default function EditAccount() {
   const needsBank = BANK_LINKED_GROUPS.includes(v.grp);
   const isInvestment = groupInfo(v.grp).hasMaturity;
   const mayLinkBank = OPTIONAL_BANK_GROUPS.includes(v.grp);
-  const foreign = v.currency !== baseCurrency;
   const linked = payFrom.find((a) => a.id === v.paymentAccountId);
   // An existing account keeps its kind: a bank account (with currencies) or a single-currency account.
   const groupChoices = existing ? ACCOUNT_GROUPS.filter((g) => isBankGroup(g.key) === bankAccountEdit) : ACCOUNT_GROUPS;
@@ -167,7 +147,7 @@ export default function EditAccount() {
     if (ok) router.back();
   });
 
-  const saveBankAccount = (vals: Values) => {
+  const saveBankAccount = (vals: AccountValues) => {
     if (!bank) return Alert.alert('Bank', 'Choose the bank this account is with.');
     if (currencies.length === 0) return Alert.alert('Currencies', 'Add at least one currency.');
     const list: CurrencyInput[] = [];
@@ -214,15 +194,9 @@ export default function EditAccount() {
     <View className="flex-1 bg-surface">
       <Stack.Screen options={{ title: existing ? 'Edit account' : 'Add account' }} />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ paddingBottom: 32 }}>
-        <Pick label="Group" value={`${group.icon} ${group.label}`} onPress={() => setSheet('group')} />
+        <AccountPick label="Group" value={`${group.icon} ${group.label}`} onPress={() => setSheet('group')} />
         {isBank ? (
-          <Pressable onPress={() => setSheet('bank')} className="active:bg-surface-2">
-            <Field label="Bank">
-              {bank ? <BankLogo logo={bank.logo} size={24} /> : null}
-              <Text className={`ml-2 text-base ${bank ? 'text-ink' : 'text-muted'}`}>{bank?.name ?? 'Choose'}</Text>
-              <Chevron style={{ marginLeft: 6 }} />
-            </Field>
-          </Pressable>
+          <AccountPick label="Bank" value={bank?.name} leading={bank ? <BankLogo logo={bank.logo} size={24} /> : null} onPress={() => setSheet('bank')} />
         ) : null}
         <Field label="Name">
           <Controller
@@ -240,13 +214,13 @@ export default function EditAccount() {
           />
         </Field>
         {isInvestment ? (
-          <Pressable onPress={() => setSheet('platform')} className="active:bg-surface-2">
-            <Field label="Platform">
-              {v.brand ? <BankLogo logo={v.brand} size={24} /> : null}
-              <Text className={`ml-2 text-base ${v.brand ? 'text-ink' : 'text-muted'}`}>{investmentBrand(v.brand)?.name ?? 'None'}</Text>
-              <Chevron style={{ marginLeft: 6 }} />
-            </Field>
-          </Pressable>
+          <AccountPick
+            label="Platform"
+            value={investmentBrand(v.brand)?.name}
+            placeholder="None"
+            leading={v.brand ? <BankLogo logo={v.brand} size={24} /> : null}
+            onPress={() => setSheet('platform')}
+          />
         ) : null}
         {isBank || (isInvestment && v.brand) ? null : (
           <Field label="Icon">
@@ -261,148 +235,47 @@ export default function EditAccount() {
         )}
 
         {isBank ? (
-          <>
-            <SectionLabel>Currencies · initial balance</SectionLabel>
-            {currencies.map((c, i) => (
-              <View key={c.currency} className="border-b border-hairline">
-                <View className="min-h-[52px] flex-row items-center px-4">
-                  <Text className="w-14 text-base font-semibold text-ink">{c.currency}</Text>
-                  <TextInput
-                    value={c.initial}
-                    onChangeText={(t) => setCurrencyRow(i, { initial: t })}
-                    placeholder="0.00"
-                    placeholderTextColor={colors.faint}
-                    keyboardType="numbers-and-punctuation"
-                    className="flex-1 text-right text-base text-ink"
-                    accessibilityLabel={`${c.currency} initial balance`}
-                  />
-                  <Pressable
-                    onPress={() => setCurrencies((cur) => cur.filter((_, k) => k !== i))}
-                    disabled={currencies.length === 1}
-                    hitSlop={8}
-                    className="ml-3"
-                    style={{ opacity: currencies.length === 1 ? 0.3 : 1 }}
-                    accessibilityLabel={`Remove ${c.currency}`}
-                  >
-                    <Ionicons name="remove-circle-outline" size={22} color={colors.expense} />
-                  </Pressable>
-                </View>
-                {c.currency !== baseCurrency ? (
-                  <View className="-mt-2 flex-row items-center justify-end px-4 pb-2">
-                    <Text className="mr-2 text-xs text-muted">{`1 ${c.currency} = ? ${baseCurrency}`}</Text>
-                    <TextInput
-                      value={c.rate}
-                      onChangeText={(t) => setCurrencyRow(i, { rate: t })}
-                      keyboardType="decimal-pad"
-                      placeholder="1.35"
-                      placeholderTextColor={colors.faint}
-                      className="w-24 text-right text-base text-ink"
-                      accessibilityLabel={`${c.currency} rate`}
-                    />
-                    <View style={{ width: 34 }} />
-                  </View>
-                ) : null}
-              </View>
-            ))}
-            <Pressable onPress={() => setSheet('addCurrency')} className="flex-row items-center px-4 py-3 active:bg-surface-2">
-              <Ionicons name="add-circle-outline" size={20} color={colors.brand} />
-              <Text className="ml-2 text-base" style={{ color: colors.brand }}>
-                Add currency
-              </Text>
-            </Pressable>
-            {currencies.length > 1 ? (
-              <Text className="px-4 text-xs text-muted">{`${currencies[0].currency} is the main currency (cards linked to this account use it by default).`}</Text>
-            ) : null}
-          </>
+          <BankAccountFields
+            currencies={currencies}
+            baseCurrency={baseCurrency}
+            onChange={setCurrencyRow}
+            onRemove={(i) => setCurrencies((cur) => cur.filter((_, k) => k !== i))}
+            onAdd={() => setSheet('addCurrency')}
+          />
         ) : isDebit ? (
           <Text className="px-4 pt-3 text-xs text-muted">A debit card has no balance of its own: it shows its bank account's balance, and spending with it comes out of that account.</Text>
         ) : (
-          <>
-            <Pick
-              label="Currency"
-              value={v.currency}
-              onPress={() => (used ? Alert.alert('Currency', "Currency can't change once the account has transactions.") : setSheet('currency'))}
-            />
-            <Field
-              label={
-                group.type === 'liability'
-                  ? 'Amount owed'
-                  : isInvestment
-                    ? 'Initial balance / Principal amount'
-                    : groupInfo(v.grp).isPerson
-                      ? 'Already owes you (− if you owe)'
-                      : 'Initial balance'
-              }
-            >
-              <Controller
-                control={control}
-                name="initial"
-                render={({ field, fieldState }) => (
-                  <TextInput
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    placeholder={fieldState.error?.message ?? '0.00'}
-                    placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
-                    keyboardType="numbers-and-punctuation"
-                    className="flex-1 text-right text-base text-ink"
-                  />
-                )}
-              />
-              <Text className="ml-2 text-sm text-muted">{v.currency}</Text>
-            </Field>
-            {foreign ? (
-              <Field label="Rate">
-                <Text className="mr-2 text-xs text-muted">{`1 ${v.currency} = ? ${baseCurrency}`}</Text>
-                <Controller
-                  control={control}
-                  name="rate"
-                  render={({ field }) => (
-                    <TextInput value={field.value} onChangeText={field.onChange} keyboardType="decimal-pad" placeholder="1.35" className="w-24 text-right text-base text-ink" />
-                  )}
-                />
-              </Field>
-            ) : null}
-          </>
+          <BalanceFields
+            control={control}
+            currency={v.currency}
+            baseCurrency={baseCurrency}
+            balanceLabel={
+              group.type === 'liability'
+                ? 'Amount owed'
+                : isInvestment
+                  ? 'Initial balance / Principal amount'
+                  : groupInfo(v.grp).isPerson
+                    ? 'Already owes you (− if you owe)'
+                    : 'Initial balance'
+            }
+            onCurrency={() => (used ? Alert.alert('Currency', "Currency can't change once the account has transactions.") : setSheet('currency'))}
+          />
         )}
 
-        {isCard ? (
-          <>
-            <SectionLabel>Credit card</SectionLabel>
-            <DayField control={control} name="statementDay" label="Statement day" />
-            <DayField control={control} name="paymentDay" label="Payment due day" />
-          </>
-        ) : null}
+        {isCard ? <CardFields control={control} /> : null}
         {needsBank ? (
           <>
             {isCard ? null : <SectionLabel>{isDebit ? 'Debit card' : 'Loan'}</SectionLabel>}
-            <Pick label="Bank account" value={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : 'Choose'} onPress={() => setSheet('payfrom')} />
+            <AccountPick label="Bank account" value={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : null} onPress={() => setSheet('payfrom')} />
           </>
         ) : null}
         {isInvestment ? (
-          <>
-            <SectionLabel>Investment (optional)</SectionLabel>
-            <Pick label="Bank account" value={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : 'None'} onPress={() => setSheet('payfrom')} />
-            <Field label="Maturity date">
-              {v.maturityDate || Platform.OS === 'android' ? (
-                <PickerField
-                  mode="date"
-                  value={v.maturityDate ? fromISO(v.maturityDate) : new Date()}
-                  label={v.maturityDate ? displayDate(v.maturityDate) : 'Set date'}
-                  onChange={(d) => setValue('maturityDate', toISO(d))}
-                />
-              ) : (
-                // iOS and web pickers always show a date, so an empty one would look set: start from today on tap.
-                <Pressable onPress={() => setValue('maturityDate', toISO(new Date()))} hitSlop={6}>
-                  <Text className="text-base text-ink">Set date</Text>
-                </Pressable>
-              )}
-              {v.maturityDate ? (
-                <Pressable onPress={() => setValue('maturityDate', '')} hitSlop={8} className="ml-3" accessibilityLabel="Clear maturity date">
-                  <Ionicons name="close-circle" size={18} color={colors.faint} />
-                </Pressable>
-              ) : null}
-            </Field>
-          </>
+          <InvestmentFields
+            bankLabel={linked ? bankAccountLabel(linked.name, linked.bank_id, db) : null}
+            onPickBank={() => setSheet('payfrom')}
+            maturityDate={v.maturityDate}
+            onMaturity={(iso) => setValue('maturityDate', iso)}
+          />
         ) : null}
 
         <Field label="Include in totals">
@@ -536,49 +409,4 @@ export default function EditAccount() {
 function bankAccountLabel(name: string, bankId: number | null, db: Db): string {
   const b = bankId != null ? getBank(db, bankId) : null;
   return b ? `${b.name} · ${name}` : name;
-}
-
-/** A form row with the wider label this screen needs ("Include in totals", "Initial balance / Principal amount"). */
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <FormRow label={label} labelClassName="w-36">
-      {children}
-    </FormRow>
-  );
-}
-
-function Pick({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} className="active:bg-surface-2">
-      <Field label={label}>
-        <Text numberOfLines={1} className="flex-shrink text-base text-ink">
-          {value}
-        </Text>
-        <Chevron style={{ marginLeft: 6 }} />
-      </Field>
-    </Pressable>
-  );
-}
-
-function DayField({ control, name, label }: { control: ReturnType<typeof useForm<Values>>['control']; name: 'statementDay' | 'paymentDay'; label: string }) {
-  return (
-    <Field label={label}>
-      <Controller
-        control={control}
-        name={name}
-        render={({ field, fieldState }) => (
-          <TextInput
-            value={field.value}
-            onChangeText={field.onChange}
-            keyboardType="number-pad"
-            maxLength={2}
-            placeholder={fieldState.error ? '1–31' : '—'}
-            placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
-            className="w-16 text-right text-base text-ink"
-          />
-        )}
-      />
-      <Text className="ml-2 text-sm text-muted">of the month</Text>
-    </Field>
-  );
 }

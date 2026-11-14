@@ -8,9 +8,8 @@ import { type Period } from '../../domain/periods';
 import { getBudgetSummary } from '../../db/budgets';
 import { spendingByAccount, transactionsCsv, type ScopeFilter } from '../../db/stats';
 import { useDb, useLedgerQuery, useSettings } from '../../hooks/useLedger';
-import { Amount } from '../mm/Common';
 import { shareTextFile } from '../../services/share';
-import { Chevron, colors } from '../ui';
+import { Amount, Card, CardRow, colors } from '../ui';
 
 export function SummaryView({ period, income, expense, scope }: { period: Period; income: number; expense: number; scope: ScopeFilter }) {
   const db = useDb();
@@ -28,9 +27,9 @@ export function SummaryView({ period, income, expense, scope }: { period: Period
     <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
       <Card title="Accounts">
         <Line label="Income" value={income} currency={baseCurrency} tone="income" />
-        <Line label="Expenses" value={expense} currency={baseCurrency} tone="expense" />
+        <Line label="Expenses" value={expense} currency={baseCurrency} tone="expense" out />
         {data.byAccount.map((a) => (
-          <Line key={a.id} label={`  Exp. (${a.name})`} value={a.amount} currency={baseCurrency} />
+          <Line key={a.id} label={`  Exp. (${a.name})`} value={a.amount} currency={baseCurrency} out />
         ))}
       </Card>
       <Card title="Budget" onPress={() => router.push('/settings/budgets')}>
@@ -64,23 +63,11 @@ export function SummaryView({ period, income, expense, scope }: { period: Period
   );
 }
 
-function Card({ title, children, onPress }: { title: string; children: React.ReactNode; onPress?: () => void }) {
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} className="mx-3 mt-3 rounded-xl bg-surface p-4">
-      <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-base font-semibold text-ink">{title}</Text>
-        {onPress ? <Chevron /> : null}
-      </View>
-      {children}
-    </Pressable>
-  );
-}
 
-function Line({ label, value, currency, tone }: { label: string; value: number; currency: string; tone?: 'income' | 'expense' }) {
+function Line({ label, value, currency, tone, out }: { label: string; value: number; currency: string; tone?: 'income' | 'expense'; out?: boolean }) {
   return (
-    <View className="flex-row justify-between py-1" accessible>
-      <Text className="text-sm text-ink-2">{label}</Text>
-      <Amount value={value} currency={currency} tone={tone ?? 'neutral'} className="text-sm" />
-    </View>
+    <CardRow label={label}>
+      <Amount value={value} currency={currency} tone={tone ?? 'neutral'} out={out} className="text-sm" />
+    </CardRow>
   );
 }

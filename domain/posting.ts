@@ -211,11 +211,6 @@ export function buildOpeningBalance(o: OpeningInput): EntryInput[] {
   ];
 }
 
-/** Mirror image of a transaction's lines. */
-export function buildReversal(entries: EntryInput[]): EntryInput[] {
-  return entries.map((e) => ({ ...e, debit: e.credit, credit: e.debit }));
-}
-
 export function totals(entries: Pick<EntryInput, 'debit' | 'credit'>[]) {
   let debit = 0;
   let credit = 0;

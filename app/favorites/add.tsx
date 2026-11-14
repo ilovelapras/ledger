@@ -5,9 +5,9 @@ import { format, parseISO } from 'date-fns';
 import { setStarred } from '../../db/favorites';
 import { listTxRows } from '../../db/stats';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { TxListItem } from '../../components/mm/Common';
 import { EmptyText } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { TxListItem } from '../../components/transactions/TxListItem';
 
 /** Favourites → +: pick past transactions to star (newest first, searchable); tap again to unstar. */
 export default function AddFavorites() {

@@ -37,7 +37,7 @@ export default function RepeatSettings() {
             <View className="flex-row items-center justify-between">
               <Text className={`text-[15px] ${r.active ? 'text-ink' : 'text-muted'}`}>{title}</Text>
               <Text className="text-[15px]" style={{ color: r.kind === 'receipt' ? colors.income : r.kind === 'payment' ? colors.expense : colors.transfer }}>
-                {r.amount}
+                {r.kind === 'payment' && r.amount ? `-${r.amount}` : r.amount}
               </Text>
             </View>
             <Text className="mt-0.5 text-xs text-muted">

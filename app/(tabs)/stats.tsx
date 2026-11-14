@@ -9,11 +9,12 @@ import { periodContaining, shiftPeriod, type PeriodKind } from '../../domain/per
 import { getBudgetSummary } from '../../db/budgets';
 import { categoryTotals, noteTotals, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
-import { Amount, PeriodHeader, ScopeChip, SubTabs } from '../../components/mm/Common';
-import { DonutChart, PercentBadge } from '../../components/mm/Charts';
-import { ChoiceSheet } from '../../components/mm/Sheets';
-import { Chevron, Chip, EmptyText } from '../../components/ui';
+import { Amount, Chevron, Chip, EmptyText, UnderlineTabs } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { PeriodHeader } from '../../components/period/PeriodHeader';
+import { ScopeChip } from '../../components/period/ScopeChip';
+import { DonutChart, PercentBadge } from '../../components/charts/Charts';
+import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
 
 type Tab = 'stats' | 'budget' | 'note';
 const KIND_LABEL: Record<PeriodKind, string> = { week: 'Weekly', month: 'Monthly', year: 'Annually' };
@@ -63,7 +64,7 @@ export default function Stats() {
         onShift={(n) => setAnchor(shiftPeriod(period, n, prefs).from)}
         right={<ScopeChip value={scope} onChange={setScope} />}
       />
-      <SubTabs
+      <UnderlineTabs
         tabs={[
           { value: 'stats', label: 'Stats' },
           { value: 'budget', label: 'Budget' },
@@ -74,28 +75,27 @@ export default function Stats() {
       />
 
       {tab !== 'budget' ? (
-        <View className="flex-row border-b border-line bg-surface">
-          {(['income', 'expense'] as const).map((t) => {
+        <UnderlineTabs
+          value={type}
+          onChange={setType}
+          tabs={(['income', 'expense'] as const).map((t) => {
             const on = type === t;
             const color = t === 'income' ? colors.income : colors.expense;
-            return (
-              <Pressable
-                key={t}
-                onPress={() => setType(t)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${t === 'income' ? 'Income' : 'Expenses'} ${formatMoney(sumOf(data[t]), baseCurrency, { parens: false })}`}
-                className="flex-1 items-center py-2.5" style={{ borderBottomWidth: 2, borderColor: on ? color : 'transparent' }}>
+            return {
+              value: t,
+              color,
+              accessibilityLabel: `${t === 'income' ? 'Income' : 'Expenses'} ${formatMoney(sumOf(data[t]), baseCurrency, { parens: false })}`,
+              label: (
                 <Text className="text-sm" style={{ color: on ? color : colors.muted }}>
                   {`${t === 'income' ? 'Income' : 'Exp.'}  `}
                   <Text className="font-semibold">
-                    <Amount value={sumOf(data[t])} currency={baseCurrency} tone={on ? t : 'neutral'} />
+                    <Amount value={sumOf(data[t])} currency={baseCurrency} tone={on ? t : 'neutral'} out={t === 'expense'} />
                   </Text>
                 </Text>
-              </Pressable>
-            );
+              ),
+            };
           })}
-        </View>
+        />
       ) : null}
 
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>

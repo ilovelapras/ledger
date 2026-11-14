@@ -6,8 +6,9 @@ import { formatMoney, parseMoney, toDecimalString } from '../../domain/money';
 import { budgetFor, clearMonthOverride, listBudgets, setBudget } from '../../db/budgets';
 import { listCategories } from '../../db/categories';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { PromptModal } from '../../components/mm/PromptModal';
 import { colors } from '../../components/ui/theme';
+import { PromptModal } from '../../components/sheets/PromptModal';
+import { Segmented } from '../../components/ui';
 
 /** Monthly budget per main expense category: an every-month default, optionally overridden for one month. */
 export default function BudgetSettings() {
@@ -42,27 +43,23 @@ export default function BudgetSettings() {
 
   return (
     <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
-      <View className="flex-row bg-surface p-2">
-        {(['default', 'month'] as const).map((s) => (
-          <Pressable
-            key={s}
-            onPress={() => setScope(s)}
-            className="flex-1 items-center rounded-md py-2"
-            style={{ backgroundColor: scope === s ? colors.brandSoft : 'transparent' }}
-          >
-            <Text className="text-sm font-medium" style={{ color: scope === s ? colors.brand : colors.muted }}>
-              {s === 'default' ? 'Every month' : 'One month only'}
-            </Text>
-          </Pressable>
-        ))}
+      <View className="bg-surface p-2">
+        <Segmented
+          options={[
+            { value: 'default', label: 'Every month' },
+            { value: 'month', label: 'One month only' },
+          ]}
+          value={scope}
+          onChange={setScope}
+        />
       </View>
       {scope === 'month' ? (
         <View className="flex-row items-center justify-center gap-6 border-t border-hairline bg-surface py-2">
-          <Pressable onPress={() => setMonth(format(addMonths(parseISO(`${month}-01`), -1), 'yyyy-MM'))} hitSlop={10}>
+          <Pressable onPress={() => setMonth(format(addMonths(parseISO(`${month}-01`), -1), 'yyyy-MM'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous month">
             <Ionicons name="chevron-back" size={20} color={colors.ink} />
           </Pressable>
           <Text className="text-base font-semibold text-ink">{format(parseISO(`${month}-01`), 'MMM yyyy')}</Text>
-          <Pressable onPress={() => setMonth(format(addMonths(parseISO(`${month}-01`), 1), 'yyyy-MM'))} hitSlop={10}>
+          <Pressable onPress={() => setMonth(format(addMonths(parseISO(`${month}-01`), 1), 'yyyy-MM'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Next month">
             <Ionicons name="chevron-forward" size={20} color={colors.ink} />
           </Pressable>
         </View>

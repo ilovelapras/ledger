@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, SectionList, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,11 +24,12 @@ import {
 } from '../../db/imports';
 import { pickedAccountId } from '../../db/moneyAccounts';
 import { useDb, useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { BankLogo } from '../../components/mm/AccountIcon';
-import { ScopeTag } from '../../components/mm/Common';
-import { AccountSheet, CategorySheet, ChoiceSheet } from '../../components/mm/Sheets';
-import { HeaderAction, SectionLabel, showToast } from '../../components/ui';
+import { Chip, EmptyState, HeaderAction, outText, ScopeTag, SectionLabel, showToast } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { BankLogo } from '../../components/accounts/AccountIcon';
+import { AccountSheet } from '../../components/sheets/AccountSheet';
+import { CategorySheet } from '../../components/sheets/CategorySheet';
+import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
 
 const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
 
@@ -112,6 +113,99 @@ export default function ImportInbox() {
 
   const current = sheet ? items.find((it) => it.id === sheet.id) : undefined;
 
+  /** A transaction found in a bank message: tick, logo, note and date, the choices as chips, amount, ×. */
+  const reviewRow = (it: InboxItem) => {
+    const c = choice(it);
+    const reason = reasons.get(it.id) ?? null;
+    const on = !reason && !unticked.has(it.id);
+    const color = c.mode === 'transfer' ? colors.transfer : it.direction === 'out' ? colors.expense : colors.income;
+    return (
+      <View className="flex-row items-start border-b border-hairline bg-surface px-3 py-2.5">
+        <Pressable
+          onPress={() => (reason ? openInForm(it) : toggle(it.id))}
+          hitSlop={6}
+          className="mr-2 mt-1"
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: on, disabled: !!reason }}
+        >
+          <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.lineStrong} />
+        </Pressable>
+        <View className="mr-2 mt-0.5">
+          <BankLogo logo={it.bank} size={24} />
+        </View>
+        <View className="flex-1">
+          <Pressable onPress={() => openInForm(it)}>
+            <Text numberOfLines={1} className="text-[15px] text-ink">
+              {c.note || it.description || '(no description)'}
+            </Text>
+            <Text className="text-xs text-muted">
+              {`${format(parseISO(it.date), 'EEE d MMM')}${it.time ? ` ${it.time}` : ''}${it.account_hint ? ` · ••${it.account_hint}` : ''}`}
+            </Text>
+          </Pressable>
+          <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
+            <Chip menu label={MODE_LABEL[c.mode]} className="max-w-[180px]" onPress={() => setSheet({ id: it.id, kind: 'mode' })} />
+            {c.mode === 'transfer' ? (
+              <Chip
+                menu
+                label={name(c.otherAccountId) ?? (it.direction === 'out' ? 'To account?' : 'From account?')}
+                missing={c.otherAccountId == null}
+                className="max-w-[180px]"
+                onPress={() => setSheet({ id: it.id, kind: 'other' })}
+              />
+            ) : (
+              <Chip menu label={name(c.categoryId) ?? 'Category?'} missing={c.categoryId == null} className="max-w-[180px]" onPress={() => setSheet({ id: it.id, kind: 'category' })} />
+            )}
+            <Chip menu label={name(c.accountId) ?? 'Account?'} missing={c.accountId == null} className="max-w-[180px]" onPress={() => setSheet({ id: it.id, kind: 'account' })} />
+            {c.mode === 'payment' ? (
+              <Pressable onPress={() => edit(it.id, { scope: c.scope === 'household' ? 'personal' : 'household' })} hitSlop={4}>
+                <ScopeTag scope={c.scope} />
+              </Pressable>
+            ) : null}
+          </View>
+          {reason ? (
+            <Pressable onPress={() => openInForm(it)}>
+              <Text className="mt-1 text-xs" style={{ color: colors.brand }}>{`${reason} — tap to open`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View className="items-end">
+          <Text className="text-[15px]" style={{ color, fontVariant: ['tabular-nums'] }}>
+            {(it.direction === 'out' && c.mode !== 'transfer' ? outText : formatMoney)(it.amount, it.currency, { code: it.currency !== (accounts.get(c.accountId ?? -1)?.currency ?? it.currency) })}
+          </Text>
+          <Pressable onPress={() => dismiss([it])} hitSlop={8} className="mt-2 h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Dismiss">
+            <Ionicons name="close-circle-outline" size={20} color={colors.muted} />
+          </Pressable>
+        </View>
+      </View>
+    );
+  };
+
+  /** An item that looks like one already entered: View it, add it anyway, or link it ("Same"). */
+  const matchedRow = (it: InboxItem) => (
+    <View className="flex-row items-center border-b border-hairline bg-surface px-4 py-2.5">
+      <BankLogo logo={it.bank} size={22} />
+      <View className="mx-2 flex-1">
+        <Text numberOfLines={1} className="text-sm text-ink">
+          {it.suggestion.note || it.description}
+        </Text>
+        <Text className="text-xs text-muted">{`${format(parseISO(it.date), 'd MMM')} · ${formatMoney(it.amount, it.currency)}`}</Text>
+      </View>
+      <Pressable onPress={() => router.push(`/transaction/${it.matchId}`)} hitSlop={6} className="mr-3">
+        <Text className="text-xs text-muted underline">View</Text>
+      </Pressable>
+      <Pressable onPress={() => setKeepMatch((s) => new Set(s).add(it.id))} hitSlop={6} className="mr-3">
+        <Text className="text-xs font-medium" style={{ color: colors.muted }}>
+          Add anyway
+        </Text>
+      </Pressable>
+      <Pressable onPress={() => same(it)} hitSlop={6}>
+        <Text className="text-xs font-semibold" style={{ color: colors.brand }}>
+          Same
+        </Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
       <Stack.Screen
@@ -121,130 +215,48 @@ export default function ImportInbox() {
           ),
         }}
       />
-      <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-        {items.length === 0 ? (
-          <View className="items-center px-8 pt-16">
-            <Ionicons name="file-tray-outline" size={40} color={colors.muted} />
-            <Text className="mt-3 text-center text-base text-ink-2">Nothing to review</Text>
-            <Text className="mt-1 text-center text-sm text-muted">
-              Transactions from bank alerts, emails and statements appear here. You choose what gets added.
-            </Text>
-            <Pressable onPress={() => router.push('/import/setup')} className="mt-4 rounded-full px-4 py-2" style={{ backgroundColor: colors.brand }}>
-              <Text className="font-medium text-white">Set up importing</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {toReview.length ? (
-          <View className="mt-2">
-            <View className="flex-row items-center justify-between px-4 py-2">
+      <SectionList
+        sections={[
+          ...(toReview.length ? [{ key: 'review', data: toReview }] : []),
+          ...(matched.length ? [{ key: 'matched', data: matched }] : []),
+        ]}
+        keyExtractor={(it) => String(it.id)}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={{ paddingBottom: 120 }}
+        ListEmptyComponent={
+          <EmptyState
+            icon="file-tray-outline"
+            title="Nothing to review"
+            text="Transactions from bank alerts, emails and statements appear here. You choose what gets added."
+            action="Set up importing"
+            onAction={() => router.push('/import/setup')}
+          />
+        }
+        renderSectionHeader={({ section }) =>
+          section.key === 'review' ? (
+            <View className="mt-2 flex-row items-center justify-between px-4 py-2">
               <SectionLabel className="">{`To review · ${toReview.length}`}</SectionLabel>
               <Pressable
                 onPress={() => setUnticked(ticked.length ? new Set(toReview.map((it) => it.id)) : new Set())}
                 hitSlop={6}
+                accessibilityRole="button"
               >
                 <Text className="text-xs font-medium" style={{ color: colors.brand }}>
                   {ticked.length ? 'Select none' : 'Select all'}
                 </Text>
               </Pressable>
             </View>
-            {toReview.map((it) => {
-              const c = choice(it);
-              const reason = reasons.get(it.id) ?? null;
-              const on = !reason && !unticked.has(it.id);
-              const color = c.mode === 'transfer' ? colors.transfer : it.direction === 'out' ? colors.expense : colors.income;
-              return (
-                <View key={it.id} className="flex-row items-start border-b border-hairline bg-surface px-3 py-2.5">
-                  <Pressable
-                    onPress={() => (reason ? openInForm(it) : toggle(it.id))}
-                    hitSlop={6}
-                    className="mr-2 mt-1"
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on, disabled: !!reason }}
-                  >
-                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.lineStrong} />
-                  </Pressable>
-                  <View className="mr-2 mt-0.5">
-                    <BankLogo logo={it.bank} size={24} />
-                  </View>
-                  <View className="flex-1">
-                    <Pressable onPress={() => openInForm(it)}>
-                      <Text numberOfLines={1} className="text-[15px] text-ink">
-                        {c.note || it.description || '(no description)'}
-                      </Text>
-                      <Text className="text-xs text-muted">
-                        {`${format(parseISO(it.date), 'EEE d MMM')}${it.time ? ` ${it.time}` : ''}${it.account_hint ? ` · ••${it.account_hint}` : ''}`}
-                      </Text>
-                    </Pressable>
-                    <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
-                      <Chip label={MODE_LABEL[c.mode]} onPress={() => setSheet({ id: it.id, kind: 'mode' })} />
-                      {c.mode === 'transfer' ? (
-                        <Chip
-                          label={name(c.otherAccountId) ?? (it.direction === 'out' ? 'To account?' : 'From account?')}
-                          missing={c.otherAccountId == null}
-                          onPress={() => setSheet({ id: it.id, kind: 'other' })}
-                        />
-                      ) : (
-                        <Chip label={name(c.categoryId) ?? 'Category?'} missing={c.categoryId == null} onPress={() => setSheet({ id: it.id, kind: 'category' })} />
-                      )}
-                      <Chip label={name(c.accountId) ?? 'Account?'} missing={c.accountId == null} onPress={() => setSheet({ id: it.id, kind: 'account' })} />
-                      {c.mode === 'payment' ? (
-                        <Pressable onPress={() => edit(it.id, { scope: c.scope === 'household' ? 'personal' : 'household' })} hitSlop={4}>
-                          <ScopeTag scope={c.scope} />
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    {reason ? (
-                      <Pressable onPress={() => openInForm(it)}>
-                        <Text className="mt-1 text-xs" style={{ color: colors.brand }}>{`${reason} — tap to open`}</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  <View className="items-end">
-                    <Text className="text-[15px]" style={{ color, fontVariant: ['tabular-nums'] }}>
-                      {formatMoney(it.amount, it.currency, { code: it.currency !== (accounts.get(c.accountId ?? -1)?.currency ?? it.currency) })}
-                    </Text>
-                    <Pressable onPress={() => dismiss([it])} hitSlop={8} className="mt-2 h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Dismiss">
-                      <Ionicons name="close-circle-outline" size={20} color={colors.muted} />
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
-
-        {matched.length ? (
-          <View className="mt-4">
-            <SectionLabel className="px-4 py-2">{`Already in your books? · ${matched.length}`}</SectionLabel>
-            {matched.map((it) => (
-              <View key={it.id} className="flex-row items-center border-b border-hairline bg-surface px-4 py-2.5">
-                <BankLogo logo={it.bank} size={22} />
-                <View className="mx-2 flex-1">
-                  <Text numberOfLines={1} className="text-sm text-ink">
-                    {it.suggestion.note || it.description}
-                  </Text>
-                  <Text className="text-xs text-muted">{`${format(parseISO(it.date), 'd MMM')} · ${formatMoney(it.amount, it.currency)}`}</Text>
-                </View>
-                <Pressable onPress={() => router.push(`/transaction/${it.matchId}`)} hitSlop={6} className="mr-3">
-                  <Text className="text-xs text-muted underline">View</Text>
-                </Pressable>
-                <Pressable onPress={() => setKeepMatch((s) => new Set(s).add(it.id))} hitSlop={6} className="mr-3">
-                  <Text className="text-xs font-medium" style={{ color: colors.muted }}>
-                    Add anyway
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => same(it)} hitSlop={6}>
-                  <Text className="text-xs font-semibold" style={{ color: colors.brand }}>
-                    Same
-                  </Text>
-                </Pressable>
-              </View>
-            ))}
+          ) : (
+            <SectionLabel className="mt-4 px-4 py-2">{`Already in your books? · ${matched.length}`}</SectionLabel>
+          )
+        }
+        renderSectionFooter={({ section }) =>
+          section.key === 'matched' ? (
             <Text className="px-4 pt-2 text-xs text-muted">"Same" links it to the transaction you already entered, so it isn't counted twice.</Text>
-          </View>
-        ) : null}
-      </ScrollView>
+          ) : null
+        }
+        renderItem={({ item, section }) => (section.key === 'review' ? reviewRow(item) : matchedRow(item))}
+      />
 
       {toReview.length ? (
         <View className="absolute bottom-0 left-0 right-0 flex-row border-t border-line bg-surface px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
@@ -307,22 +319,5 @@ export default function ImportInbox() {
         }}
       />
     </View>
-  );
-}
-
-function Chip({ label, onPress, missing }: { label: string; onPress: () => void; missing?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={missing ? `${label.replace(/\?$/, '')}: choose` : `${label}: change`}
-      className="min-h-[36px] max-w-[180px] justify-center rounded-md border px-2.5 py-1.5"
-      style={{ borderColor: missing ? colors.brand : colors.line, backgroundColor: missing ? colors.brandSoft : colors.surface2 }}
-    >
-      <Text numberOfLines={1} className="text-xs" style={{ color: missing ? colors.brand : colors.ink2 }}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }

@@ -32,7 +32,7 @@ export function HeaderAction({
     <Pressable
       onPress={onPress}
       hitSlop={6}
-      className="h-11 min-w-[40px] items-center justify-center px-2 active:opacity-60"
+      className="min-h-[44px] min-w-[40px] items-center justify-center px-2 active:opacity-60"
       accessibilityRole="button"
       accessibilityLabel={label ?? text}
     >

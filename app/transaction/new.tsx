@@ -8,9 +8,9 @@ import type { IncomeKind } from '../../domain/split';
 import { formMode, getImportItem, importFormValues, markAdded, suggest, type ImportChoice, type ImportMode } from '../../db/imports';
 import { getTransaction } from '../../db/transactions';
 import { useDb, useMutation } from '../../hooks/useLedger';
-import { EntryForm } from '../../components/mm/EntryForm';
 import { newEntryValues } from '../../domain/entryValues';
 import { transactionEntryValues } from '../../db/entryForm';
+import { EntryForm } from '../../components/entry/EntryForm';
 
 /**
  * Params:

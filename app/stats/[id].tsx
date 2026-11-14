@@ -9,10 +9,10 @@ import { periodContaining, shiftPeriod } from '../../domain/periods';
 import { getAccount } from '../../db/accounts';
 import { categoryTotals, listTxRows, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
-import { Amount, TxListItem } from '../../components/mm/Common';
-import { BarChart, compact, PercentBadge } from '../../components/mm/Charts';
-import { EmptyText, SectionLabel } from '../../components/ui';
+import { Amount, EmptyText, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { TxListItem } from '../../components/transactions/TxListItem';
+import { BarChart, compact, PercentBadge } from '../../components/charts/Charts';
 
 /** Category drill-down: subcategories, 6-month trend, transactions. */
 export default function CategoryStats() {
@@ -71,7 +71,7 @@ export default function CategoryStats() {
       <Stack.Screen options={{ title: `${data.cat ? `${data.cat.icon ?? ''} ${data.cat.name}` : 'Category'}${scope === 'all' ? '' : scope === 'household' ? ' · Household' : ' · Personal'}` }} />
       <View className="bg-surface px-4 py-3">
         <Text className="text-xs text-muted">{`${displayDate(p.from)} – ${displayDate(p.to)}`}</Text>
-        <Amount value={total} currency={baseCurrency} tone={type} className="mt-1 text-2xl font-bold" />
+        <Amount value={total} currency={baseCurrency} tone={type} out={type === 'expense'} className="mt-1 text-2xl font-bold" />
       </View>
 
       {data.subs.length > 1 || (data.subs.length === 1 && data.subs[0].id !== id) ? (

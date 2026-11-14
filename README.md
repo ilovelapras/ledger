@@ -27,7 +27,7 @@ This is a private, personal project. It is not published to an app store.
 - Banks with logos; one bank account can hold several currencies
 - Cards, loans and investments listed under the bank account they belong to
 - Credit-card statement cycle, amount payable, due date, and a Pay screen
-- Assets, liabilities and net total
+- Assets, liabilities and net worth, with a 12-month net-worth chart
 
 **Reports**
 - Daily, calendar, weekly, monthly and summary views
@@ -113,8 +113,8 @@ Alongside these:
 
 ```
 app/          Screens (tabs: Trans., Stats, Accounts, More; then stack screens)
-components/   Shared UI (components/ui: rows, buttons, labels, colour tokens; components/mm: entry form, keypad, sheets,
-              charts; components/transactions: the Trans. tab views)
+components/   UI: ui (shared rows, buttons, tabs, amounts, colour tokens), entry (the entry form and keypad),
+              sheets (bottom sheets), transactions (the Trans. tab views and list row), period, accounts, charts
 domain/       Business rules, pure TypeScript
 db/           SQLite repositories, schema, migrations, backup, sync snapshots
 hooks/        Data and sync hooks

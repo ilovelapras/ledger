@@ -9,9 +9,9 @@ import { formatMoney, formatShort } from '../../domain/money';
 import { calendarGrid, weekdayLabels, type Period } from '../../domain/periods';
 import { listTxRows, type DayTotals, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
-import { TxListItem } from '../mm/Common';
 import { colors } from '../ui';
 import { DayHeader } from './DayHeader';
+import { TxListItem } from './TxListItem';
 
 export function CalendarView({ period, days, scope }: { period: Period; days: DayTotals[]; scope: ScopeFilter }) {
   const prefs = usePeriodPrefs();
@@ -58,7 +58,7 @@ export function CalendarView({ period, days, scope }: { period: Period; days: Da
               >
                 <Text className={`text-xs ${d.date === t ? 'font-bold text-brand' : d.inPeriod ? 'text-ink-2' : 'text-faint'}`}>{format(parseISO(d.date), 'd')}</Text>
                 {tot?.income ? <Small value={tot.income} color={colors.income} currency={baseCurrency} /> : null}
-                {tot?.expense ? <Small value={tot.expense} color={colors.expense} currency={baseCurrency} /> : null}
+                {tot?.expense ? <Small value={-tot.expense} color={colors.expense} currency={baseCurrency} /> : null}
               </Pressable>
             );
           })}

@@ -9,10 +9,10 @@ import { getAccount } from '../../db/accounts';
 import { getCardStatus, postingAccount } from '../../db/moneyAccounts';
 import { categoryLabel, listTxRows } from '../../db/stats';
 import { useDb } from '../../hooks/useLedger';
-import { EntryForm } from '../../components/mm/EntryForm';
 import { newEntryValues } from '../../domain/entryValues';
 
 import { colors } from '../../components/ui/theme';
+import { EntryForm } from '../../components/entry/EntryForm';
 
 /**
  * Pay a credit card from the bank account it belongs to: a transfer (the spending was already recorded as expenses

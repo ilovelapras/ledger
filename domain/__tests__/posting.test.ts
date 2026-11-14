@@ -3,7 +3,6 @@ import {
   buildOpeningBalance,
   buildPayment,
   buildReceipt,
-  buildReversal,
   buildTransfer,
   PostingError,
   totals,
@@ -172,14 +171,5 @@ describe('journal, opening, reversal', () => {
   it('opening balance for a liability credits it', () => {
     const e = buildOpeningBalance({ baseCurrency: 'SGD', account: card, amount: 25000, openingEquity: obe });
     expect(e[0]).toMatchObject({ account_id: card.id, credit: 25000 });
-  });
-
-  it('reversal mirrors every line and nets to zero', () => {
-    const e = buildPayment({ baseCurrency: 'SGD', money: bank, lines: [{ account: groceries, amount: 999 }] });
-    const r = buildReversal(e);
-    expectBalanced(r);
-    const net = new Map<number, number>();
-    for (const x of [...e, ...r]) net.set(x.account_id, (net.get(x.account_id) ?? 0) + x.debit - x.credit);
-    expect([...net.values()].every((v) => v === 0)).toBe(true);
   });
 });

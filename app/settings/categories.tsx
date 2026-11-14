@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Account } from '../../domain/types';
 import { createCategory, listCategories, moveCategory, removeCategory, restoreCategory, updateCategory } from '../../db/categories';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { HeaderAction, Toggle } from '../../components/ui';
+import { EmojiGrid, HeaderAction, Toggle } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 interface Editing {
@@ -126,7 +126,10 @@ export default function CategorySettings() {
                   onSubmitEditing={save}
                 />
               </View>
-              <Text className="mt-2 text-xs text-muted">Tip: use the emoji keyboard for the icon.</Text>
+              {/* Tap an icon, or type any emoji in the box beside the name. */}
+              <View className="mt-3">
+                <EmojiGrid value={editing?.icon ?? ''} onPick={(icon) => editing && setEditing({ ...editing, icon })} height={176} />
+              </View>
               <View className="mt-4 flex-row justify-end gap-6">
                 <Pressable onPress={() => setEditing(null)} hitSlop={8}>
                   <Text className="text-base text-muted">Cancel</Text>

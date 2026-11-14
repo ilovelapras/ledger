@@ -106,6 +106,18 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       tab was blue; header buttons flush with the right edge on the web: new `HeaderAction` (`components/ui`) on every
       screen plus a right margin set once in each navigator; switches were the web's teal: new `Toggle`; "More → Backup"
       wording. 213 tests. Not tried: "Same" in the inbox (no alert matched), pull-to-refresh, Drive's "Last synced".
+- [x] Session 2026-11-15, the rest of the backlog (user's decisions in brackets): S3 [remove the four unused]:
+      `reverseTransaction` (+ `buildReversal`), `journalCsv`, `deleteAccount`, `ensurePayee` (`db/payees.ts`, the payee-category
+      path) and their tests removed. U11 [add a minus]: money that went out shows "-" as well as red (`Amount` `out`, `outText`).
+      U13 [build it]: Net worth › on the Accounts tab opens `app/net-worth.tsx` (12 month-ends, bars below zero in red, change
+      on the month before; `db/netWorth.ts` `netWorthOn`, 2 tests); the inbox is a `SectionList`. S5: `Segmented`,
+      `UnderlineTabs`, `PickRow`, `GridTile`, `TotalsBar` / `PeriodTotals`, `Card` / `CardRow`, `FloatingButton` / `Fab`,
+      `Amount`, `Tag` in `components/ui`; `Chip` gains `menu` + `missing` and `action`, `ListItem` a radio (`selected`). S6:
+      `components/mm/` split into `entry/`, `sheets/`, `period/`, `accounts/`, `charts/`, `transactions/TxListItem`, `ui/`.
+      S4.3 / S4.4: `EntryForm` 802 → 439 lines (parts in `components/entry/`), `account/edit.tsx` 584 → 412
+      (`components/accounts/AccountFields.tsx`). U3: text boxes with a fixed height now have a minimum one. U10: the unused
+      `EmojiGrid` is in the category editor. S8 + U8 parked [leave for the notification work]. 213 tests in 32 suites; `tsc`,
+      lint, web build pass; every changed screen looked at in the web build.
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
       receipt photo, Back up now → Files, keyboard + keypad bottom row
 

@@ -4,9 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { presetRange, today } from '../../domain/dates';
 import { countTransactions, transactionsCsv, type DateRange } from '../../db/stats';
 import { useDb, useLedgerQuery } from '../../hooks/useLedger';
-import { DateRangePicker, type RangeChoice } from '../../components/mm/DateRangePicker';
 import { shareTextFile } from '../../services/share';
 import { colors } from '../../components/ui/theme';
+import { DateRangePicker, type RangeChoice } from '../../components/period/DateRangePicker';
 
 /** Export to spreadsheet: pick a date range (like Money Manager), then share a CSV with one row per transaction. */
 export default function ExportSettings() {

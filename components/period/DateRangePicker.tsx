@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { RANGE_PRESETS, displayDate, fromISO, presetRange, toISO, type RangePreset } from '../../domain/dates';
 import type { DateRange } from '../../db/stats';
-import { PickerField } from './PickerField';
+import { PickerField } from '../ui';
 
 export type RangeChoice = RangePreset | 'custom';
 

@@ -3,7 +3,6 @@ import type { Account, AccountSubtype, AccountType } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { getSettings } from './settings';
 import { writeAudit } from './audit';
-import { SYSTEM_CODES } from './seed';
 
 export function listAccounts(db: Db, includeInactive = true): Account[] {
   return db.getAllSync<Account>(
@@ -67,10 +66,6 @@ function validate(db: Db, input: AccountInput, id?: number): void {
   }
 }
 
-function entryCount(db: Db, id: number): number {
-  return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM entries WHERE account_id = ?', [id])!.n;
-}
-
 export function createAccount(db: Db, input: AccountInput): number {
   validate(db, input);
   let id = 0;
@@ -97,18 +92,3 @@ export function createAccount(db: Db, input: AccountInput): number {
   return id;
 }
 
-/** Only unused accounts with no children can be deleted; otherwise deactivate. */
-export function deleteAccount(db: Db, id: number): void {
-  const before = getAccount(db, id);
-  if (!before) return;
-  if (entryCount(db, id) > 0) throw new LedgerError('This account has transactions. Deactivate it instead.');
-  const kids = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM accounts WHERE parent_id = ?', [id])!.n;
-  if (kids > 0) throw new LedgerError('Move or delete its sub-accounts first.');
-  if ((Object.values(SYSTEM_CODES) as string[]).includes(before.code))
-    throw new LedgerError('This account is used by the app and cannot be deleted.');
-  inTransaction(db, () => {
-    db.runSync('UPDATE payees SET default_account_id = NULL WHERE default_account_id = ?', [id]);
-    db.runSync('DELETE FROM accounts WHERE id = ?', [id]);
-    writeAudit(db, 'delete', 'account', id, before, null);
-  });
-}

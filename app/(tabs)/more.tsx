@@ -6,11 +6,11 @@ import { resetAll } from '../../db/backup';
 import { migrate } from '../../db/schema';
 import { hasEntries, setBaseCurrency, setSetting } from '../../db/settings';
 import { useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
-import { ChoiceSheet } from '../../components/mm/Sheets';
 import { checkForUpdate as fetchUpdate, restartApp, updatesEnabled, versionLabel } from '../../services/appUpdates';
 import { loadSyncState } from '../../services/syncState';
 import { ListItem, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
+import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
 
 export default function More() {
   const mutate = useMutation();
