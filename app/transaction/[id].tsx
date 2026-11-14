@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { KIND_LABELS } from '../../domain/accounting';
 import { displayDate } from '../../domain/dates';
 import { formatMoney } from '../../domain/money';
@@ -11,7 +10,7 @@ import { getTransaction, restoreTransaction, voidTransaction } from '../../db/tr
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { EntryForm } from '../../components/mm/EntryForm';
 import { transactionEntryValues } from '../../db/entryForm';
-import { showToast } from '../../components/ui';
+import { HeaderAction, showToast } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 export default function TransactionScreen() {
@@ -62,18 +61,23 @@ export default function TransactionScreen() {
       options={{
         title: values ? (values.mode === 'receipt' ? 'Income' : values.mode === 'payment' ? 'Expense' : 'Transfer') : KIND_LABELS[tx.kind],
         headerRight: () => (
-          <View className="flex-row items-center gap-5">
-            <Pressable onPress={toggleStar} hitSlop={10} accessibilityLabel={starred ? 'Remove from favourites' : 'Add to favourites'}>
-              <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? colors.star : colors.ink} />
-            </Pressable>
+          <View className="flex-row items-center">
+            <HeaderAction
+              onPress={toggleStar}
+              label={starred ? 'Remove from favourites' : 'Add to favourites'}
+              icon={starred ? 'star' : 'star-outline'}
+              size={22}
+              color={starred ? colors.star : colors.ink}
+            />
             {values ? (
-              <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { copy: String(txId) } })} hitSlop={10} accessibilityLabel="Copy">
-                <Ionicons name="copy-outline" size={21} color={colors.ink} />
-              </Pressable>
+              <HeaderAction
+                onPress={() => router.push({ pathname: '/transaction/new', params: { copy: String(txId) } })}
+                label="Copy"
+                icon="copy-outline"
+                size={21}
+              />
             ) : null}
-            <Pressable onPress={remove} hitSlop={10} accessibilityLabel="Delete">
-              <Ionicons name="trash-outline" size={21} color={colors.danger} />
-            </Pressable>
+            <HeaderAction onPress={remove} label="Delete" icon="trash-outline" size={21} color={colors.danger} />
           </View>
         ),
       }}

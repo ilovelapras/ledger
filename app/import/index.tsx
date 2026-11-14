@@ -27,7 +27,7 @@ import { useDb, useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { ScopeTag } from '../../components/mm/Common';
 import { AccountSheet, CategorySheet, ChoiceSheet } from '../../components/mm/Sheets';
-import { SectionLabel, showToast } from '../../components/ui';
+import { HeaderAction, SectionLabel, showToast } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
@@ -117,9 +117,7 @@ export default function ImportInbox() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={() => router.push('/import/setup')} hitSlop={10} className="px-2" accessibilityLabel="Import settings">
-              <Ionicons name="add-circle-outline" size={24} color={colors.ink} />
-            </Pressable>
+            <HeaderAction onPress={() => router.push('/import/setup')} label="Import settings" icon="add-circle-outline" />
           ),
         }}
       />

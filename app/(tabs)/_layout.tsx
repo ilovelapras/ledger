@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ComponentProps } from 'react';
-import type { ColorValue } from 'react-native';
+import { Platform, type ColorValue } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,6 +32,11 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.faint,
         headerTitleStyle: { color: colors.ink },
         headerShadowVisible: false,
+        // The tabs' header is React Navigation's on every platform: 8 + HeaderAction's own 8 from the edge.
+        headerRightContainerStyle: { paddingRight: 8 },
+        // Web: the 49 px bar keeps a 28 px box for the icon, leaving the label 10 px of height, and the browser cuts
+        // off the lower half of its 10 px text. A 24 px box (the icon itself is 25) leaves the label room.
+        ...(Platform.OS === 'web' ? { tabBarIconStyle: { height: 24 } } : {}),
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Trans.', tabBarIcon: icon('book-outline', 'book') }} />

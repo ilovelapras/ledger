@@ -10,7 +10,7 @@ import { dailyTotals, sumTotals, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, useMutation, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
 import { useSyncIndicator, type SyncIndicator } from '../../hooks/useSync';
 import { Fab, PeriodHeader, ScopeChip, SubTabs, TotalsBar } from '../../components/mm/Common';
-import { colors } from '../../components/ui';
+import { colors, HeaderAction } from '../../components/ui';
 import { DailyView } from '../../components/transactions/DailyView';
 import { CalendarView } from '../../components/transactions/CalendarView';
 import { WeeklyView, MonthlyView } from '../../components/transactions/PeriodViews';
@@ -65,27 +65,22 @@ export default function Trans() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <View className="flex-row items-center px-2">
-              {searching || !syncState ? null : (
-                <HeaderButton
+            <View className="flex-row items-center">
+              {searching || !syncState ? null : syncState === 'syncing' ? (
+                <HeaderAction onPress={() => router.push('/settings/storage')} label="Syncing with Google Drive">
+                  <ActivityIndicator size="small" color={colors.muted} />
+                </HeaderAction>
+              ) : (
+                <HeaderAction
                   onPress={() => router.push('/settings/storage')}
-                  label={syncState === 'syncing' ? 'Syncing with Google Drive' : SYNC_ICON[syncState].label}
-                >
-                  {syncState === 'syncing' ? (
-                    <ActivityIndicator size="small" color={colors.muted} />
-                  ) : (
-                    <Ionicons name={SYNC_ICON[syncState].icon} size={22} color={syncState === 'failed' ? colors.danger : colors.muted} />
-                  )}
-                </HeaderButton>
+                  label={SYNC_ICON[syncState].label}
+                  icon={SYNC_ICON[syncState].icon}
+                  size={22}
+                  color={syncState === 'failed' ? colors.danger : colors.muted}
+                />
               )}
-              {searching ? null : (
-                <HeaderButton onPress={openImport} label="Import transactions">
-                  <Ionicons name="file-tray-full-outline" size={22} color={colors.ink} />
-                </HeaderButton>
-              )}
-              <HeaderButton onPress={() => setSearching((s) => !s)} label={searching ? 'Close search' : 'Search'}>
-                <Ionicons name={searching ? 'close' : 'search'} size={22} color={colors.ink} />
-              </HeaderButton>
+              {searching ? null : <HeaderAction onPress={openImport} label="Import transactions" icon="file-tray-full-outline" size={22} />}
+              <HeaderAction onPress={() => setSearching((s) => !s)} label={searching ? 'Close search' : 'Search'} icon={searching ? 'close' : 'search'} size={22} />
             </View>
           ),
         }}
@@ -135,14 +130,5 @@ export default function Trans() {
       )}
       {!searching ? <Fab onPress={() => router.push('/transaction/new')} /> : null}
     </View>
-  );
-}
-
-/** An icon in the navigation header, with a 44 pt touch target. */
-function HeaderButton({ onPress, label, children }: { onPress: () => void; label: string; children: React.ReactNode }) {
-  return (
-    <Pressable onPress={onPress} className="h-11 w-10 items-center justify-center" accessibilityRole="button" accessibilityLabel={label}>
-      {children}
-    </Pressable>
   );
 }

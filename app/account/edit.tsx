@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -31,7 +31,7 @@ import { BankSheet, BrandSheet, ChoiceSheet } from '../../components/mm/Sheets';
 import { BankLogo } from '../../components/mm/AccountIcon';
 import { PickerField } from '../../components/mm/PickerField';
 import { PromptModal } from '../../components/mm/PromptModal';
-import { Chevron, DangerButton, FooterBar, FormRow, PrimaryButton, SectionLabel } from '../../components/ui';
+import { Chevron, DangerButton, FooterBar, FormRow, PrimaryButton, SectionLabel, Toggle } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const day = z
@@ -406,7 +406,7 @@ export default function EditAccount() {
         ) : null}
 
         <Field label="Include in totals">
-          <Controller control={control} name="includeInTotals" render={({ field }) => <Switch value={field.value} onValueChange={field.onChange} />} />
+          <Controller control={control} name="includeInTotals" render={({ field }) => <Toggle value={field.value} onValueChange={field.onChange} label="Include in totals" />} />
         </Field>
         <View className="border-b border-hairline px-4 py-3">
           <Controller

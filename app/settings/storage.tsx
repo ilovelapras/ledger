@@ -53,7 +53,7 @@ export default function StorageSettings() {
         <Option
           icon="phone-portrait-outline"
           title="On this device"
-          sub="Private to this device. Back up from More → Backup."
+          sub="Private to this device. Back up from More → Backup & restore."
           selected={!onDrive}
           onPress={() => (onDrive ? pick('device') : undefined)}
         />

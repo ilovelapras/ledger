@@ -16,7 +16,7 @@ import { categoryLabel, listTxRows } from '../../db/stats';
 import { groupInfo } from '../../domain/accountGroups';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
 import { Amount, PeriodHeader, ScopeTag } from '../../components/mm/Common';
-import { EmptyText } from '../../components/ui';
+import { EmptyText, HeaderAction } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 /**
@@ -82,11 +82,7 @@ export default function AccountScreen() {
         options={{
           title: bank ? bank.header.name : a.name,
           headerRight: () => (
-            <Pressable onPress={() => router.push({ pathname: '/account/edit', params: { id: String(editId) } })} hitSlop={10}>
-              <Text className="text-base font-medium" style={{ color: colors.brand }}>
-                Edit
-              </Text>
-            </Pressable>
+            <HeaderAction onPress={() => router.push({ pathname: '/account/edit', params: { id: String(editId) } })} text="Edit" label="Edit account" />
           ),
         }}
       />

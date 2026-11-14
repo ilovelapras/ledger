@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Account } from '../../domain/types';
 import { createCategory, listCategories, moveCategory, removeCategory, restoreCategory, updateCategory } from '../../db/categories';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
+import { HeaderAction, Toggle } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 interface Editing {
@@ -74,15 +75,13 @@ export default function CategorySettings() {
         options={{
           title: type === 'income' ? 'Income categories' : 'Expense categories',
           headerRight: () => (
-            <Pressable onPress={() => setEditing({ id: null, parentId: null, name: '', icon: '' })} hitSlop={10} accessibilityLabel="Add category">
-              <Ionicons name="add" size={26} color={colors.ink} />
-            </Pressable>
+            <HeaderAction onPress={() => setEditing({ id: null, parentId: null, name: '', icon: '' })} label="Add category" icon="add" size={26} />
           ),
         }}
       />
       <View className="flex-row items-center justify-between bg-surface px-4 py-2">
         <Text className="text-sm text-muted">Show hidden</Text>
-        <Switch value={showHidden} onValueChange={setShowHidden} />
+        <Toggle value={showHidden} onValueChange={setShowHidden} label="Show hidden" />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {groups.map((g) => (

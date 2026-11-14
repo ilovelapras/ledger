@@ -15,6 +15,7 @@ import { Amount } from '../../components/mm/Common';
 import { AccountIcon, BankLogo } from '../../components/mm/AccountIcon';
 import { ChoiceSheet } from '../../components/mm/Sheets';
 import { owesLabel } from '../../components/mm/People';
+import { HeaderAction } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 export default function Accounts() {
@@ -224,11 +225,7 @@ export default function Accounts() {
     <View className="flex-1" style={{ backgroundColor: colors.canvas }}>
       <Stack.Screen
         options={{
-          headerRight: () => (
-            <Pressable onPress={() => router.push('/account/edit')} hitSlop={10} className="px-4" accessibilityLabel="Add account">
-              <Ionicons name="add" size={26} color={colors.ink} />
-            </Pressable>
-          ),
+          headerRight: () => <HeaderAction onPress={() => router.push('/account/edit')} label="Add account" icon="add" size={26} />,
         }}
       />
       <View className="flex-row border-b border-line bg-surface py-3">
@@ -329,7 +326,8 @@ function SectionHead({
         <Text className="text-sm font-semibold text-muted">{title}</Text>
       </Pressable>
       {sum != null ? (
-        <Text className="text-sm" style={{ color, fontVariant: ['tabular-nums'] }}>
+        // Below zero is red whatever the group, as on its rows (cash spent past what was entered).
+        <Text className="text-sm" style={{ color: sum < 0 ? colors.expense : color, fontVariant: ['tabular-nums'] }}>
           {formatMoney(sum, currency, { code: false, parens: false })}
         </Text>
       ) : null}

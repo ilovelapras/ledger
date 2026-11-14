@@ -138,8 +138,10 @@ app/
 - `components/ui/` — small building blocks every screen shares (added 2026-11-13; import from `components/ui`):
   `SectionLabel` (grey capitals above a group), `ListItem` (settings-style row: icon, label, sub, value, chevron or spinner),
   `FormRow` (label left, field right), `PrimaryButton`, `FooterBar` (holds a form's Save button clear of the phone's bottom bar),
-  `EmptyText`, `EmptyState`, `Chevron`, `Chip`, `DangerButton` (delete / hide), `Toast` (`showToast`), `theme` + `colors.json`
-  (colour tokens). Use these before writing the markup again in a screen.
+  `EmptyText`, `EmptyState`, `Chevron`, `Chip`, `DangerButton` (delete / hide), `Toast` (`showToast`), `HeaderAction` (an icon
+  or word at the right of a header; the header's right margin is set once in `app/_layout.tsx` (web) and
+  `app/(tabs)/_layout.tsx`), `Toggle` (on/off switch in the brand colour), `theme` + `colors.json` (colour tokens). Use these
+  before writing the markup again in a screen.
 - `db/moneyAccounts.ts` `pickedAccountId(db, picked)` — the account an entry posts to when an account is picked in a sheet
   (a debit card resolves to its bank account's row); used by the entry form and the import inbox.
 - `components/mm/` — Money Manager UI: `EntryForm` (Income [Income / Refund / Paid back] / Expense [Split] / Transfer, keypad,

@@ -24,15 +24,22 @@ export function newEntryValues(mode: FormMode, date: string, moneyAccountId: num
 
 /**
  * Income / Expense / Transfer tapped on a new entry: the category goes (it belongs to one mode), the account and
- * amount carry over (a transfer takes them as From and Sent), and instalments, splits and the income kind reset.
+ * amount carry over in every direction (a transfer holds them as From and Sent), and instalments, splits and the
+ * income kind reset.
  */
 export function switchMode(cur: EntryValues, mode: FormMode): EntryValues {
+  const wasTransfer = cur.mode === 'transfer';
+  const toTransfer = mode === 'transfer';
+  const amount = (wasTransfer ? cur.sent : cur.lines[0]?.amount) ?? '';
+  const account = wasTransfer ? cur.fromId : cur.moneyAccountId;
   return {
     ...cur,
     mode,
-    lines: [emptyLine(mode === 'receipt' ? 'cr' : 'dr')],
-    fromId: mode === 'transfer' ? cur.moneyAccountId : cur.fromId,
-    sent: mode === 'transfer' ? cur.lines[0]?.amount ?? '' : cur.sent,
+    lines: [{ ...emptyLine(mode === 'receipt' ? 'cr' : 'dr'), amount: toTransfer ? '' : amount }],
+    moneyAccountId: toTransfer ? cur.moneyAccountId : account,
+    // A payback's From is a friend, not a money account: it stays as it was unless the entry becomes a transfer.
+    fromId: toTransfer ? account : cur.fromId,
+    sent: toTransfer ? amount : cur.sent,
     installments: 1,
     splits: [],
     incomeKind: 'income',

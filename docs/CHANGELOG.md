@@ -96,6 +96,16 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       instead of section names, ROADMAP pruned, BACKLOG statuses re-checked. 213 tests (31 suites); `tsc`, lint clean; web build
       exports. Not looked at on a phone or in a browser.
       Then, at the user's request: `db/reconcile.ts` and its test deleted (S3); 212 tests.
+- [x] Session 2026-11-15: every changed screen looked at in the web build (headless Edge at phone size, driven by Playwright):
+      onboarding, all five Trans. views, search, Delete → Undo, Stats + drill-down, Accounts, account page and edit, bank edit,
+      More (Erase at the bottom), Favourites, Backup, Export, Data storage, budgets (× on "this month"), import inbox
+      (Dismiss / Add → Undo), Escape closes a sheet, Enter saves. Fixed what it found: the keypad kept typing into the expense
+      amount after Income / Expense / Transfer was switched with it open (a transfer then showed 0 and lost the digits), and
+      the switch now carries the account and amount in every direction (`switchMode`; Expense → Income and Transfer → Expense
+      used to drop the amount); tab labels cut in half on the web (`tabBarIconStyle`); a negative group total on the Accounts
+      tab was blue; header buttons flush with the right edge on the web: new `HeaderAction` (`components/ui`) on every
+      screen plus a right margin set once in each navigator; switches were the web's teal: new `Toggle`; "More → Backup"
+      wording. 213 tests. Not tried: "Same" in the inbox (no alert matched), pull-to-refresh, Drive's "Last synced".
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
       receipt photo, Back up now → Files, keyboard + keypad bottom row
 

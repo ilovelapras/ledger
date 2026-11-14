@@ -1,12 +1,11 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { displayDate } from '../../domain/dates';
 import { FREQ_LABELS } from '../../domain/recurrence';
 import { deleteRecurrence, listRecurrences, stopRecurrence } from '../../db/recurrences';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { EmptyText } from '../../components/ui';
+import { EmptyText, HeaderAction } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const KIND = { payment: 'Expense', receipt: 'Income', transfer: 'Transfer' } as const;
@@ -27,9 +26,7 @@ export default function RepeatSettings() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={() => router.push({ pathname: '/transaction/new', params: { purpose: 'repeat' } })} hitSlop={10} className="px-2" accessibilityLabel="Add repeat transaction">
-              <Ionicons name="add" size={26} color={colors.ink} />
-            </Pressable>
+            <HeaderAction onPress={() => router.push({ pathname: '/transaction/new', params: { purpose: 'repeat' } })} label="Add repeat transaction" icon="add" size={26} />
           ),
         }}
       />

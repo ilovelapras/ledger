@@ -33,9 +33,15 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
   SDK 58 (2026-11-13): Metro's `server.enhanceMiddleware` only reaches Metro's own responses (the JS bundle got the headers, the page
   didn't), so that hook was removed from `metro.config.js`. Test the web app with `npm run preview` (or `npm run build:web` + any
   static server that sends `public/_headers`).
-- npm 11.20+ (comes with Node 26) skips dependency install scripts until approved: `npm install-scripts ls`.
-  `esbuild` and `workerd` (wrangler's runtime) are among them, so approve them before `npm run preview` / `deploy:web` there
-  (`npm install-scripts approve esbuild workerd`). The root `postinstall` (patch-package) still runs.
+- npm 11.18+ skips dependency install scripts until approved: `npm install-scripts ls`. `esbuild` and `workerd` (wrangler's
+  runtime) are among them; they are approved in `package.json` → `allowScripts` (pinned to their versions, so approve again
+  after either is upgraded: `npm install-scripts approve esbuild workerd`). `@parcel/watcher` is left unapproved (its
+  prebuilt binary is used). The root `postinstall` (patch-package) still runs.
+- Web tab bar: React Navigation keeps a 28 px box for the tab icon inside a 49 px bar, leaving the label 10 px, and the
+  browser cuts off the lower half of the 10 px text. `app/(tabs)/_layout.tsx` gives the icon a 24 px box on the web.
+- Web headers: React Navigation's header (the stack's on the web, the tabs' everywhere) puts `headerRight` flush with the
+  edge, where the phones' native stack headers add their own margin. The margin is set once per navigator; screens use
+  `HeaderAction` for their header buttons.
 - This PC has a virtual adapter (192.168.56.1); start Expo with `REACT_NATIVE_PACKAGER_HOSTNAME=<Wi-Fi IP>` (or enter
   `exp://<Wi-Fi IP>:8081` in Expo Go) if the phone can't connect.
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.

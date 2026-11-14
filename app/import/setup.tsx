@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { parseAlert } from '../../domain/importing/alerts';
@@ -8,7 +8,7 @@ import { isCaptureOn, markCaptureOffered, setCaptureOn } from '../../db/capture'
 import { addCandidates, countPending } from '../../db/imports';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
 import { availableCapture, type CaptureFeature } from '../../services/capture';
-import { Chevron, SectionLabel } from '../../components/ui';
+import { Chevron, SectionLabel, Toggle } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const SHORTCUT_URL = 'ledger://import?source=shortcut&text=';
@@ -61,7 +61,7 @@ export default function ImportSetup() {
                   <Text className="text-[15px] font-semibold text-ink">{f.title}</Text>
                   <Text className="mt-1 text-sm text-muted">{f.description}</Text>
                 </View>
-                <Switch value={on.has(f.key)} onValueChange={(v) => void turn(f, v)} trackColor={{ true: colors.brand }} />
+                <Toggle value={on.has(f.key)} onValueChange={(v) => void turn(f, v)} label={f.title} />
               </View>
               {on.has(f.key) && f.key === 'shortcuts' ? <ShortcutGuide /> : null}
             </View>

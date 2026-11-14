@@ -26,10 +26,19 @@ describe('entry form values', () => {
     expect(v.description).toBe('Lunch');
   });
 
-  it('switching to Income starts a credit line and keeps From as it was', () => {
+  it('switching to Income starts a credit line, keeps the account and amount, and keeps From as it was', () => {
     const v = switchMode({ ...filled(), fromId: 3 }, 'receipt');
-    expect(v).toMatchObject({ mode: 'receipt', fromId: 3 });
-    expect(v.lines[0].side).toBe('cr');
+    expect(v).toMatchObject({ mode: 'receipt', fromId: 3, moneyAccountId: 7 });
+    expect(v.lines).toEqual([expect.objectContaining({ accountId: null, amount: '12.50', side: 'cr' })]);
+  });
+
+  it('switching back from Transfer takes From as the account and Sent as the amount', () => {
+    const t = { ...newEntryValues('transfer', '2026-10-04', 7), sent: '40' };
+    const v = switchMode(t, 'payment');
+    expect(v).toMatchObject({ mode: 'payment', moneyAccountId: 7 });
+    expect(v.lines).toEqual([expect.objectContaining({ accountId: null, amount: '40', side: 'dr' })]);
+    // And there again: nothing is lost on the way.
+    expect(switchMode(v, 'transfer')).toMatchObject({ mode: 'transfer', fromId: 7, sent: '40' });
   });
 
   it('clearing for the next entry keeps mode, date, account and scope; empties the rest', () => {

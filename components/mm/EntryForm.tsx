@@ -29,7 +29,7 @@ import { Keypad } from './Keypad';
 import { PersonSheet, SplitSheet } from './People';
 import { AccountSheet, CategorySheet, ChoiceSheet } from './Sheets';
 import { PickerField } from './PickerField';
-import { Chevron, FooterBar, FormRow, PrimaryButton, showToast } from '../ui';
+import { Chevron, FooterBar, FormRow, HeaderAction, PrimaryButton, showToast } from '../ui';
 import { colors } from '../ui/theme';
 
 export type { EntryValues };
@@ -144,6 +144,8 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
   const setMode = (mode: FormMode) => {
     if (editId || mode === v.mode) return;
     reset(switchMode(getValues(), mode));
+    // An open keypad follows the amount to the row the new mode shows (a transfer's is "Sent").
+    if (keypad) setKeypad(mode === 'transfer' ? 'sent' : 'amount');
   };
 
   /** Income / Refund / Paid back: changes what the money in is set against (an income or expense category, or a friend). */
@@ -242,9 +244,13 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
             ? {}
             : {
                 headerRight: () => (
-                  <Pressable onPress={() => setStarredNew((x) => !x)} hitSlop={10} className="px-2" accessibilityLabel={starred ? 'Remove from favourites' : 'Add to favourites'}>
-                    <Ionicons name={starred ? 'star' : 'star-outline'} size={22} color={starred ? colors.star : colors.ink} />
-                  </Pressable>
+                  <HeaderAction
+                    onPress={() => setStarredNew((x) => !x)}
+                    label={starred ? 'Remove from favourites' : 'Add to favourites'}
+                    icon={starred ? 'star' : 'star-outline'}
+                    size={22}
+                    color={starred ? colors.star : colors.ink}
+                  />
                 ),
               }),
         }}

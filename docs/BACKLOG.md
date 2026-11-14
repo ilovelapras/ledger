@@ -10,31 +10,14 @@ still listed them as open (marked "found done" below); the rest was done in that
 
 ## Start here (next session)
 
-Where things stand (end of 2026-11-13): the second pass is finished, checked (212 tests in 31 suites, `tsc`, lint,
-web build all pass) and **pushed to `main` (c5cf9af), but not released**, and **no screen has been looked at** (the
-browser couldn't reach the local server). The user said the rest can wait.
+Where things stand (2026-11-15): the second pass of 2026-11-13 was installed, checked, looked at screen by screen in the
+web build (headless Edge at phone size, Playwright) and **released**; what the look found was fixed first (see the
+changelog, session 2026-11-15). The stale branches `web-parity` and `origin/ledger-app` (both fully merged) are deleted.
 
-Do these in order:
+Still to look at on a phone (the web build can't show them): pull-to-refresh on Daily, the onboarding import step
+(Android only), "Same" in the inbox (needs an alert that matches an entry), "Last synced" with Google Drive on.
 
-1. **Get the code.** `git pull` (or clone https://github.com/ilovelapras/ledger), then `git show --stat c5cf9af` for what
-   moved: `utils/` → `services/`, Backup / Export → `app/data/`, Favourites → `app/favorites/`, `setup/import` →
-   `onboarding/import`, new `components/transactions/` and `domain/` / `db/` modules, the split tests, `db/reconcile.ts`
-   removed.
-2. **Install and check.** `npm ci` (new dev packages `eslint`, `eslint-config-expo`, `@types/node`), then `npm test`,
-   `npx tsc --noEmit`, `npm run lint`, `npm run build:web`. On npm 11.20+ approve install scripts first if `preview` /
-   `deploy:web` complain (`docs/KNOWN_ISSUES.md`). Check GitHub → Actions → CI went green for c5cf9af (it now lints too).
-3. **Look at the changed screens** with `npm run preview` or on the phone (Expo Go):
-   - Trans.: all five views, search, pull-to-refresh; Delete a transaction → "Transaction deleted · Undo".
-   - Accounts: rows, "Net worth" header, add chips; Add / Edit account and bank (Delete is the shared red outline button).
-   - Stats: category rows, Income / Exp. tabs; a category drill-down (now a scrolling list).
-   - More: "Erase all data" in its own section at the bottom; Favourites, Backup & restore, Export still open.
-   - Budget setting → One month only: × on "this month" clears the override.
-   - Import inbox: bigger chips; Undo after Dismiss, Add and "Same".
-   - Onboarding (incl. the import step), Data storage ("Last synced" date).
-   - Web only: Enter saves a new entry; Escape closes a sheet.
-4. **Ship.** `npm run release -- "lint, refactors, undo, accessibility"` (no native change, so no new APK). Delete the
-   stale branches `web-parity` (local) and `origin/ledger-app`.
-5. **Then, when there is time** (all optional, nothing is broken):
+1. **Then, when there is time** (all optional, nothing is broken):
    - S3: decide about the test-only engine functions (below).
    - S4.3 / S4.4: split the entry-form and account-form JSX into smaller components.
    - S5: merge the look-alike controls (segmented tabs, pick rows, tiles, totals headers, round buttons).
@@ -90,6 +73,8 @@ Done on 2026-11-13: unreferenced code removed (see the changelog).
 - found done: `Chip` (Trans. search and Stats use it), `EmptyState`, `Toast`, `theme.ts` + `colors.json` moved to
   `components/ui/`.
 - done (second pass): `DangerButton` now used by Delete/Hide account and Delete bank (it existed, unused).
+- done (2026-11-15, from the screen check): `HeaderAction` for every header button (the web had them flush with the
+  edge), `Toggle` for every switch (two were the web's teal).
 - open, each needs a look on screen because the copies differ slightly:
   - `SegmentedControl`: `SubTabs` (`Common`), entry-form mode tabs and income-kind tabs, `ScopeToggle` (entry form),
     budgets "Every month / One month only", Stats Income / Exp. Settle on underline tabs and filled segments.
@@ -108,7 +93,7 @@ Done on 2026-11-13: unreferenced code removed (see the changelog).
   `usePeriodPrefs` → `hooks/useLedger.ts`, `categoryLabel` → `db/stats.ts` (theme was found moved already).
 - done: `transactions.description` / `memo` carry comments: shown as "Note" / "Description".
 - open: rename `components/mm/` (opaque) and split `Common.tsx` / `Sheets.tsx` by what they are; best done with S5.
-- open: stale branches `web-parity` (local) and `origin/ledger-app`: delete in the real checkout.
+- done (2026-11-15): stale branches `web-parity` (local) and `origin/ledger-app` deleted (both fully merged into `main`).
 
 ### S7. Tests — done
 `db/__tests__/tracker.test.ts` is split by subject: `schema`, `accounts`, `banks`, `cards`, `recurrences`, `favorites`,

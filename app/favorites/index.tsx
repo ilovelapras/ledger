@@ -1,12 +1,11 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { listStarred } from '../../db/favorites';
 import { useLedgerQuery, useSettings } from '../../hooks/useLedger';
 import { TxListItem } from '../../components/mm/Common';
-import { EmptyText } from '../../components/ui';
+import { EmptyText, HeaderAction } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 /** Favourites: transactions the user starred on their page, newest first, to find them again. */
@@ -19,9 +18,7 @@ export default function Favorites() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={() => router.push('/favorites/add')} hitSlop={10} className="px-2" accessibilityLabel="Add favourites">
-              <Ionicons name="add" size={26} color={colors.ink} />
-            </Pressable>
+            <HeaderAction onPress={() => router.push('/favorites/add')} label="Add favourites" icon="add" size={26} />
           ),
         }}
       />

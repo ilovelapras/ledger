@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { markCaptureOffered, setCaptureOn, unofferedCapture } from '../../db/capture';
 import { useDb, useMutation } from '../../hooks/useLedger';
 import { availableCapture } from '../../services/capture';
-import { PrimaryButton } from '../../components/ui';
+import { PrimaryButton, Toggle } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
 const LATER = 'You can change this anytime from the tray icon at the top of the Trans. tab.';
@@ -67,7 +67,7 @@ export default function ImportOptIn() {
             <Text className="mt-1 text-sm leading-5 text-muted">{f.description}</Text>
             <Text className="mt-1 text-xs text-muted">{f.needs}</Text>
           </View>
-          <Switch value={on.has(f.key)} onValueChange={() => toggle(f.key)} trackColor={{ true: colors.brand }} />
+          <Toggle value={on.has(f.key)} onValueChange={() => toggle(f.key)} label={f.title} />
         </Pressable>
       ))}
 

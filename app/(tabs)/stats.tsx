@@ -52,7 +52,7 @@ export default function Stats() {
         options={{
           headerRight: () =>
             tab !== 'budget' ? (
-              <View className="px-4">
+              <View className="px-2">
                 <Chip label={KIND_LABEL[kind]} menu onPress={() => setKindSheet(true)} accessibilityLabel={`Period: ${KIND_LABEL[kind]}`} />
               </View>
             ) : null,

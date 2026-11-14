@@ -27,6 +27,10 @@ clearExports();
 // underneath, so its back button works.
 export const unstable_settings = Platform.OS === 'web' ? { initialRouteName: '(tabs)' } : undefined;
 
+// Web: the stack's header is drawn by React Navigation, which (unlike the phones' native headers) puts buttons
+// flush against the right edge. 8 + HeaderAction's own 8 = the 16 the back arrow has on the left.
+const webHeaderRight = Platform.OS === 'web' ? ({ headerRightContainerStyle: { paddingRight: 8 } } as object) : {};
+
 export default function RootLayout() {
   return (
     <Providers>
@@ -54,6 +58,7 @@ export default function RootLayout() {
             headerShadowVisible: false,
             contentStyle: { backgroundColor: colors.canvas },
             headerBackButtonDisplayMode: 'minimal',
+            ...webHeaderRight,
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
