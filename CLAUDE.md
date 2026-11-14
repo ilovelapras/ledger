@@ -87,7 +87,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 | Doc | What it holds | Read it when |
 |---|---|---|
 | `README.md` | Short overview: features, architecture, setup, releasing | Keep in step when those change |
-| `docs/BACKLOG.md` | Open code-health and UI items from the 2026-11-13 review, with status | Starting a session; choosing what to do next |
+| `docs/BACKLOG.md` | Open code-health and UI items from the 2026-11-13 review and the 2026-11-15 code review (R1–R16, verify first), with status | Starting a session; choosing what to do next |
 | `docs/ROADMAP.md` | "Next Steps": features and decisions still to come, Google Cloud setup steps | Planning a feature |
 | `docs/ARCHITECTURE.md` | "How Money Manager concepts map to the engine", "Data Model", "App Structure", "Code layout", "Web app (iPhone / iPad / Mac)", "Cloud storage" | Touching `db/`, `domain/`, a screen, sync or the web build |
 | `docs/CAPTURE.md` | "Automatic capture (import inbox)", "Next: automatic balances from bank / investment app APIs" (provider research, the user's banks and brokers) | Working on the import inbox, alert parsing, notifications, broker APIs |

@@ -1,9 +1,11 @@
 # Backlog
 
-Code-health and UI items from the repo review of 2026-11-13, with their status. Feature work (capture Phase 2,
-automatic balances, dark mode…) is in [ROADMAP.md](ROADMAP.md); what was done, and when, is in [CHANGELOG.md](CHANGELOG.md).
+Code-health and UI items from the repo review of 2026-11-13 and the code review of commit 6b3ff74 (2026-11-15), with
+their status. Feature work (capture Phase 2, automatic balances, dark mode…) is in [ROADMAP.md](ROADMAP.md); what was
+done, and when, is in [CHANGELOG.md](CHANGELOG.md).
 
-Status: **done**, **part** (started; what remains is stated), **open**, **decide** (needs the user's call).
+Status: **done**, **part** (started; what remains is stated), **open**, **decide** (needs the user's call), **verify**
+(reported by a review, not yet checked against the code and the screens).
 
 Re-checked against the code on 2026-11-13 (second pass). Several items were already done in the code although this file
 still listed them as open (marked "found done" below); the rest was done in that pass or is listed as still open.
@@ -18,8 +20,116 @@ Still to look at on a phone (the web build can't show them): pull-to-refresh on 
 (Android only), "Same" in the inbox (needs an alert that matches an entry), "Last synced" with Google Drive on.
 
 Then (same day, also released) every remaining item was worked through: S3, S4, S5, S6, U3, U11, U13 are done (see each
-below and the changelog). **Nothing in this file is open any more** except S8 + U8, which the user chose to keep for the
-notification capture work (ROADMAP "Next": it needs a new APK). Next session: start from `docs/ROADMAP.md`.
+below and the changelog). S8 + U8 are kept for the notification capture work (the user's choice; ROADMAP "Next": it needs
+a new APK).
+
+**Next session: start with "Review of 6b3ff74" (R1–R16) below.** A code review of that commit (`release-20261115-0242`)
+reported 16 problems. The user asked (2026-11-15) for each one to be **checked and verified first, before any of them is
+worked on**:
+1. For each item, check the claim against the code, and where it is about what a screen shows or says, against the web
+   build (`npm run preview`) or a test. Mark it **confirmed**, **not a problem** (say why) or **decide** (needs the
+   user's call), with the date.
+2. Show the user the result, then fix only the confirmed ones (and the decided ones as decided). Where it can be tested
+   (`domain/`, `db/`), add the test first, and check that it fails on the current code.
+3. Then `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run build:web`, and ship with `npm run release`.
+
+After that, go on to `docs/ROADMAP.md`.
+
+## Review of 6b3ff74 (2026-11-15) — verify first
+
+Found by a code review on 2026-11-15 (base `HEAD~1`; type-check and 213 tests passed). Line numbers are as of 6b3ff74.
+The review read the code but did not run the screens. R1 and R2 were also re-read in the code on the same day and
+look as described; their effect on the screens still needs checking. Order: most serious first within each group.
+
+### User interface
+
+**R1. A refund is shown like spending — verify** (`components/ui/Amount.tsx:14`)
+`outText` only negates positive values (`value > 0 ? -value : value`). A refund credits the expense account, so a day
+or period with only a refund has a negative expense total, which stays negative: a 12.00 refund shows "-12.00", the
+same as 12.00 spent. Affects `DayHeader`, `PeriodViews`, `PeriodTotals` (Trans. and search), Summary's "Exp.", the
+Stats Exp. tab and the `stats/[id]` header. `CalendarView` (line 61, `-tot.expense`) negates every value, so the same
+day reads "12.00" in the calendar and "-12.00" in the day header. Before 6b3ff74 the two read "12.00" and "-12.00".
+Check: a refund-only day in the web build. Likely fix: `value === 0 ? 0 : -value`, ideally as one rule in `domain/` (R12).
+
+**R2. Hiding an account takes it out of past months of the net-worth chart — verify** (`db/netWorth.ts:22`)
+`netWorthOn` calls `moneyAccountBalances(db, date)`, which leaves out inactive accounts. Money held in an account from
+January to May and moved out before the account is hidden in June disappears from the January–May bars, although the
+hide dialog says a hidden account is "kept in your history and totals for past periods". No test has a hidden account.
+Check: a `db/__tests__` test (balance, hide, `netWorthOn` for a past date). Likely fix: include hidden accounts for past
+dates. Decide with the user whether today's point should still match the Accounts tab exactly.
+
+**R3. Plain totals are read as disabled buttons — verify** (`components/ui/TotalsBar.tsx:29`)
+A cell without `onPress` is a `Pressable` with `disabled`, so TalkBack says "Income 1,200.00, disabled" and VoiceOver
+"…, dimmed" (Trans., search, Accounts header). The old cell was an `accessible` View. Check: `aria-disabled` in the web
+build's DOM. Likely fix: render a View when there is no `onPress`.
+
+**R4. The card statement box is read as one dimmed button — verify** (`components/ui/Card.tsx:13`)
+Same cause as R3 (`disabled={!onPress}`). On a credit card's page the statement box becomes one focus target and its
+`CardRow` lines can't be reached one by one. Likely fix: a View when there is no `onPress`.
+
+**R5. The import inbox chips lost their spoken labels — verify** (`app/import/index.tsx:158`)
+Moving to the shared `Chip` dropped labels like "Account: choose" / "DBS Savings: change"; a screen reader hears only
+"Account?" or "DBS Savings". Mode, category, other-account and account chips. Check: `git show HEAD~1:app/import/index.tsx`
+for the old labels. Likely fix: pass `accessibilityLabel` to each chip.
+
+**R6. "Set end date" and "Remove end date" both read "No end date" — verify** (`components/entry/RepeatFields.tsx:45`)
+The text button that sets an end date and the × that removes it have the same spoken label. Likely fix: label them
+"Set end date" and "Remove end date".
+
+**R7. The minus on a category's drill-down total — verify, may be decide** (`app/stats/[id].tsx:74`)
+The Stats header "Exp. -81.00" sits next to the donut's "81.00"; the category row reads "81.00" but its drill-down
+header reads "-81.00" above unsigned rows and bars. U11 below lists "a drill-down's total" as signed on purpose, so this
+may be as intended: ask the user whether the mix is fine.
+
+**R8. Net-worth chart labels run into each other — verify** (`components/charts/Charts.tsx:133`)
+A label on each of the 12 bars in ~29 pt slots on a 360 pt phone; "123k", "-350k", "1.2M" are 26–34 pt wide, and
+neighbouring months are about the same height. Check: the web build at 360 px with large balances. Likely fix: label
+the first, the last and the highest / lowest bar only.
+
+**R9. The repeat list shows the raw typed amount — verify** (`app/settings/repeat.tsx:40`)
+A minus is put in front of the form's text, so rent of 1,200 shows "-1200" where every other screen shows "-1,200.00",
+and "0" shows "-0". Likely fix: format through `outText` / `Amount` (see R12).
+
+**R10. The category dialog can push Save under the keyboard — verify** (`app/settings/categories.tsx:131`)
+The 176 pt `EmojiGrid` is in a fixed, centred modal whose name field opens the keyboard. On a small Android phone
+(~640 dp, keyboard ~300 dp) Cancel / Save can end up off screen. Check on the phone. Likely fix: a `ScrollView` in the
+card, or a smaller grid while the keyboard is up.
+
+### Maintainability
+
+**R11. The "last N months" code is copied into two screens — verify** (`app/net-worth.tsx:26`, `app/stats/[id].tsx`)
+The month loop and the label rule (`prefs.monthStartDay > 15 ? to : from`, formatted "MMM") are the same in both and
+can't be tested in a screen. Likely fix: `lastMonths(n, date, prefs)` and a short-label helper in `domain/periods.ts`,
+with tests.
+
+**R12. The money-out sign rule is written four ways — verify**
+`outText`, `CalendarView`'s negation, the inbox's ternary and the repeat list's hand-written minus. R1, R7 and R9 all come
+from this. Likely fix: one tested function in `domain/` that every screen uses.
+
+**R13. The net-worth screen recomputes every balance 12 times — verify** (`db/netWorth.ts:21`)
+Each `moneyAccountBalances` call runs a full GROUP BY over posted entries plus the account lists, then `accountsView`,
+for two numbers: about 12 aggregations and ~36 list queries per open, again after every write while the screen is up.
+Hoisting `listBankAccounts` saves nothing because `moneyAccountBalances` queries it again. Likely fix: one query with
+month-end running sums per account. Low priority with one user's data; measure first.
+
+**R14. The void test no longer tests voiding — verify** (`db/__tests__/engine.test.ts:213`)
+It checks `after.totalDebit === after.totalCredit`, which is always true of a trial balance, where it used to compare
+before and after. It would still pass if `voidTransaction` left the lines in. Likely fix: compare with the trial balance
+before the entry, or check `totalDebit` dropped by its amount.
+
+**R15. The inbox re-runs its checks on every render — verify** (`app/import/index.tsx:75`; there before 6b3ff74)
+The `reasons` `useMemo` depends on `toReview`, a new array each render, so `cannotAddReason(db, …)` runs its queries for
+every item on each checkbox tap, sheet or toast. Likely fix: memoise on `items` (the `useLedgerQuery` result), `edits`
+and `keepMatch`.
+
+### Security
+
+**R16. A link can put a fake bank alert in the inbox, already ticked — verify** (`app/import/index.tsx:55`; there before 6b3ff74)
+Any app or web page can open `ledger://import?text=…&sender=…`; the bank logo comes from the sender the link chooses,
+and every addable item starts ticked, so "Add N" without reading books it. The "confirm in the inbox" rule
+(`docs/CAPTURE.md`) is kept, but only if the user spots the fake. Check: where deep-link items are created and how
+`selected` starts. Likely fix: leave items from a link unticked and tag them "From a link". Ask the user whether to
+keep the deep link at all.
 
 ## Structure
 
