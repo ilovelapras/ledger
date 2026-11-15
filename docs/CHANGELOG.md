@@ -145,6 +145,8 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       and the CSV export (shown on the account page). `PromptModal` keyboard padding on Android too. 234 tests; web build
       driven in headless Edge at phone size (onboarding → moomoo account → Update value → first-value question → gain on
       the account, Trans. line, Investments screen, switch on Accounts / Net worth, Update balance on Cash).
+      Committed and pushed to `main`; **not released yet** (`npm run release` stopped: not signed in to Cloudflare; see
+      CLAUDE.md "Next steps").
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the

@@ -29,7 +29,8 @@ asked, each was **checked first** ("Checked" line under each), the user decided 
 fixed** the same day ("Fixed" line under each; changelog, session 2026-11-15 "review fixes"). Tests were written first
 and failed before each fix.
 
-**2026-11-16:** automatic balances, steps 1–2 (see ROADMAP "Next" 2 and CAPTURE.md). `PromptModal` now uses
+**2026-11-16:** automatic balances, steps 1–2 (see ROADMAP "Next" 2 and CAPTURE.md), pushed but **not released yet**
+(needs `npx wrangler login`, then `npm run release`; CLAUDE.md "Next steps" has the user's to-do list). `PromptModal` now uses
 `behavior="padding"` on Android too (Update value opens it); `BottomSheet` still sets it on iOS only.
 
 **Next session: start from `docs/ROADMAP.md`.** Still to look at on the phone after this release: the category dialog

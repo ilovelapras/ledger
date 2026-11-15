@@ -121,6 +121,22 @@ npm run deploy:web       # web/PWA build (service worker for offline) → Cloudf
 ## Next steps (updated 2026-11-16)
 Last session: automatic balances, plan approved and steps 1–2 built (schema v10: Update value / Update balance,
 Investments screen, With / Without investments switch); see `docs/CHANGELOG.md` and `docs/CAPTURE.md` "Automatic balances".
+It is committed and pushed to `main` (`92d3166`) but **NOT released yet**: `npm run release` stopped at its first check
+("Not signed in to Cloudflare"), so nothing reached the web app or the phones. The last release is still
+`release-20261115-1930`.
+
+**What the user does before / at the start of the next session:**
+- Sign in to Cloudflare on this PC: type `! npx wrangler login` in the Claude Code prompt (opens the browser; approve).
+- Then ask the session to release, or run it yourself: `npm run release -- "Investments: Update value, daily gains and
+  losses kept apart from spending, With/Without investments switch"`.
+- After the release: Android → More → Check for updates → Restart; iPhone web app → close and reopen. Then try it on the
+  phone: open an investment → Update value (does the prompt stay above the keyboard?), Accounts → "Investments ›", the
+  With / Without investments switch, and Update balance on a bank account. Note anything odd.
+- For step 3 (moomoo), have the moomoo login at hand: the session will need someone to sign in and tap Approve once to
+  test it. IBKR (step 5) needs ~10 minutes on IBKR's website later; the app will walk through it.
+
+0. **Release first** (above) if it hasn't been done: check `git tag -l "release-*" --sort=-creatordate | head -1`
+   (still `release-20261115-1930` means not released) and `npx wrangler whoami`.
 1. **Ask the user what the phone check showed** and fix anything first: the new Update value prompt with the keyboard up on
    Android, the Investments screen, the switch; still open from before: Save in More → Expense categories → + with the
    keyboard up (R10), Net worth › chart labels (R8), a refund-only day (R1), TalkBack on the totals bar (R3),
