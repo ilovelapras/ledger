@@ -1,11 +1,10 @@
 import React from 'react';
 import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { format, parseISO } from 'date-fns';
 import { chartSlices } from '../../domain/chart';
 import { displayDate } from '../../domain/dates';
 import { currencyDecimals } from '../../domain/money';
-import { periodContaining, shiftPeriod } from '../../domain/periods';
+import { lastMonths, shortMonthLabel } from '../../domain/periods';
 import { getAccount } from '../../db/accounts';
 import { categoryTotals, listTxRows, type ScopeFilter } from '../../db/stats';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedger';
@@ -30,14 +29,8 @@ export default function CategoryStats() {
       const cat = getAccount(db, id);
       const subs = categoryTotals(db, type, p.from, p.to, id, scope);
       // Six months ending with the selected period's month.
-      let m = periodContaining('month', p.to, prefs);
-      const months = [];
-      for (let i = 0; i < 6; i++) {
-        months.unshift(m);
-        m = shiftPeriod(m, -1, prefs);
-      }
-      const trend = months.map((mm) => ({
-        label: format(parseISO(prefs.monthStartDay > 15 ? mm.to : mm.from), 'MMM'),
+      const trend = lastMonths(6, p.to, prefs).map((mm) => ({
+        label: shortMonthLabel(mm, prefs),
         // Only this category's rows, not every category's totals.
         value: categoryTotals(db, type, mm.from, mm.to, id, scope).reduce((sum, c) => sum + c.amount, 0),
       }));
@@ -71,7 +64,8 @@ export default function CategoryStats() {
       <Stack.Screen options={{ title: `${data.cat ? `${data.cat.icon ?? ''} ${data.cat.name}` : 'Category'}${scope === 'all' ? '' : scope === 'household' ? ' · Household' : ' · Personal'}` }} />
       <View className="bg-surface px-4 py-3">
         <Text className="text-xs text-muted">{`${displayDate(p.from)} – ${displayDate(p.to)}`}</Text>
-        <Amount value={total} currency={baseCurrency} tone={type} out={type === 'expense'} className="mt-1 text-2xl font-bold" />
+        {/* Unsigned like its rows and the Stats donut: a breakdown where everything is spending (user, 2026-11-15). */}
+        <Amount value={total} currency={baseCurrency} tone={type} className="mt-1 text-2xl font-bold" />
       </View>
 
       {data.subs.length > 1 || (data.subs.length === 1 && data.subs[0].id !== id) ? (

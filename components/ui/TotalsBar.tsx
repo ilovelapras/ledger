@@ -22,23 +22,32 @@ export function TotalsBar({ cells, currency }: { cells: TotalCell[]; currency: s
     <View className="flex-row border-b border-line bg-surface py-2.5">
       {cells.map((c) => {
         const spoken = `${c.label} ${c.out ? outText(c.value, currency) : formatMoney(c.value, currency, { code: false, parens: false })}`;
-        return (
-          <Pressable
-            key={c.label}
-            onPress={c.onPress}
-            disabled={!c.onPress}
-            className="flex-1 items-center active:opacity-60"
-            accessible
-            accessibilityRole={c.onPress ? 'button' : undefined}
-            accessibilityLabel={spoken}
-            accessibilityHint={c.hint}
-          >
+        const body = (
+          <>
             <View className="flex-row items-center">
               <Text className="text-xs text-muted">{c.label}</Text>
               {c.onPress ? <Ionicons name="chevron-forward" size={12} color={colors.muted} style={{ marginLeft: 2 }} /> : null}
             </View>
             <Amount value={c.value} currency={currency} tone={c.tone ?? 'neutral'} out={c.out} className="text-base font-semibold" />
+          </>
+        );
+        // Only a cell that does something is a button; a plain total is read as text (a disabled Pressable would be
+        // announced as "disabled" / "dimmed").
+        return c.onPress ? (
+          <Pressable
+            key={c.label}
+            onPress={c.onPress}
+            className="flex-1 items-center active:opacity-60"
+            accessibilityRole="button"
+            accessibilityLabel={spoken}
+            accessibilityHint={c.hint}
+          >
+            {body}
           </Pressable>
+        ) : (
+          <View key={c.label} className="flex-1 items-center" accessible accessibilityLabel={spoken}>
+            {body}
+          </View>
         );
       })}
     </View>

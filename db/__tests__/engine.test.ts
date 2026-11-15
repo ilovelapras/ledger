@@ -206,10 +206,13 @@ describe('posting rules', () => {
     );
     expect(audit.map((x) => x.action)).toEqual(['create', 'update']);
 
+    const before = getTrialBalance(db, '2026-12-31');
     voidTransaction(db, groceryId, 'Entered twice');
     const cardAfter = getAccountLedger(db, card.id, '2000-01-01', '2026-12-31')!;
     expect(cardAfter.closingBase).toBe(50000); // opening balance only
+    // The whole 106.50 shop leaves the books: the card owes less and the two expenses are gone, and they still balance.
     const after = getTrialBalance(db, '2026-12-31');
+    expect(before.totalDebit - after.totalDebit).toBe(10650);
     expect(after.totalDebit).toBe(after.totalCredit);
     expect(() => voidTransaction(db, groceryId, 'again')).toThrow(/void/);
   });

@@ -5,7 +5,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format, parseISO } from 'date-fns';
 import { parseAlert } from '../../domain/importing/alerts';
-import type { ImportSource } from '../../domain/importing/types';
 import { today } from '../../domain/dates';
 import { formatMoney } from '../../domain/money';
 import { listAccounts } from '../../db/accounts';
@@ -24,60 +23,61 @@ import {
 } from '../../db/imports';
 import { pickedAccountId } from '../../db/moneyAccounts';
 import { useDb, useLedgerQuery, useMutation } from '../../hooks/useLedger';
-import { Chip, EmptyState, HeaderAction, outText, ScopeTag, SectionLabel, showToast } from '../../components/ui';
+import { Chip, EmptyState, HeaderAction, outText, ScopeTag, SectionLabel, showToast, Tag } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 import { BankLogo } from '../../components/accounts/AccountIcon';
 import { AccountSheet } from '../../components/sheets/AccountSheet';
 import { CategorySheet } from '../../components/sheets/CategorySheet';
 import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
 
-const SOURCES: ImportSource[] = ['pdf', 'notification', 'email', 'shortcut'];
-
 const MODE_LABEL: Record<ImportMode, string> = { payment: 'Expense', receipt: 'Income', refund: 'Refund', transfer: 'Transfer' };
 
 type Sheet = { id: number; kind: 'mode' | 'category' | 'account' | 'other' } | null;
 
 /**
+ * Text handed in from outside (the ledger://import link, which any app or web page can open, an iPhone Shortcut,
+ * text pasted in Import settings) is stored as source 'shortcut'. It starts unticked and is tagged, so a made-up
+ * "bank alert" is never added by a quick "Add all".
+ */
+const fromOutside = (it: InboxItem) => it.source === 'shortcut';
+
+/**
  * Import inbox: transactions found in bank alerts, emails and statements. Nothing is booked until added here.
- * Params (deep link ledger://import?text=…&sender=…&source=shortcut, e.g. from an iPhone Shortcut): `text` is an
- * alert to read into the inbox; text that isn't a transaction opens a new entry with it as the note.
+ * Params (deep link ledger://import?text=…&sender=…, e.g. from an iPhone Shortcut): `text` is an alert to read into
+ * the inbox; text that isn't a transaction opens a new entry with it as the note. A link's item is always stored as
+ * 'shortcut' (an old `source=` param is ignored), so a link can't pass itself off as a notification or an email.
  */
 export default function ImportInbox() {
-  const p = useLocalSearchParams<{ text?: string; sender?: string; source?: string }>();
+  const p = useLocalSearchParams<{ text?: string; sender?: string }>();
   const db = useDb();
   const mutate = useMutation();
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!p.text) return;
-    const source = SOURCES.includes(p.source as ImportSource) ? (p.source as ImportSource) : 'shortcut';
-    const c = parseAlert(p.text, { source, sender: p.sender ?? null, today: today() });
+    const c = parseAlert(p.text, { source: 'shortcut', sender: p.sender ?? null, today: today() });
     if (c) mutate((d) => addCandidates(d, [c]));
     else router.replace({ pathname: '/transaction/new', params: { note: p.text.slice(0, 200) } });
   }, [p.text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = useLedgerQuery(listPending, []);
   const accounts = useLedgerQuery((d) => new Map(listAccounts(d, true).map((a) => [a.id, a])), []);
-  // The user's changes to the suggestions, and which items are ticked (all addable ones, until changed).
+  // The user's changes to the suggestions, and their ticks (until changed: every addable item, except those from outside).
   const [edits, setEdits] = useState<Record<number, Partial<ImportChoice>>>({});
-  const [unticked, setUnticked] = useState<Set<number>>(new Set());
+  const [picked, setPicked] = useState<Map<number, boolean>>(new Map());
   const [keepMatch, setKeepMatch] = useState<Set<number>>(new Set());
   const [sheet, setSheet] = useState<Sheet>(null);
 
   const choice = (it: InboxItem): ImportChoice => ({ ...it.suggestion, ...edits[it.id] });
   const edit = (id: number, patch: Partial<ImportChoice>) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } }));
+  const isOn = (it: InboxItem) => picked.get(it.id) ?? !fromOutside(it);
 
-  const toReview = items.filter((it) => it.matchId == null || keepMatch.has(it.id));
-  const matched = items.filter((it) => it.matchId != null && !keepMatch.has(it.id));
+  const toReview = useMemo(() => items.filter((it) => it.matchId == null || keepMatch.has(it.id)), [items, keepMatch]);
+  const matched = useMemo(() => items.filter((it) => it.matchId != null && !keepMatch.has(it.id)), [items, keepMatch]);
   const reasons = useMemo(() => new Map(toReview.map((it) => [it.id, cannotAddReason(db, it, choice(it))])), [toReview, edits]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ticked = toReview.filter((it) => !unticked.has(it.id) && !reasons.get(it.id));
+  const ticked = toReview.filter((it) => isOn(it) && !reasons.get(it.id));
 
-  const toggle = (id: number) =>
-    setUnticked((cur) => {
-      const next = new Set(cur);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const toggle = (it: InboxItem) => setPicked((cur) => new Map(cur).set(it.id, !isOn(it)));
 
   const name = (id: number | null) => {
     const a = id != null ? accounts.get(id) : undefined;
@@ -117,12 +117,12 @@ export default function ImportInbox() {
   const reviewRow = (it: InboxItem) => {
     const c = choice(it);
     const reason = reasons.get(it.id) ?? null;
-    const on = !reason && !unticked.has(it.id);
+    const on = !reason && isOn(it);
     const color = c.mode === 'transfer' ? colors.transfer : it.direction === 'out' ? colors.expense : colors.income;
     return (
       <View className="flex-row items-start border-b border-hairline bg-surface px-3 py-2.5">
         <Pressable
-          onPress={() => (reason ? openInForm(it) : toggle(it.id))}
+          onPress={() => (reason ? openInForm(it) : toggle(it))}
           hitSlop={6}
           className="mr-2 mt-1"
           accessibilityRole="checkbox"
@@ -142,20 +142,43 @@ export default function ImportInbox() {
               {`${format(parseISO(it.date), 'EEE d MMM')}${it.time ? ` ${it.time}` : ''}${it.account_hint ? ` · ••${it.account_hint}` : ''}`}
             </Text>
           </Pressable>
+          {/* Each chip says which choice it is ("Account: DBS Savings", "Category: choose"), not only its value. */}
           <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
-            <Chip menu label={MODE_LABEL[c.mode]} className="max-w-[180px]" onPress={() => setSheet({ id: it.id, kind: 'mode' })} />
+            <Chip
+              menu
+              label={MODE_LABEL[c.mode]}
+              accessibilityLabel={`Type: ${MODE_LABEL[c.mode]}`}
+              className="max-w-[180px]"
+              onPress={() => setSheet({ id: it.id, kind: 'mode' })}
+            />
             {c.mode === 'transfer' ? (
               <Chip
                 menu
                 label={name(c.otherAccountId) ?? (it.direction === 'out' ? 'To account?' : 'From account?')}
+                accessibilityLabel={`${it.direction === 'out' ? 'To account' : 'From account'}: ${name(c.otherAccountId) ?? 'choose'}`}
                 missing={c.otherAccountId == null}
                 className="max-w-[180px]"
                 onPress={() => setSheet({ id: it.id, kind: 'other' })}
               />
             ) : (
-              <Chip menu label={name(c.categoryId) ?? 'Category?'} missing={c.categoryId == null} className="max-w-[180px]" onPress={() => setSheet({ id: it.id, kind: 'category' })} />
+              <Chip
+                menu
+                label={name(c.categoryId) ?? 'Category?'}
+                accessibilityLabel={`Category: ${name(c.categoryId) ?? 'choose'}`}
+                missing={c.categoryId == null}
+                className="max-w-[180px]"
+                onPress={() => setSheet({ id: it.id, kind: 'category' })}
+              />
             )}
-            <Chip menu label={name(c.accountId) ?? 'Account?'} missing={c.accountId == null} className="max-w-[180px]" onPress={() => setSheet({ id: it.id, kind: 'account' })} />
+            <Chip
+              menu
+              label={name(c.accountId) ?? 'Account?'}
+              accessibilityLabel={`Account: ${name(c.accountId) ?? 'choose'}`}
+              missing={c.accountId == null}
+              className="max-w-[180px]"
+              onPress={() => setSheet({ id: it.id, kind: 'account' })}
+            />
+            {fromOutside(it) ? <Tag label="Link or paste" /> : null}
             {c.mode === 'payment' ? (
               <Pressable onPress={() => edit(it.id, { scope: c.scope === 'household' ? 'personal' : 'household' })} hitSlop={4}>
                 <ScopeTag scope={c.scope} />
@@ -234,17 +257,22 @@ export default function ImportInbox() {
         }
         renderSectionHeader={({ section }) =>
           section.key === 'review' ? (
-            <View className="mt-2 flex-row items-center justify-between px-4 py-2">
-              <SectionLabel className="">{`To review · ${toReview.length}`}</SectionLabel>
-              <Pressable
-                onPress={() => setUnticked(ticked.length ? new Set(toReview.map((it) => it.id)) : new Set())}
-                hitSlop={6}
-                accessibilityRole="button"
-              >
-                <Text className="text-xs font-medium" style={{ color: colors.brand }}>
-                  {ticked.length ? 'Select none' : 'Select all'}
-                </Text>
-              </Pressable>
+            <View className="mt-2 px-4 py-2">
+              <View className="flex-row items-center justify-between">
+                <SectionLabel className="">{`To review · ${toReview.length}`}</SectionLabel>
+                <Pressable
+                  onPress={() => setPicked(new Map(toReview.map((it) => [it.id, !ticked.length])))}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                >
+                  <Text className="text-xs font-medium" style={{ color: colors.brand }}>
+                    {ticked.length ? 'Select none' : 'Select all'}
+                  </Text>
+                </Pressable>
+              </View>
+              {toReview.some(fromOutside) ? (
+                <Text className="mt-1 text-xs text-muted">Items from a link, a Shortcut or pasted text start unticked: tick the ones you recognise.</Text>
+              ) : null}
             </View>
           ) : (
             <SectionLabel className="mt-4 px-4 py-2">{`Already in your books? · ${matched.length}`}</SectionLabel>

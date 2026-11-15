@@ -9,6 +9,11 @@ Every source → `Candidate` → `addCandidates` (`db/imports.ts`; dedupe below)
 (`transaction/new?importId=&choice=`, `markAdded` on save). Nothing is booked without the user. Suggestions: account from
 `import_links`, category from `import_rules`, else `knownCategory`; card "PAYMENT - THANK YOU" → transfer from the card's bank.
 `listPending` flags a posted transaction on the same account/amount within ±3 days (`matchId`). Old handled items purged after 90 days.
+**Text from outside starts unticked (2026-11-15, review R16):** any app or web page can open `ledger://import?text=…&sender=…`
+(the iPhone Shortcut uses it too), so a made-up "bank alert" with a chosen bank logo could arrive. Link items are always stored
+as source `shortcut` (a `source=` param is ignored, so a link can't pass as a notification or email); in the inbox every
+`shortcut` item (link, Shortcut, text pasted in Import settings) starts unticked and is tagged "Link or paste". Other sources
+start ticked as before.
 **Dedupe (2026-11-13; rule: when unsure keep both, never drop silently):**
 - Exact repeat: `fingerprint` (bank, card digits, date, **time**, direction, currency, amount, merchant key, batch occurrence).
 - Same purchase reported another way: `nearTwin` merges into the existing item (fills blanks) when it comes from another

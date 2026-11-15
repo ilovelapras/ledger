@@ -14,6 +14,43 @@ import type { Db, Param } from './client';
 import { getAccount, listAccounts } from './accounts';
 import { getSettings } from './settings';
 
+/**
+ * `accountTotals(db, { to: date })` for each of `dates`, in one query: each entry is counted in the bucket of the first
+ * date on or after its own, and the buckets are added up in date order (the net-worth chart's month-ends).
+ */
+export function accountTotalsAt(db: Db, dates: string[]): TotalsMap[] {
+  if (dates.length === 0) return [];
+  const sorted = [...new Set(dates)].sort();
+  const bucket = `CASE ${sorted.map(() => 'WHEN t.date <= ? THEN ?').join(' ')} END`;
+  const rows = db.getAllSync<AccountTotals & { bucket: number }>(
+    `SELECT e.account_id, ${bucket} AS bucket,
+            SUM(e.debit) AS debit,
+            SUM(e.credit) AS credit,
+            SUM(CASE WHEN e.debit > 0 THEN e.fx_amount ELSE -e.fx_amount END) AS native
+     FROM entries e JOIN transactions t ON t.id = e.transaction_id
+     WHERE t.status = 'posted' AND t.date <= ?
+     GROUP BY e.account_id, bucket`,
+    [...sorted.flatMap((d, i): Param[] => [d, i]), sorted[sorted.length - 1]]
+  );
+  const inBucket = sorted.map((): AccountTotals[] => []);
+  for (const r of rows) inBucket[r.bucket].push(r);
+  const running = new Map<number, AccountTotals>();
+  const byDate = new Map<string, TotalsMap>();
+  sorted.forEach((date, i) => {
+    for (const r of inBucket[i]) {
+      const t = running.get(r.account_id);
+      running.set(r.account_id, {
+        account_id: r.account_id,
+        debit: (t?.debit ?? 0) + r.debit,
+        credit: (t?.credit ?? 0) + r.credit,
+        native: (t?.native ?? 0) + r.native,
+      });
+    }
+    byDate.set(date, new Map(running));
+  });
+  return dates.map((d) => byDate.get(d)!);
+}
+
 /** Per-account totals for posted transactions within [from, to] (either bound optional), optionally for one account. */
 export function accountTotals(db: Db, range: { from?: string; to?: string; accountId?: number } = {}): TotalsMap {
   const where = [`t.status = 'posted'`];

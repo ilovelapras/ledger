@@ -117,6 +117,11 @@ export function BarChart({
   const bottom = lo < 0 ? chartH - 16 : chartH;
   const yOf = (v: number) => top + ((hi - v) / (hi - lo)) * (bottom - top);
   const zero = yOf(0);
+  // Narrow slots (12 bars on a phone): a "123k" label is about as wide as the slot, so neighbours run together. Then
+  // only the first, last, highest and lowest bars get one; the spoken label (and the screen's list) has every value.
+  const values = data.map((d) => d.value);
+  const marked = new Set([0, data.length - 1, values.indexOf(Math.max(...values)), values.indexOf(Math.min(...values))]);
+  const labelled = (i: number) => slot >= 36 || marked.has(i);
   return (
     <View className="items-center" accessible accessibilityRole="image" accessibilityLabel={data.map((d) => `${d.label} ${format(d.value)}`).join(', ')}>
       <Svg width={width} height={height}>
@@ -129,7 +134,7 @@ export function BarChart({
           return (
             <G key={i}>
               <Rect x={x} y={y} width={barW} height={h} rx={3} fill={i === data.length - 1 ? fill : `${fill}88`} />
-              {d.value !== 0 ? (
+              {d.value !== 0 && labelled(i) ? (
                 <SvgText x={x + barW / 2} y={d.value > 0 ? y - 4 : y + h + 12} fontSize={12} fill={colors.muted} textAnchor="middle">
                   {format(d.value)}
                 </SvgText>

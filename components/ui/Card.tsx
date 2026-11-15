@@ -7,13 +7,9 @@ import { Chevron } from './Chevron';
  * something. `inset`: a quiet grey box inside a white area instead, with no title (a card's statement).
  */
 export function Card({ title, onPress, inset, className = '', children }: { title?: string; onPress?: () => void; inset?: boolean; className?: string; children: React.ReactNode }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      className={`${inset ? 'rounded-lg bg-surface-2 p-3' : 'mx-3 mt-3 rounded-xl bg-surface p-4'} ${className}`}
-    >
+  const box = `${inset ? 'rounded-lg bg-surface-2 p-3' : 'mx-3 mt-3 rounded-xl bg-surface p-4'} ${className}`;
+  const body = (
+    <>
       {title ? (
         <View className="mb-2 flex-row items-center justify-between">
           <Text className="text-base font-semibold text-ink">{title}</Text>
@@ -21,7 +17,15 @@ export function Card({ title, onPress, inset, className = '', children }: { titl
         </View>
       ) : null}
       {children}
+    </>
+  );
+  // A box that opens nothing is a plain View, so a screen reader reaches each row instead of one "dimmed" button.
+  return onPress ? (
+    <Pressable onPress={onPress} accessibilityRole="button" className={box}>
+      {body}
     </Pressable>
+  ) : (
+    <View className={box}>{body}</View>
   );
 }
 

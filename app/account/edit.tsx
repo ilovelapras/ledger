@@ -12,6 +12,7 @@ import type { Db } from '../../db/client';
 import {
   createMoneyAccount,
   getInitialBalance,
+  hideBlocker,
   isAccountUsed,
   isBankGroup,
   listBankAccounts,
@@ -57,6 +58,8 @@ export default function EditAccount() {
   const { baseCurrency } = useSettings();
   const existing = useMemo(() => (params.id ? getAccount(db, Number(params.id)) : null), [db, params.id]);
   const used = useMemo(() => !!existing && isAccountUsed(db, existing.id), [db, existing]);
+  // A used account is only hidden at zero (removeMoneyAccount refuses otherwise): say so before asking.
+  const hideBlock = useLedgerQuery((d) => (existing && used ? hideBlocker(d, existing.id) : null), [existing, used]);
   const init = useMemo(() => (existing ? getInitialBalance(db, existing.id) : { amount: 0, rate: null }), [db, existing]);
   const payFrom = useLedgerQuery((d) => listBankAccounts(d), []);
   const [sheet, setSheet] = useState<'group' | 'currency' | 'payfrom' | 'bank' | 'addCurrency' | 'platform' | null>(null);
@@ -172,7 +175,11 @@ export default function EditAccount() {
     if (ok) router.back();
   };
 
-  const remove = () =>
+  const remove = () => {
+    if (hideBlock) {
+      Alert.alert("Can't hide this account yet", hideBlock);
+      return;
+    }
     Alert.alert(
       used ? 'Hide account?' : 'Delete account?',
       used ? 'It has transactions, so it will be hidden but kept in your history and totals for past periods.' : 'This cannot be undone.',
@@ -182,11 +189,12 @@ export default function EditAccount() {
           text: used ? 'Hide' : 'Delete',
           style: 'destructive',
           onPress: () => {
-            if (mutate((d) => removeMoneyAccount(d, existing!.id))) router.dismissTo('/accounts');
+            if (mutate((d) => removeMoneyAccount(d, existing!.id), used ? "Can't hide this account yet" : 'Could not delete')) router.dismissTo('/accounts');
           },
         },
       ]
     );
+  };
 
   const setCurrencyRow = (i: number, patch: Partial<CurrencyRow>) => setCurrencies((cur) => cur.map((c, k) => (k === i ? { ...c, ...patch } : c)));
 

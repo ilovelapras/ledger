@@ -2,6 +2,7 @@ import React from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { displayDate } from '../../domain/dates';
+import { formatMoney, formatOut } from '../../domain/money';
 import { FREQ_LABELS } from '../../domain/recurrence';
 import { deleteRecurrence, listRecurrences, stopRecurrence } from '../../db/recurrences';
 import { useLedgerQuery, useMutation } from '../../hooks/useLedger';
@@ -37,7 +38,7 @@ export default function RepeatSettings() {
             <View className="flex-row items-center justify-between">
               <Text className={`text-[15px] ${r.active ? 'text-ink' : 'text-muted'}`}>{title}</Text>
               <Text className="text-[15px]" style={{ color: r.kind === 'receipt' ? colors.income : r.kind === 'payment' ? colors.expense : colors.transfer }}>
-                {r.kind === 'payment' && r.amount ? `-${r.amount}` : r.amount}
+                {r.amountMinor == null ? r.amount : (r.kind === 'payment' ? formatOut : formatMoney)(r.amountMinor, r.currency, { code: false, parens: false })}
               </Text>
             </View>
             <Text className="mt-0.5 text-xs text-muted">

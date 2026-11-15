@@ -82,6 +82,14 @@ export function formatMoney(
   return withCode;
 }
 
+/**
+ * Money that went out (spending, a day's or a month's expenses), shown with a minus: 1200 → "-12.00". A net refund
+ * is negative spending, so it shows without one (-1200 → "12.00"); 0 stays "0.00". Every "money out" amount uses this.
+ */
+export function formatOut(minor: number, currency: string, opts: { code?: boolean } = {}): string {
+  return formatMoney(minor === 0 ? 0 : -minor, currency, { code: opts.code ?? false, parens: false });
+}
+
 /** Validate an FX rate string: positive decimal. */
 export function parseRate(input: string): string | null {
   const s = input.trim().replace(/,/g, '');

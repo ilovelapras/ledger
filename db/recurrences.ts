@@ -3,8 +3,10 @@
 import { dueOccurrences, occurrence, splitInstallments, type Freq } from '../domain/recurrence';
 import { formToEntries, type FormContext, type TxFormValues } from '../domain/txForm';
 import { parseMoney, toDecimalString } from '../domain/money';
+import { getAccount } from './accounts';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
 import { buildFormContext } from './formContext';
+import { getSettings } from './settings';
 import { createTransaction } from './transactions';
 
 export interface Recurrence {
@@ -103,17 +105,27 @@ export function postDueRecurrences(db: Db, today: string): number {
 export interface RecurrenceRow extends Recurrence {
   description: string;
   next_date: string | null;
+  /** The amount as typed in the form. */
   amount: string;
+  /** The same in minor units of `currency` (the money account's, or the from account's for a transfer); null if unreadable. */
+  amountMinor: number | null;
+  currency: string;
 }
 
 export function listRecurrences(db: Db): RecurrenceRow[] {
+  const base = getSettings(db).baseCurrency;
   return db.getAllSync<Recurrence>('SELECT * FROM recurrences ORDER BY active DESC, id DESC', []).map((r) => {
     const t = JSON.parse(r.template_json) as Partial<TxFormValues>;
     const next = occurrence(r.start_date, r.freq, r.posted_count);
+    const amount = t.mode === 'transfer' ? t.sent ?? '' : t.lines?.[0]?.amount ?? '';
+    const accountId = t.mode === 'transfer' ? t.fromId : t.moneyAccountId;
+    const currency = (accountId != null ? getAccount(db, accountId)?.currency : null) ?? base;
     return {
       ...r,
       description: t.description || '',
-      amount: t.mode === 'transfer' ? t.sent ?? '' : t.lines?.[0]?.amount ?? '',
+      amount,
+      amountMinor: parseMoney(amount, currency),
+      currency,
       next_date: r.active && (!r.end_date || next <= r.end_date) ? next : null,
     };
   });

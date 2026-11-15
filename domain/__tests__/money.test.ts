@@ -1,4 +1,4 @@
-import { formatMoney, impliedRate, parseMoney, parseRate, toBase, toDecimalString } from '../money';
+import { formatMoney, formatOut, impliedRate, parseMoney, parseRate, toBase, toDecimalString } from '../money';
 
 describe('parseMoney', () => {
   it('parses plain, grouped and signed amounts into cents', () => {
@@ -39,6 +39,13 @@ describe('formatting', () => {
     expect(formatMoney(1500, 'JPY')).toBe('JPY 1,500');
     expect(toDecimalString(5, 'SGD')).toBe('0.05');
     expect(toDecimalString(-120, 'SGD')).toBe('-1.20');
+  });
+
+  it('shows money out with a minus, and a net refund (negative spending) without one', () => {
+    expect(formatOut(1200, 'SGD')).toBe('-12.00');
+    expect(formatOut(-1200, 'SGD')).toBe('12.00');
+    expect(formatOut(0, 'SGD')).toBe('0.00');
+    expect(formatOut(150000, 'SGD', { code: true })).toBe('-SGD 1,500.00');
   });
 });
 

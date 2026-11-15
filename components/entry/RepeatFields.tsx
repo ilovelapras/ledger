@@ -42,12 +42,12 @@ export function RepeatFields({
           {repeatEnd ? (
             <View className="flex-row items-center gap-3">
               <PickerField mode="date" value={fromISO(repeatEnd)} label={displayDate(repeatEnd)} onChange={(d) => onRepeatEnd(toISO(d))} />
-              <Pressable onPress={() => onRepeatEnd('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="No end date">
+              <Pressable onPress={() => onRepeatEnd('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove end date">
                 <Ionicons name="close-circle" size={18} color={colors.muted} />
               </Pressable>
             </View>
           ) : (
-            <Pressable onPress={() => onRepeatEnd(date)} accessibilityRole="button">
+            <Pressable onPress={() => onRepeatEnd(date)} accessibilityRole="button" accessibilityLabel="No end date. Set end date">
               <Text className="text-base text-muted">No end date</Text>
             </Pressable>
           )}

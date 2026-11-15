@@ -118,6 +118,18 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       (`components/accounts/AccountFields.tsx`). U3: text boxes with a fixed height now have a minimum one. U10: the unused
       `EmojiGrid` is in the category editor. S8 + U8 parked [leave for the notification work]. 213 tests in 32 suites; `tsc`,
       lint, web build pass; every changed screen looked at in the web build.
+- [x] Session 2026-11-15, review fixes: a code review of that release found 16 items (`docs/BACKLOG.md` R1–R16); each was
+      checked first (code, base commit, temporary tests), then all fixed, tests first [user's decisions in brackets]. R1/R12:
+      one sign rule `domain/money.ts` `formatOut` (a refund-only day read "-12.00" like spending; now "12.00"). R2 [past
+      months count a hidden account; no hiding while it holds money]: `netWorthOn(db, dates, today)`, `balanceLeft` /
+      `hideBlocker`, the edit screen says why. R3/R4: `TotalsBar` cells and `Card` without `onPress` are Views (screen
+      readers read them as "disabled"). R5/R6: spoken labels on the inbox chips and the repeat end-date controls. R7 [drop
+      it]: a category drill-down's total is unsigned. R8: the 12-bar chart labels only first / last / highest / lowest. R9:
+      the repeat list formats its amount. R10: category dialog keyboard `padding` on Android too, card scrolls. R11:
+      `lastMonths` / `shortMonthLabel`. R13: net-worth totals in one query (`accountTotalsAt`, `balancesFrom`; ~105 → ~14 ms
+      on 15,000 transactions). R14: the void test checks the trial balance drop. R15: inbox memo. R16 [keep the link,
+      unticked]: link items always source `shortcut`; `shortcut` items start unticked, tagged "Link or paste". 218 tests in
+      32 suites; `tsc`, lint, web build pass; the changed screens looked at in the web build (Playwright, Edge, 360 px).
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
       receipt photo, Back up now → Files, keyboard + keypad bottom row
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Account } from '../../domain/types';
@@ -102,47 +102,54 @@ export default function CategorySettings() {
       </ScrollView>
 
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View className="flex-1 items-center justify-center bg-black/40 px-8">
-            <View className="w-full rounded-2xl bg-surface p-5">
-              <Text className="text-lg font-semibold text-ink">
-                {editing?.id ? 'Edit category' : editing?.parentId ? 'New subcategory' : 'New category'}
-              </Text>
-              <View className="mt-3 flex-row gap-2">
-                <TextInput
-                  value={editing?.icon ?? ''}
-                  onChangeText={(icon) => editing && setEditing({ ...editing, icon })}
-                  placeholder="🙂"
-                  maxLength={8}
-                  className="w-14 rounded-lg border border-line-strong text-center text-xl"
-                />
-                <TextInput
-                  value={editing?.name ?? ''}
-                  onChangeText={(name) => editing && setEditing({ ...editing, name })}
-                  placeholder="Name"
-                  placeholderTextColor={colors.faint}
-                  autoFocus
-                  className="flex-1 rounded-lg border border-line-strong px-3 py-2.5 text-base text-ink"
-                  onSubmitEditing={save}
-                />
+        {/* Android is edge-to-edge, so the window doesn't shrink for the keyboard: padding on both platforms (Expo's
+            keyboard guide), and the card scrolls when the space left is shorter than it, so Save stays reachable. */}
+        <View className="flex-1 bg-black/40">
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+            <ScrollView
+              contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 24 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View className="w-full rounded-2xl bg-surface p-5">
+                <Text className="text-lg font-semibold text-ink">
+                  {editing?.id ? 'Edit category' : editing?.parentId ? 'New subcategory' : 'New category'}
+                </Text>
+                <View className="mt-3 flex-row gap-2">
+                  <TextInput
+                    value={editing?.icon ?? ''}
+                    onChangeText={(icon) => editing && setEditing({ ...editing, icon })}
+                    placeholder="🙂"
+                    maxLength={8}
+                    className="w-14 rounded-lg border border-line-strong text-center text-xl"
+                  />
+                  <TextInput
+                    value={editing?.name ?? ''}
+                    onChangeText={(name) => editing && setEditing({ ...editing, name })}
+                    placeholder="Name"
+                    placeholderTextColor={colors.faint}
+                    autoFocus
+                    className="flex-1 rounded-lg border border-line-strong px-3 py-2.5 text-base text-ink"
+                    onSubmitEditing={save}
+                  />
+                </View>
+                {/* Tap an icon, or type any emoji in the box beside the name. */}
+                <View className="mt-3">
+                  <EmojiGrid value={editing?.icon ?? ''} onPick={(icon) => editing && setEditing({ ...editing, icon })} height={176} />
+                </View>
+                <View className="mt-4 flex-row justify-end gap-6">
+                  <Pressable onPress={() => setEditing(null)} hitSlop={8}>
+                    <Text className="text-base text-muted">Cancel</Text>
+                  </Pressable>
+                  <Pressable onPress={save} hitSlop={8}>
+                    <Text className="text-base font-semibold" style={{ color: colors.income }}>
+                      Save
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
-              {/* Tap an icon, or type any emoji in the box beside the name. */}
-              <View className="mt-3">
-                <EmojiGrid value={editing?.icon ?? ''} onPick={(icon) => editing && setEditing({ ...editing, icon })} height={176} />
-              </View>
-              <View className="mt-4 flex-row justify-end gap-6">
-                <Pressable onPress={() => setEditing(null)} hitSlop={8}>
-                  <Text className="text-base text-muted">Cancel</Text>
-                </Pressable>
-                <Pressable onPress={save} hitSlop={8}>
-                  <Text className="text-base font-semibold" style={{ color: colors.income }}>
-                    Save
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </View>
       </Modal>
     </View>
   );

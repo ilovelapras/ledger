@@ -58,6 +58,7 @@ export function CalendarView({ period, days, scope }: { period: Period; days: Da
               >
                 <Text className={`text-xs ${d.date === t ? 'font-bold text-brand' : d.inPeriod ? 'text-ink-2' : 'text-faint'}`}>{format(parseISO(d.date), 'd')}</Text>
                 {tot?.income ? <Small value={tot.income} color={colors.income} currency={baseCurrency} /> : null}
+                {/* Negated as in formatOut: spending shows a minus, a net refund doesn't. */}
                 {tot?.expense ? <Small value={-tot.expense} color={colors.expense} currency={baseCurrency} /> : null}
               </Pressable>
             );

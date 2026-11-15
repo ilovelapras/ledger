@@ -104,8 +104,9 @@ app/
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions (a FlatList)
 ├── net-worth.tsx               Net worth at the end of each of the last 12 months (this month to date): bars (below zero in red) and a
 │                               list with the change on the month before (`db/netWorth.ts` `netWorthOn`, the Accounts tab's own rules)
-├── import/index.tsx            Import inbox (?text=&sender=&source= deep link ledger://import from iPhone Shortcuts): tick list (a SectionList),
-│                               chips for type/category/account/scope, Add N / Dismiss, "Already in your books?" (Same / Add anyway)
+├── import/index.tsx            Import inbox (?text=&sender= deep link ledger://import from iPhone Shortcuts, always stored as source
+│                               'shortcut'): tick list (a SectionList), chips for type/category/account/scope, Add N / Dismiss,
+│                               "Already in your books?" (Same / Add anyway); 'shortcut' items start unticked, tagged "Link or paste"
 ├── import/setup.tsx            Import transactions (Trans. tab tray icon): inbox link, a switch per feature on this phone (guide under it), paste a message
 ├── onboarding/import.tsx       "Save typing" opt-in: step 2 of onboarding (?next=accounts), and shown once to existing books by
 │                               the tabs layout for each feature this phone hasn't been offered (`unofferedCapture`)
@@ -119,8 +120,9 @@ app/
 
 ## Code layout
 `README.md` is the short overview (features, architecture, setup, releasing); keep it in step when those change.
-- `domain/` — pure TypeScript, unit-tested: `money`, `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
-  `periods`, `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision, `prefer` = user's chosen copy),
+- `domain/` — pure TypeScript, unit-tested: `money` (`formatOut`: the one "money out" sign rule, spending "-12.00" and a
+  net refund "12.00"), `posting` (balanced lines), `txForm` (form ⇄ lines), `reports`,
+  `periods` (`lastMonths` + `shortMonthLabel` for chart bars), `recurrence` (+ instalment split), `card` (statement cycle), `budget`, `calc` (keypad), `accounting`, `dates`, `types`, `sync` (push/pull/conflict decision, `prefer` = user's chosen copy),
   `driveErrors` (Drive HTTP errors → plain sentences: storage full, busy, signed out, no access, not found, Google down),
   `split` (`IncomeKind`, `SplitShare`, `equalShare`, `myShare`, `postingValues`: splits → extra lines, payback → transfer),
   `accountGroups` (`ACCOUNT_GROUPS` with capability flags `holdsBank` / `needsBank` / `mayLinkBank` / `mirrorsBank` /
@@ -132,7 +134,10 @@ app/
 - `db/` — repositories taking a `Db` interface (`db/client.ts`): `transactions`, `moneyAccounts`, `categories`, `stats`,
   `budgets`, `recurrences`, `favorites`, `attachments`, `backup`, `formContext`, `entryForm` (`saveEntry`, `transactionEntryValues`),
   `accountsView` (the Accounts tab as data: totals, banks, groups, what is listed under each bank account), `netWorth` (`netWorthOn`: the
-  same totals on past dates), plus v1 `reports`/`audit` (`payees` removed 2026-11-15: no screen set a payee);
+  same totals on past dates, hidden accounts included before today; one read for all dates via `reports.accountTotalsAt` and
+  `moneyAccounts.balancesFrom`), plus v1 `reports`/`audit` (`payees` removed 2026-11-15: no screen set a payee);
+  `moneyAccounts.removeMoneyAccount` deletes an unused account and hides a used one only once `balanceLeft` is zero
+  (`hideBlocker` says why not, and the edit screen shows it instead of the Hide dialog);
   `schema` (migrations), `seed` (default chart, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
   `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `people`
   (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
@@ -146,9 +151,10 @@ app/
   - choices: `Segmented` (two or three choices on a grey track: Every month / One month only, Income / Refund / Paid back,
     Personal / Household), `UnderlineTabs` (Money Manager's tabs under a header: Daily…, Stats / Budget / Note, Income / Exp.),
     `Chip` (a pill: switch, `menu` ▾ with a `missing` state, or `action`), `GridTile` (three-column emoji / logo grid)
-  - money: `Amount` (tones; `out` adds the minus of money that went out, `outText`), `TotalsBar` / `PeriodTotals` (Income | Exp.
-    | Total; Assets | Liabilities | Net worth ›), `Tag` / `ScopeTag`
-  - boxes and buttons: `Card` + `CardRow` (Summary cards; `inset`: a card's statement), `PrimaryButton`, `DangerButton`,
+  - money: `Amount` (tones; `out` adds the minus of money that went out, `outText` = `domain/money` `formatOut`), `TotalsBar` /
+    `PeriodTotals` (Income | Exp. | Total; Assets | Liabilities | Net worth ›; a cell is a button only with `onPress`), `Tag` / `ScopeTag`
+  - boxes and buttons: `Card` + `CardRow` (Summary cards; `inset`: a card's statement; a plain View without `onPress`, so
+    a screen reader reaches each row), `PrimaryButton`, `DangerButton`,
     `FooterBar` (a form's Save clear of the phone's bottom bar), `HeaderAction` (an icon or word at the right of a header; the
     header's right margin is set once in `app/_layout.tsx` (web) and `app/(tabs)/_layout.tsx`), `FloatingButton` / `Fab` (round
     + / Pay / Settle up over a list), `EmptyState`, `EmptyText`, `Chevron`, `Toast` (`showToast`)

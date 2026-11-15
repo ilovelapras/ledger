@@ -14,6 +14,8 @@ describe('repeat, instalments, favourites', () => {
     expect(rows.every((r) => r.recurrence_id != null && r.amount === 150000)).toBe(true);
     const [rec] = listRecurrences(db);
     expect(rec.next_date).toBe('2026-11-01');
+    // The repeat list shows the amount formatted, in the money account's currency (not the typed text).
+    expect(rec).toMatchObject({ amount: '1500', amountMinor: 150000, currency: 'SGD' });
     stopRecurrence(db, rec.id);
     expect(postDueRecurrences(db, '2027-12-31')).toBe(0);
   });

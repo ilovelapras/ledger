@@ -5,7 +5,7 @@
 import { buildOpeningBalance } from '../domain/posting';
 import { investmentBrand } from '../domain/banks';
 import { formatMoney } from '../domain/money';
-import { nativeBalanceOf } from '../domain/reports';
+import { nativeBalanceOf, type TotalsMap } from '../domain/reports';
 import { cardStatus, lastStatementClose, type CardStatus } from '../domain/card';
 import type { Account } from '../domain/types';
 import { inTransaction, LedgerError, nowStamp, type Db } from './client';
@@ -329,12 +329,39 @@ function deleteUnused(db: Db, a: Account): void {
   writeAudit(db, 'delete', 'account', a.id, a, null);
 }
 
-/** Hide (keeps history) or delete (only if never used). A bank account goes with all its currencies. */
+/**
+ * What is still in an account (or owed on it), counting every posted entry: for a bank account, its first currency
+ * with money left. Null at zero. An account is only hidden once this is null.
+ */
+export function balanceLeft(db: Db, id: number): { amount: number; currency: string } | null {
+  for (const x of familyIds(db, id)) {
+    const a = getAccount(db, x);
+    if (!a || a.is_placeholder) continue;
+    const amount = nativeBalanceOf(a, accountTotals(db, { accountId: x }));
+    if (amount !== 0) return { amount, currency: a.currency };
+  }
+  return null;
+}
+
+/** Why an account can't be hidden yet (it still has a balance), or null. */
+export function hideBlocker(db: Db, id: number): string | null {
+  const left = balanceLeft(db, id);
+  if (!left) return null;
+  const name = getAccount(db, id)?.name ?? 'This account';
+  return `"${name}" still has a balance of ${formatMoney(left.amount, left.currency, { parens: false })}. Bring it to zero first (move or settle it), then hide it.`;
+}
+
+/**
+ * Hide (keeps history) or delete (only if never used). A bank account goes with all its currencies.
+ * A used account is only hidden at zero, so hiding never takes money out of today's net worth.
+ */
 export function removeMoneyAccount(db: Db, id: number): 'deleted' | 'hidden' {
   const a = getAccount(db, id);
   if (!a) return 'deleted';
   const ids = familyIds(db, id);
   if (isAccountUsed(db, id)) {
+    const blocker = hideBlocker(db, id);
+    if (blocker) throw new LedgerError(blocker);
     db.runSync(`UPDATE accounts SET is_active = 0 WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
     return 'hidden';
   }
@@ -412,8 +439,15 @@ export interface MoneyAccountBalance {
 }
 
 export function moneyAccountBalances(db: Db, asOf: string, includeHidden = false): MoneyAccountBalance[] {
-  const totals = accountTotals(db, { to: asOf });
-  const own = listMoneyAccounts(db, true).map((account): MoneyAccountBalance => {
+  return balancesFrom(listMoneyAccounts(db, true), listBankAccounts(db, true), accountTotals(db, { to: asOf }), includeHidden);
+}
+
+/**
+ * The balances from accounts and totals already read (`listMoneyAccounts(db, true)`, `listBankAccounts(db, true)`),
+ * so several dates can share one read (db/netWorth.ts).
+ */
+export function balancesFrom(accounts: MoneyAccount[], bankAccounts: MoneyAccount[], totals: TotalsMap, includeHidden: boolean): MoneyAccountBalance[] {
+  const own = accounts.map((account): MoneyAccountBalance => {
     const t = totals.get(account.id);
     const debitMinusCredit = t ? t.debit - t.credit : 0;
     return {
@@ -423,7 +457,7 @@ export function moneyAccountBalances(db: Db, asOf: string, includeHidden = false
       mirrorOf: null,
     };
   });
-  const headers = new Map(listBankAccounts(db, true).map((h) => [h.id, h]));
+  const headers = new Map(bankAccounts.map((h) => [h.id, h]));
   return own
     .filter((b) => includeHidden || b.account.is_active)
     .map((b) => {

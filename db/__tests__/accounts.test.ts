@@ -1,10 +1,20 @@
 // Accounts: initial balances, groups, currencies, investments and loans. Real (in-memory) SQLite.
-import { buildPayment } from '../../domain/posting';
+import { buildPayment, buildTransfer } from '../../domain/posting';
 import { getAccount } from '../accounts';
-import { createMoneyAccount, getInitialBalance, listMoneyAccounts, moneyAccountBalances, removeMoneyAccount, setInitialBalance } from '../moneyAccounts';
+import {
+  balanceLeft,
+  createMoneyAccount,
+  getInitialBalance,
+  listMoneyAccounts,
+  moneyAccountBalances,
+  removeMoneyAccount,
+  setAccountCurrencies,
+  setInitialBalance,
+} from '../moneyAccounts';
 import { getProfitAndLoss } from '../reports';
 import { listTxRows } from '../stats';
 import { createTransaction } from '../transactions';
+import { SYSTEM_CODES } from '../seed';
 import { setup } from './testDb';
 
 describe('accounts', () => {
@@ -36,8 +46,34 @@ describe('accounts', () => {
       description: '',
       entries: buildPayment({ baseCurrency: 'SGD', money: a('1010'), lines: [{ account: a('5011'), amount: 100 }] }),
     });
+    // A used account is hidden, not deleted, and only once nothing is left in it (here it is 1.00 short).
+    expect(balanceLeft(db, a('1010').id)).toEqual({ amount: -100, currency: 'SGD' });
+    expect(() => removeMoneyAccount(db, a('1010').id)).toThrow(/"Cash" still has a balance of -SGD 1\.00/);
+    expect(listMoneyAccounts(db).map((x) => x.name)).toContain('Cash');
+    createTransaction(db, {
+      date: '2026-10-02',
+      kind: 'transfer',
+      description: '',
+      entries: buildTransfer({ baseCurrency: 'SGD', from: a('1110'), to: a('1010'), sent: 100, fxGainAccount: a(SYSTEM_CODES.fxGain), fxLossAccount: a(SYSTEM_CODES.fxLoss) }),
+    });
+    expect(balanceLeft(db, a('1010').id)).toBeNull();
     expect(removeMoneyAccount(db, a('1010').id)).toBe('hidden');
     expect(listMoneyAccounts(db).map((x) => x.name)).not.toContain('Cash');
+  });
+
+  it('a bank account is not hidden while any of its currencies still holds money', () => {
+    const { db, a } = setup();
+    const header = a('1110').parent_id!;
+    setAccountCurrencies(db, header, [{ currency: 'SGD', initial: 0 }, { currency: 'USD', initial: 5000, rate: '1.35' }], '2026-10-04');
+    createTransaction(db, {
+      date: '2026-10-02',
+      kind: 'transfer',
+      description: '',
+      entries: buildTransfer({ baseCurrency: 'SGD', from: a('1110'), to: a('1010'), sent: 100, fxGainAccount: a(SYSTEM_CODES.fxGain), fxLossAccount: a(SYSTEM_CODES.fxLoss) }),
+    });
+    // SGD is now -1.00 and USD 50.00: the first currency with money left is named.
+    expect(balanceLeft(db, header)).toEqual({ amount: -100, currency: 'SGD' });
+    expect(() => removeMoneyAccount(db, header)).toThrow(/still has a balance/);
   });
 });
 

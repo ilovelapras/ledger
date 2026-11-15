@@ -11,7 +11,7 @@ import { availableCapture, type CaptureFeature } from '../../services/capture';
 import { Chevron, SectionLabel, Toggle } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 
-const SHORTCUT_URL = 'ledger://import?source=shortcut&text=';
+const SHORTCUT_URL = 'ledger://import?text=';
 
 /** Import transactions (tray icon on the Trans. tab): the inbox, this phone's import switches, pasting a message, and setup guides. */
 export default function ImportSetup() {

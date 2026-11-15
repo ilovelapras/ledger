@@ -1,7 +1,7 @@
 import { budgetSummary } from '../budget';
 import { evaluate, pressKey, toAmountText } from '../calc';
 import { cardStatus, lastStatementClose, nextStatementClose, paymentDueAfter } from '../card';
-import { calendarGrid, monthsIn, periodContaining, periodLabel, shiftPeriod, weeksIn } from '../periods';
+import { calendarGrid, lastMonths, monthsIn, periodContaining, periodLabel, shiftPeriod, shortMonthLabel, weeksIn } from '../periods';
 import { dueOccurrences, occurrence, splitInstallments } from '../recurrence';
 
 const cal = { monthStartDay: 1, weekStart: 0 as const };
@@ -19,6 +19,20 @@ describe('periods', () => {
     expect(periodContaining('month', '2026-10-25', payday).from).toBe('2026-10-25');
     expect(periodLabel(periodContaining('month', '2026-10-01', payday), payday)).toBe('Oct 2026');
     expect(periodContaining('year', '2026-01-10', payday)).toMatchObject({ from: '2025-01-25', to: '2026-01-24' });
+  });
+
+  it('the last N months for a chart, oldest first, with short labels', () => {
+    const months = lastMonths(3, '2026-11-15', cal);
+    expect(months.map((m) => [m.from, m.to])).toEqual([
+      ['2026-09-01', '2026-09-30'],
+      ['2026-10-01', '2026-10-31'],
+      ['2026-11-01', '2026-11-30'],
+    ]);
+    expect(months.map((m) => shortMonthLabel(m, cal))).toEqual(['Sep', 'Oct', 'Nov']);
+    // A payday month is named after the month it ends in, as in periodLabel.
+    const pay = lastMonths(2, '2026-10-24', payday);
+    expect(pay.map((m) => m.from)).toEqual(['2026-08-25', '2026-09-25']);
+    expect(pay.map((m) => shortMonthLabel(m, payday))).toEqual(['Sep', 'Oct']);
   });
 
   it('weeks honour the week start', () => {

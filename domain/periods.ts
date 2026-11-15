@@ -54,16 +54,34 @@ export function shiftPeriod(p: Period, n: number, prefs: PeriodPrefs): Period {
   return periodContaining(p.kind, iso(moved), prefs);
 }
 
+/** The month a month period is named after: a payday-style month after the month most of its days fall in. */
+function namedMonth(p: Period, prefs: PeriodPrefs): Date {
+  const from = parseISO(p.from);
+  return prefs.monthStartDay > 15 ? addMonths(from, 1) : from;
+}
+
 /** Title for a period: "Oct 2026", "2026", or "5 Oct – 11 Oct". */
 export function periodLabel(p: Period, prefs: PeriodPrefs): string {
   const from = parseISO(p.from);
   if (p.kind === 'year') return prefs.monthStartDay === 1 ? format(from, 'yyyy') : `${format(from, 'd MMM yyyy')} –`;
-  if (p.kind === 'month') {
-    if (prefs.monthStartDay === 1) return format(from, 'MMM yyyy');
-    // Name a payday-style month after the month most of its days fall in.
-    return format(prefs.monthStartDay > 15 ? addMonths(from, 1) : from, 'MMM yyyy');
-  }
+  if (p.kind === 'month') return format(namedMonth(p, prefs), 'MMM yyyy');
   return `${format(from, 'd MMM')} – ${format(parseISO(p.to), 'd MMM')}`;
+}
+
+/** A month's name under a chart bar: "Oct". */
+export function shortMonthLabel(p: Period, prefs: PeriodPrefs): string {
+  return format(namedMonth(p, prefs), 'MMM');
+}
+
+/** The `n` months up to and including the one containing `dateISO`, oldest first (a chart's bars). */
+export function lastMonths(n: number, dateISO: string, prefs: PeriodPrefs): Period[] {
+  const months: Period[] = [];
+  let m = periodContaining('month', dateISO, prefs);
+  for (let i = 0; i < n; i++) {
+    months.unshift(m);
+    m = shiftPeriod(m, -1, prefs);
+  }
+  return months;
 }
 
 export function rangeSubtitle(p: Period): string {

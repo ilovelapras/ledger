@@ -1,9 +1,8 @@
 import React from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { format, parseISO } from 'date-fns';
 import { today } from '../domain/dates';
 import { currencyDecimals, formatMoney } from '../domain/money';
-import { periodContaining, periodLabel, shiftPeriod, type Period } from '../domain/periods';
+import { lastMonths, periodLabel, shortMonthLabel } from '../domain/periods';
 import { netWorthOn } from '../db/netWorth';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../hooks/useLedger';
 import { Amount, SectionLabel } from '../components/ui';
@@ -21,14 +20,9 @@ export default function NetWorth() {
 
   const months = useLedgerQuery(
     (db) => {
-      let m = periodContaining('month', t, prefs);
-      const periods: Period[] = [];
-      for (let i = 0; i < MONTHS; i++) {
-        periods.unshift(m);
-        m = shiftPeriod(m, -1, prefs);
-      }
+      const periods = lastMonths(MONTHS, t, prefs);
       // A month's last day, or today for the month still running.
-      const points = netWorthOn(db, periods.map((p) => (p.to > t ? t : p.to)));
+      const points = netWorthOn(db, periods.map((p) => (p.to > t ? t : p.to)), t);
       return periods.map((p, i) => ({ period: p, ...points[i] }));
     },
     [t, prefs.monthStartDay, prefs.weekStart]
@@ -46,10 +40,7 @@ export default function NetWorth() {
       <View className="mt-2 bg-surface px-2 py-3">
         <SectionLabel className="px-2 pb-2">{`Last ${MONTHS} months`}</SectionLabel>
         <BarChart
-          data={months.map((m) => ({
-            label: format(parseISO(prefs.monthStartDay > 15 ? m.period.to : m.period.from), 'MMM'),
-            value: m.net,
-          }))}
+          data={months.map((m) => ({ label: shortMonthLabel(m.period, prefs), value: m.net }))}
           color={colors.income}
           negativeColor={colors.expense}
           width={Math.min(width - 16, 560)}
