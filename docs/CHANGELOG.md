@@ -132,6 +132,19 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       32 suites; `tsc`, lint, web build pass; the changed screens looked at in the web build (Playwright, Edge, 360 px).
 - [ ] Manual pass of the iPhone web app (Safari → Add to Home Screen): Drive sign-in from the home-screen app, Android ↔ iPhone sync,
       receipt photo, Back up now → Files, keyboard + keypad bottom row
+- [x] Session 2026-11-16 — automatic balances, plan + steps 1–2 (schema v10). Provider research re-checked (moomoo and
+      Longbridge: one-tap OAuth + PKCE with self-registered clients; IBKR: Flex token + query id; banks, Tiger, uSmart, IG,
+      Syfe, Chocolate Finance: no free route); spike: moomoo needs an https return link, Longbridge takes `ledger://`
+      (CAPTURE.md). User's decisions: moomoo + Longbridge + IBKR; market moves booked automatically; gains/losses apart from
+      income/spending; a with/without-investments switch. Built: `investment_values` + hidden equity account 3200
+      "Investment gains" (v10; restore of older backups adds it); `recordValuation` / `buildRevaluation` (one posting per
+      account per day, updated in place; first value: market or starting balance); Update value (investments) / Update
+      balance (other assets: entry form with the difference) on the account page; Investments screen (worth today, daily
+      bars, per platform, day by day); With / Without investments on the Accounts tab and Net worth (setting
+      `include_investments`); Trans. Daily shows one Investments line per day; valuation postings left out of lists, counts
+      and the CSV export (shown on the account page). `PromptModal` keyboard padding on Android too. 234 tests; web build
+      driven in headless Edge at phone size (onboarding → moomoo account → Update value → first-value question → gain on
+      the account, Trans. line, Investments screen, switch on Accounts / Net worth, Update balance on Cash).
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the

@@ -27,7 +27,9 @@ This is a private, personal project. It is not published to an app store.
 - Banks with logos; one bank account can hold several currencies
 - Cards, loans and investments listed under the bank account they belong to
 - Credit-card statement cycle, amount payable, due date, and a Pay screen
-- Assets, liabilities and net worth, with a 12-month net-worth chart
+- Assets, liabilities and net worth, with a 12-month net-worth chart, with or without investments
+- Update an account's balance to what the bank shows; for investments, the difference is that day's market gain or
+  loss, kept apart from income and spending, with an Investments screen showing gains and losses day by day
 
 **Reports**
 - Daily, calendar, weekly, monthly and summary views

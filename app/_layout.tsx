@@ -72,6 +72,7 @@ export default function RootLayout() {
           <Stack.Screen name="card/pay" options={{ title: 'Pay card', presentation: 'modal' }} />
           <Stack.Screen name="stats/[id]" options={{ title: 'Category' }} />
           <Stack.Screen name="net-worth" options={{ title: 'Net worth' }} />
+          <Stack.Screen name="investments" options={{ title: 'Investments' }} />
           <Stack.Screen name="settings/budgets" options={{ title: 'Budget setting' }} />
           <Stack.Screen name="settings/categories" options={{ title: 'Categories' }} />
           <Stack.Screen name="settings/repeat" options={{ title: 'Repeat transaction setting' }} />

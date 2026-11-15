@@ -7,6 +7,7 @@ import { formatMoney } from '../../domain/money';
 import { isStarred, setStarred } from '../../db/favorites';
 import { buildFormContext } from '../../db/formContext';
 import { getTransaction, restoreTransaction, voidTransaction } from '../../db/transactions';
+import { SYSTEM_CODES } from '../../db/seed';
 import { useDb, useLedgerQuery, useMutation, useSettings } from '../../hooks/useLedger';
 import { transactionEntryValues } from '../../db/entryForm';
 import { HeaderAction, showToast } from '../../components/ui';
@@ -94,7 +95,11 @@ export default function TransactionScreen() {
         <ScrollView className="flex-1 bg-surface" contentContainerStyle={{ padding: 16 }}>
           <Text className="text-sm text-muted">{`${displayDate(tx.date)} · ${tx.reference}`}</Text>
           <Text className="mt-1 text-lg font-semibold text-ink">{tx.description || KIND_LABELS[tx.kind]}</Text>
-          <Text className="mt-3 text-sm text-muted">This entry has several lines, so it can only be viewed or deleted here.</Text>
+          <Text className="mt-3 text-sm text-muted">
+            {tx.entries.some((e) => e.account_code === SYSTEM_CODES.investmentGains)
+              ? "An investment's market gain or loss, worked out from its value that day. It is kept out of income and spending. It can only be viewed or deleted here."
+              : 'This entry has several lines, so it can only be viewed or deleted here.'}
+          </Text>
           {tx.entries.map((e) => (
             <View key={e.id} className="mt-2 flex-row justify-between border-b border-hairline py-2">
               <Text className="text-sm text-ink">{e.account_name}</Text>

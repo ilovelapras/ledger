@@ -3,6 +3,7 @@ import {
   buildOpeningBalance,
   buildPayment,
   buildReceipt,
+  buildRevaluation,
   buildTransfer,
   PostingError,
   totals,
@@ -171,5 +172,35 @@ describe('journal, opening, reversal', () => {
   it('opening balance for a liability credits it', () => {
     const e = buildOpeningBalance({ baseCurrency: 'SGD', account: card, amount: 25000, openingEquity: obe });
     expect(e[0]).toMatchObject({ account_id: card.id, credit: 25000 });
+  });
+});
+
+describe('market revaluation (investments)', () => {
+  const gains = acc('equity', 'SGD', 'Investment gains');
+  const fund = acc('asset', 'SGD', 'moomoo');
+  const usdFund = acc('asset', 'USD', 'IBKR');
+
+  it('a gain debits the investment and credits Investment gains', () => {
+    const e = buildRevaluation({ baseCurrency: 'SGD', account: fund, amount: 250_00, gains });
+    expect(e.map((x) => [x.account_id, x.debit, x.credit])).toEqual([
+      [fund.id, 250_00, 0],
+      [gains.id, 0, 250_00],
+    ]);
+    expect(validateEntries(e)).toBeNull();
+  });
+
+  it('a loss goes the other way; a foreign investment converts at the rate given', () => {
+    const e = buildRevaluation({ baseCurrency: 'SGD', account: usdFund, amount: -100_00, rate: '1.35', gains });
+    expect(e.map((x) => [x.account_id, x.debit, x.credit, x.fx_amount, x.fx_rate])).toEqual([
+      [usdFund.id, 0, 135_00, 100_00, '1.35'],
+      [gains.id, 135_00, 0, 135_00, '1'],
+    ]);
+    expect(validateEntries(e)).toBeNull();
+  });
+
+  it('refuses no change, a missing rate, and a change too small for the main currency', () => {
+    expect(() => buildRevaluation({ baseCurrency: 'SGD', account: fund, amount: 0, gains })).toThrow(PostingError);
+    expect(() => buildRevaluation({ baseCurrency: 'SGD', account: usdFund, amount: 5_00, gains })).toThrow(/rate/);
+    expect(() => buildRevaluation({ baseCurrency: 'SGD', account: usdFund, amount: 1, rate: '0.004', gains })).toThrow(/too small/);
   });
 });

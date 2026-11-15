@@ -124,6 +124,7 @@ export const MM_CHART: MMSeed[] = [
 const MM_SYSTEM: { code: string; name: string; icon: string }[] = [
   { code: '3000', name: 'Opening Balance Equity', icon: '⚖️' },
   { code: '3100', name: 'Retained Earnings', icon: '⚖️' },
+  { code: '3200', name: 'Investment gains', icon: '📈' },
   { code: '4900', name: 'Exchange Gain', icon: '💱' },
   { code: '5810', name: 'Fees', icon: '🏧' },
   { code: '5900', name: 'Exchange Loss', icon: '💱' },
@@ -161,6 +162,8 @@ export function seedMoneyManagerChart(db: Db, baseCurrency: string): void {
 export const SYSTEM_CODES = {
   openingEquity: '3000',
   retainedEarnings: '3100',
+  /** Market gains and losses of investments (added in v10): equity, so they stay out of income and spending. */
+  investmentGains: '3200',
   fxGain: '4900',
   fxLoss: '5900',
   bankCharges: '5810',

@@ -187,7 +187,8 @@ describe('banks and multi-currency bank accounts (schema v5)', () => {
     migrate(db, 4);
     // exportBackup needs the current schema, so build the v4 file by hand.
     const tables: Record<string, unknown[]> = {};
-    for (const t of TABLES.filter((x) => x !== 'banks' && !x.startsWith('import_'))) tables[t] = db.getAllSync(`SELECT * FROM ${t}`, []);
+    // Tables added after v4 (banks v5, import_* v8, investment_values v10) are not in the file.
+    for (const t of TABLES.filter((x) => x !== 'banks' && !x.startsWith('import_') && x !== 'investment_values')) tables[t] = db.getAllSync(`SELECT * FROM ${t}`, []);
     const b = { app: 'ledger', schemaVersion: 4, exportedAt: '', tables };
     const copy = createTestDb();
     restoreBackup(copy, b);

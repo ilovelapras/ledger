@@ -14,8 +14,10 @@ is in [CHANGELOG.md](CHANGELOG.md). Pruned on 2026-11-13: finished items now liv
 1. **Automatic capture Phase 2**: PDF statements and the alert samples still to come from the user
    (see [CAPTURE.md](CAPTURE.md)). Waiting on the user (2026-11-16): a few real PDF statements and alert messages, account
    numbers may be blanked out.
-2. **Automatic balances from bank / investment app APIs**: provider research and the user's banks and brokers are in
-   [CAPTURE.md](CAPTURE.md). Needs a plan and the user's decisions before building.
+2. **Automatic balances from broker APIs** (plan approved 2026-11-16, see [CAPTURE.md](CAPTURE.md)): steps 1–2 done
+   (Update value / Update balance, Investments screen, with/without-investments switch, schema v10). Next: step 3 moomoo
+   (one-tap Approve; Worker return page + pass-through routes), step 4 Longbridge, step 5 IBKR (guided Flex setup).
+   Banks can't be connected for free: their balances keep coming from alerts/statements (1) and Update balance.
 3. **Testing on real devices**: the keypad bottom row on an Android phone and an iPhone (only checked in code and on the
    web); a manual pass of the iPhone web app (Drive sign-in from the home-screen app, Android ↔ iPhone sync, receipt photo,
    Back up now → Files).

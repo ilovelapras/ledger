@@ -211,6 +211,28 @@ export function buildOpeningBalance(o: OpeningInput): EntryInput[] {
   ];
 }
 
+export interface RevaluationInput {
+  baseCurrency: string;
+  /** The investment account whose market value changed. */
+  account: Acc;
+  /** Change in the account's own currency: positive = it is worth more (a gain), negative = a loss. */
+  amount: number;
+  rate?: string;
+  /** Where market results go (equity, so they never count as income or spending). */
+  gains: Acc;
+}
+
+/** A market gain (Dr investment, Cr gains) or loss (the other way round). */
+export function buildRevaluation(r: RevaluationInput): EntryInput[] {
+  if (r.amount === 0) throw new PostingError('The value did not change.');
+  const foreign = r.account.currency !== r.baseCurrency;
+  if (foreign && !r.rate) throw new PostingError(`Enter the ${r.account.currency} → ${r.baseCurrency} rate.`);
+  const rate = foreign ? r.rate! : '1';
+  const base = toBase(r.amount, r.account.currency, rate, r.baseCurrency);
+  if (base === 0) throw new PostingError('The change is too small to record in the main currency.');
+  return [line(r.account, 'dr', base, r.amount, rate), line(r.gains, 'cr', base, base, '1')];
+}
+
 export function totals(entries: Pick<EntryInput, 'debit' | 'credit'>[]) {
   let debit = 0;
   let credit = 0;

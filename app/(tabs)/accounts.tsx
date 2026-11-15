@@ -16,9 +16,10 @@ import { colors } from '../../components/ui/theme';
 import { AccountIcon, BankLogo } from '../../components/accounts/AccountIcon';
 import { ChoiceSheet } from '../../components/sheets/ChoiceSheet';
 import { owesLabel } from '../../components/sheets/PeopleSheets';
+import { InvestmentsSwitch } from '../../components/accounts/InvestmentsSwitch';
 
 export default function Accounts() {
-  const { baseCurrency } = useSettings();
+  const { baseCurrency, includeInvestments } = useSettings();
   const t = today();
   const data = useLedgerQuery(
     (db) => {
@@ -29,7 +30,10 @@ export default function Accounts() {
     [t]
   );
 
-  const view = useMemo(() => accountsView(data.balances, data.headers, data.banks), [data]);
+  const view = useMemo(() => accountsView(data.balances, data.headers, data.banks, { investments: includeInvestments }), [data, includeInvestments]);
+  const hasInvestments = data.balances.some((b) => b.account.grp === 'investments');
+  /** Listed but left out of the totals: by the account's own setting, or investments while they are switched off. */
+  const notCounted = (b: MoneyAccountBalance) => !b.account.include_in_totals || (!includeInvestments && b.account.grp === 'investments');
 
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const toggle = (id: number) =>
@@ -74,7 +78,7 @@ export default function Accounts() {
         ? 'Debit card'
         : groupInfo(b.account.grp).isPerson
           ? owesLabel({ balance: b.native, currency: b.account.currency }).text
-          : !b.account.include_in_totals
+          : notCounted(b)
             ? 'Not in totals'
             : null;
     // Read out as one line: name, status, date, balance (with "owed" for a liability, so it doesn't rely on colour).
@@ -109,7 +113,7 @@ export default function Accounts() {
             <Text className="text-xs" style={{ color: owesLabel({ balance: b.native, currency: b.account.currency }).color }}>
               {owesLabel({ balance: b.native, currency: b.account.currency }).text}
             </Text>
-          ) : !b.account.include_in_totals ? (
+          ) : notCounted(b) ? (
             <Text className="text-xs text-muted">Not in totals</Text>
           ) : null}
         </View>
@@ -207,6 +211,9 @@ export default function Accounts() {
           sum={group.mirrorsBank ? null : group.type === 'liability' ? -sum : sum}
           color={group.type === 'liability' ? colors.expense : colors.income}
           currency={baseCurrency}
+          // Investments: their gains and losses day by day, across every platform.
+          onPressTitle={group.key === 'investments' ? () => router.push('/investments') : undefined}
+          titleHint={group.key === 'investments' ? 'Shows gains and losses day by day' : undefined}
           onAdd={() => addAccount({ grp: group.key })}
           addLabel={`Add ${group.label}`}
         />
@@ -235,6 +242,7 @@ export default function Accounts() {
           { label: 'Net worth', value: view.assets - view.liabilities, tone: 'neutral', onPress: () => router.push('/net-worth'), hint: 'Shows how it changed month by month' },
         ]}
       />
+      {hasInvestments ? <InvestmentsSwitch /> : null}
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         {cash.map(groupSection)}
         {view.banks.map(({ bank, accounts, base }) => (
@@ -305,6 +313,7 @@ function SectionHead({
   color,
   currency,
   onPressTitle,
+  titleHint,
   onAdd,
   addLabel,
 }: {
@@ -314,18 +323,27 @@ function SectionHead({
   color: string;
   currency: string;
   onPressTitle?: () => void;
+  titleHint?: string;
   onAdd: () => void;
   addLabel: string;
 }) {
   return (
     <View className="flex-row items-center px-4 py-1.5">
-      <Pressable onPress={onPressTitle} disabled={!onPressTitle} className="flex-1 flex-row items-center" hitSlop={6}>
+      <Pressable
+        onPress={onPressTitle}
+        disabled={!onPressTitle}
+        className="flex-1 flex-row items-center"
+        hitSlop={6}
+        accessibilityRole={onPressTitle ? 'button' : undefined}
+        accessibilityHint={titleHint}
+      >
         {logo !== undefined ? (
           <View className="mr-2">
             <BankLogo logo={logo} size={20} />
           </View>
         ) : null}
         <Text className="text-sm font-semibold text-muted">{title}</Text>
+        {titleHint ? <Ionicons name="chevron-forward" size={14} color={colors.muted} style={{ marginLeft: 2 }} /> : null}
       </Pressable>
       {sum != null ? (
         // Below zero is red whatever the group, as on its rows (cash spent past what was entered).

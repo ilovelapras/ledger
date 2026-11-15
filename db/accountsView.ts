@@ -25,7 +25,18 @@ export interface AccountsView {
   empty: AccountGroupInfo[];
 }
 
-export function accountsView(balances: MoneyAccountBalance[], headers: MoneyAccount[], banks: Bank[]): AccountsView {
+/** Which accounts count in the totals. `investments: false` leaves investments out (they are still listed). */
+export interface TotalsOptions {
+  investments?: boolean;
+}
+
+/** Counted in Assets / Liabilities / Net worth: included in totals, not a debit card (it repeats its bank), and not an
+ *  investment when investments are switched off. */
+export function countsInTotals(b: MoneyAccountBalance, opts: TotalsOptions = {}): boolean {
+  return !!b.account.include_in_totals && b.mirrorOf == null && !(opts.investments === false && b.account.grp === 'investments');
+}
+
+export function accountsView(balances: MoneyAccountBalance[], headers: MoneyAccount[], banks: Bank[], opts: TotalsOptions = {}): AccountsView {
   let assets = 0;
   let liabilities = 0;
   const headerIds = new Set(headers.map((h) => h.id));
@@ -36,7 +47,7 @@ export function accountsView(balances: MoneyAccountBalance[], headers: MoneyAcco
   const add = <K>(m: Map<K, MoneyAccountBalance[]>, k: K, b: MoneyAccountBalance) => m.set(k, [...(m.get(k) ?? []), b]);
   for (const b of balances) {
     // A debit card repeats its bank's balance, so it must not be counted twice.
-    if (b.account.include_in_totals && b.mirrorOf == null) {
+    if (countsInTotals(b, opts)) {
       if (b.account.type === 'asset') assets += b.base;
       else liabilities += b.base;
     }

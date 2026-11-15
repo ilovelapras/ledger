@@ -4,34 +4,38 @@ import { today } from '../domain/dates';
 import { currencyDecimals, formatMoney } from '../domain/money';
 import { lastMonths, periodLabel, shortMonthLabel } from '../domain/periods';
 import { netWorthOn } from '../db/netWorth';
+import { hasInvestmentAccounts } from '../db/investments';
 import { useLedgerQuery, usePeriodPrefs, useSettings } from '../hooks/useLedger';
 import { Amount, SectionLabel } from '../components/ui';
 import { colors } from '../components/ui/theme';
 import { BarChart, compact } from '../components/charts/Charts';
+import { InvestmentsSwitch } from '../components/accounts/InvestmentsSwitch';
 
 const MONTHS = 12;
 
 /** Net worth (Accounts tab: assets − liabilities) at the end of each of the last 12 months, this month to date. */
 export default function NetWorth() {
   const prefs = usePeriodPrefs();
-  const { baseCurrency } = useSettings();
+  const { baseCurrency, includeInvestments } = useSettings();
   const { width } = useWindowDimensions();
   const t = today();
 
-  const months = useLedgerQuery(
+  const data = useLedgerQuery(
     (db) => {
       const periods = lastMonths(MONTHS, t, prefs);
       // A month's last day, or today for the month still running.
-      const points = netWorthOn(db, periods.map((p) => (p.to > t ? t : p.to)), t);
-      return periods.map((p, i) => ({ period: p, ...points[i] }));
+      const points = netWorthOn(db, periods.map((p) => (p.to > t ? t : p.to)), t, { investments: includeInvestments });
+      return { hasInvestments: hasInvestmentAccounts(db), months: periods.map((p, i) => ({ period: p, ...points[i] })) };
     },
-    [t, prefs.monthStartDay, prefs.weekStart]
+    [t, prefs.monthStartDay, prefs.weekStart, includeInvestments]
   );
+  const { months, hasInvestments } = data;
   const now = months[months.length - 1];
   const money = (v: number) => formatMoney(v, baseCurrency, { code: false, parens: false });
 
   return (
     <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ paddingBottom: 32 }}>
+      {hasInvestments ? <InvestmentsSwitch /> : null}
       <View className="bg-surface px-4 py-3" accessible>
         <Text className="text-xs text-muted">{`Today · Assets ${money(now.assets)} · Liabilities ${money(now.liabilities)}`}</Text>
         <Amount value={now.net} currency={baseCurrency} tone="auto" className="mt-1 text-2xl font-bold" />
@@ -75,7 +79,7 @@ export default function NetWorth() {
         );
       })}
       <Text className="px-4 pt-3 text-xs text-muted">
-        Counted as on the Accounts tab: accounts included in totals, in {baseCurrency} at the rate each amount was booked.
+        {`Counted as on the Accounts tab: accounts included in totals${includeInvestments ? '' : ', without investments'}, in ${baseCurrency} at the rate each amount was booked.`}
       </Text>
     </ScrollView>
   );

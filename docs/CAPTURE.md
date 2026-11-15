@@ -42,9 +42,50 @@ start ticked as before.
       Each new feature goes in `CAPTURE_FEATURES` so it is offered once.
 - [ ] Phase 3: Gmail bank alert emails (`gmail.readonly`, unverified-app warning is fine for personal use)
 
-## Next: automatic balances from bank / investment app APIs (requested 2026-11-02)
-Goal: accounts linked to a bank or investment platform update their balance automatically, on top of the import
-inbox (which brings in individual transactions). Not started; plan before building. Points to work out:
+## Automatic balances from bank / investment app APIs (requested 2026-11-02) — plan `~/.claude/plans/can-u-take-a-witty-raccoon.md`
+
+**Decided with the user (2026-11-16):** build moomoo, Longbridge and IBKR; market moves are **booked automatically**
+(an exception to "nothing booked without confirming"; money moved in/out at the broker still waits for a tap, since its
+other side is a bank account); gains/losses kept **apart** from income/spending with a per-day view; one **with / without
+investments** switch for net worth and the Trans. tab.
+
+**Done (2026-11-16, steps 1–2, schema v10):** `investment_values` + equity account 3200 "Investment gains"; `recordValuation`
+(one posting per account per day, updated in place; first value: market or starting balance); **Update value** on an
+investment's page, **Update balance** on other assets; Investments screen; the switch; Trans. daily Investments line.
+Details: `docs/ARCHITECTURE.md` (How Money Manager concepts map → "Investment value / gains").
+
+**Still to build (steps 3–5):** broker connections that call `recordValuation(source: 'moomoo' | 'longbridge' | 'ibkr')`.
+- Re-checked 2026-11-16 (sources: moomoo Open API "Getting Started" and MCP auth/FAQ pages; Longbridge "Getting Started"
+  + `openapi-go/oauth/oauth.go`; IBKR Flex Web Service docs; SnapTrade broker-access guide; Tiger enterprise OAuth docs):
+  - **moomoo**: OAuth 2.1 + PKCE, public client registered by each install (`POST https://webapi.moomoo.com/oauth2/register`,
+    body `redirect_uris`, `token_endpoint_auth_method: none`, `grant_types [authorization_code, refresh_token]`,
+    `response_types [code]`, `client_name`; response `pkce_required: true`). Authorize
+    `GET /oauth2/authorize/confirm?client_id&code_challenge&code_challenge_method=S256&redirect_uri&response_type=code&state`
+    (code valid 5 min, once); token `POST /oauth2/token` (form: authorization_code + code_verifier, or refresh_token).
+    Access 2 h; refresh 14 days unused by default (3 h–30 days set at registration; not rotated on refresh). Scopes
+    `trade:read` (funds, positions, orders, fills) vs `trade:write`: refuse a grant with `trade:write`; scope string also
+    carries `accid:<n>`. 100 requests/min per IP. Endpoints (docs list): `/api/trading/account/get-accounts`, `get-funds`,
+    `get-positions`; amounts may carry signs and separators ("+1,400.00"). Prior art: the open-source app Sure (PR
+    we-promise/sure#4702) connects moomoo SG this way.
+  - **Longbridge**: OAuth 2.0 + PKCE, public client by `POST https://openapi.longbridge.com/oauth2/register` (same body);
+    authorize `/oauth2/authorize`, token `/oauth2/token`, revoke `/oauth2/revoke` (RFC 7009); refresh tokens may rotate (store
+    the new one). Registration response lists scopes as numbers ("4 6 10 11 12"): map which is account-read vs trade before
+    building the scope check. Account balance / positions: REST paths still to take from the SDK source.
+  - **IBKR**: no consent flow for a personal app (third-party OAuth is for registered firms; SnapTrade's IBKR link needs the
+    same Flex setup). Flex Web Service: the user creates a Flex Query (Change in NAV, by day) and a token (6 h–1 y) in the
+    Client Portal (Settings → Account Reports → Flex Web Service), then pastes token + query id. SendRequest → GetStatement.
+  - Not doable for this user: Tiger OAuth (registered companies only; the personal key can trade), uSmart (application +
+    agreement, docking number + SSL key), IG (needs the IG password), banks (no personal APIs; SGFinDex is for registered
+    companies), Syfe / Chocolate Finance / Endowus (no API) → **Update value** by hand, or statements (phase 2).
+- **Spike 2026-11-16** (throwaway clients registered with curl; client_name "Ledger test", redirect example.com; their
+  tokens were not kept, so they can't be deleted, harmless): moomoo **rejects** `ledger://connect` ("redirect_uri must use
+  HTTPS (except loopback)") and accepts `https://…` → Android returns through a Worker page (`/api/connect/return`, big
+  "Back to Ledger" button → `ledger://connect?code&state`). Longbridge accepts both `ledger://connect` and `https://…`.
+  CORS: Longbridge sends `Access-Control-Allow-*`; moomoo and IBKR Flex don't → the web app needs Worker pass-through routes.
+- Still to get from the user's own accounts once connected: a real moomoo cash-log response (how deposits/withdrawals are
+  named, anonymised into `fixtures-private/`) and the IBKR Flex field names.
+
+Original notes (2026-11-02, kept for reference):
 - Which providers have an API the user can use for free as an individual: Singapore banks (DBS/POSB, OCBC, UOB… mostly
   partner-only APIs; SGFinDex is consent-based via Singpass but aimed at licensed institutions), investment platforms
   (`SG_INVESTMENTS`: e.g. brokers/crypto exchanges with personal read-only API keys such as Coinhako, IBKR, Tiger/Moomoo;

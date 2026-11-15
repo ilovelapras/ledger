@@ -25,9 +25,12 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 | Refund / paid back (Income screen) | Income has three kinds (`IncomeKind`, `domain/split.ts`): **Income** (income category); **Refund** = receipt into an **expense** category (Dr bank / Cr Food: nets that spending, never income; keeps Household/Personal scope, `isRefund` in `db/transactions.ts`, counted by the scope filters); **Paid back** = transfer from a friend's People account into yours (`postingValues`) |
 | People / split bills | account group `people` (asset, subtype receivable; `db/people.ts`, `components/sheets/PeopleSheets.tsx`): one account per friend, balance > 0 "owes you", < 0 "you owe". Expense → **Split** sheet (pick/add people, split equally or custom): payment lines = your share → category + each friend's share → their People account, so Stats count only your share (`postingValues`; editing restores the split in `transactionEntryValues`). Paying with a friend's account = they paid for you. Person page → **Settle up** (paid back, or transfer to them). Lists: "Refund" / "Split · bill $X" tags, split rows show your share (`TxRow.category_amount`, `category_type`). Import inbox suggests "paid back" (transfer from the person) when a person's name is in a money-in alert or `import_rules.other_account_id` was learned; Type chip has **Refund** |
 | Monthly start date | setting `month_start_day` (1–28); `domain/periods.ts` |
-System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
+| Investment value / gains (v10) | Account page → **Update value** (or, later, a connected broker) records what an investment is worth that day (`investment_values`). The difference from the books, less money moved at the broker that isn't recorded yet, is that day's market gain/loss: one `journal` posting per account per day, investment ↔ **Investment gains** (3200, equity), updated in place when the value changes again that day (`recordValuation`, `db/investments.ts`; `buildRevaluation`, `domain/posting.ts`). Equity, so it never counts as income or spending (Stats / Trans. totals filter income/expense accounts); net worth moves with it. The first value asks: market gain/loss, or the starting balance was off (`firstAs: 'opening'` → `setInitialBalance`). Lists, counts and the CSV export leave valuation postings out (`NOT_VALUATION` in `db/stats.ts`); the account's own page shows them (`includeValuations`). Foreign investments post at their book rate |
+| With / without investments | setting `include_investments` (default on, shared through the books): `accountsView(…, { investments })` / `netWorthOn(…, { investments })` leave investment accounts out of Assets / Net worth (still listed, "Not in totals"); the Trans. tab's Daily view shows one **Investments ±x** line per day with market moves (`investmentTotalsByDay`) only when on. `components/accounts/InvestmentsSwitch.tsx` on the Accounts tab and the Net worth screen |
+| Modify balance (other accounts) | Account page → **Update balance** (assets other than cards, debit cards, people): type what the bank shows → the entry form opens with the difference as income/expense, note "Balance update" (`components/accounts/UpdateBalance.tsx`) |
+System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Earnings, 3200 Investment gains (v10), 4900 Exchange Gain, 5810 Fees, 5900 Exchange Loss — hidden from category/account lists.
 
-## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v9)
+## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v10)
 ```
 settings        key/value: base_currency, onboarded, month_start_day, week_start, last_money_account, seq_<kind>, capture_*, hint_import
                 (passcode_enabled / biometric_enabled are retired: deleted on launch and after restore/pull, see [Passcode removed](CHANGELOG.md#passcode-removed-2026-11-07))
@@ -45,6 +48,8 @@ import_items    import inbox: source (pdf|notification|email|shortcut), bank, ac
                 currency, direction (out|in), description, raw (cleared once handled), fingerprint UNIQUE, status, transaction_id
 import_rules    merchant_key + direction → category_id or other_account_id (a friend paying back), scope (learned when an item is added)
 import_links    bank + account_hint → account_id (learned)
+investment_values  account_id + date (PK), value (account currency, minor units), source (manual|moomoo|longbridge|ibkr),
+                transaction_id (that day's gain/loss posting, NULL if none), fetched_at (v10)
 payees, reconciliations, audit_log   (v1 engine tables; not shown in the UI)
 ```
 v2 migration: fresh books get Money Manager's default categories + Cash / Bank Account / Joint Account / Debit Card
@@ -64,6 +69,8 @@ v8 migration: `import_items`, `import_rules`, `import_links` (import inbox, see 
 v9 migration: `repairEarlyV8` — databases that ran the first development v8 (Expo Go on the user's Android, 2026-11-01) get
 `transactions.starred` (stars carried over from `favorites.transaction_id`) and `import_rules` rebuilt with `other_account_id` and an
 optional `category_id`; no-op for the final v8. Restore also turns a backup's `favorites.transaction_id` into stars.
+v10 migration: `investment_values` + the hidden equity account 3200 "Investment gains" (`addInvestmentGainsAccount`, also run on
+restoring a < v10 backup). Deleting a never-used investment deletes its `investment_values` rows.
 A database newer than the app refuses to open. Backups from older versions get the derived v2 data (`grp`) on restore; restore rejects unbalanced transactions.
 `attachments.uri` holds just the file name (`services/photos.ts` `receiptUri` resolves it; old rows with full URIs still work).
 Multi-step writes use `inTransaction` (`db/client.ts`), which joins an outer transaction instead of nesting BEGIN.
@@ -96,14 +103,18 @@ app/
 │                               importId + choice: an inbox item, marked added on save)
 ├── transaction/[id].tsx        Edit in place, ☆ favourite toggle (yellow ★ = starred, `setStarred`), Copy, Delete, photo viewer
 ├── account/[id].tsx            Monthly list with running balance; ?cur= currency tabs for bank accounts; card statement + Pay button;
-│                               a person: Settle up (they owe you → Paid back; you owe → transfer to them)
+│                               a person: Settle up (they owe you → Paid back; you owe → transfer to them); an investment: Update value
+│                               (its daily gain/loss postings are listed here); other assets: Update balance
 ├── account/edit.tsx            ?id=&grp=&bankId=&linkTo= Group, bank, name, icon, currency(ies) + initial balance (+rate), card days/bank;
 │                               a person's initial balance = "Already owes you (− if you owe)"
 ├── bank/edit.tsx               Add/edit a bank (SG bank logos or other name); a new bank goes straight on to its first account
 ├── card/pay.tsx                ?id=&from=&to= Pay a credit card (EntryForm locked to transfer + charges tick list)
 ├── stats/[id].tsx              Category drill-down: subcategories, 6-month bars, transactions (a FlatList)
 ├── net-worth.tsx               Net worth at the end of each of the last 12 months (this month to date): bars (below zero in red) and a
-│                               list with the change on the month before (`db/netWorth.ts` `netWorthOn`, the Accounts tab's own rules)
+│                               list with the change on the month before (`db/netWorth.ts` `netWorthOn`, the Accounts tab's own rules);
+│                               With / Without investments switch
+├── investments.tsx             Investments (Accounts tab → "Investments ›", or the Trans. tab's daily Investments line): worth today,
+│                               gain/loss per day for a month (bars), each platform (value, month's change, last updated), day by day
 ├── import/index.tsx            Import inbox (?text=&sender= deep link ledger://import from iPhone Shortcuts, always stored as source
 │                               'shortcut'): tick list (a SectionList), chips for type/category/account/scope, Add N / Dismiss,
 │                               "Already in your books?" (Same / Add anyway); 'shortcut' items start unticked, tagged "Link or paste"
@@ -139,7 +150,8 @@ app/
   `moneyAccounts.removeMoneyAccount` deletes an unused account and hides a used one only once `balanceLeft` is zero
   (`hideBlocker` says why not, and the edit screen shows it instead of the Hide dialog);
   `schema` (migrations), `seed` (default chart, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
-  `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `people`
+  `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `investments`
+  (`previewValuation`, `recordValuation`, `investmentDays`, `investmentTotalsByDay`, `latestValue`, `hasInvestmentAccounts`), `people`
   (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
   file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`capture_*` stay per phone; retired passcode keys are dropped), `toCsv`
   (cells starting with `= + - @` kept as text). `stats`: `transactionsCsv` (Export to spreadsheet)
@@ -170,7 +182,8 @@ app/
 - `components/transactions/` — the Trans. tab's views (`DailyView`, `CalendarView`, `PeriodViews`, `SummaryView`, `SearchView`,
   `DayHeader`) and `TxListItem` (one transaction in any list, with Refund / Split / ★ tags); `components/period/` — `PeriodHeader`
   (‹ Oct 2026 ›), `ScopeChip` (All / Household / Personal), `DateRangePicker`; `components/accounts/` — `AccountIcon` / `BankLogo`,
-  `AccountFields` (the account form's schema and field groups); `components/charts/Charts.tsx` — donut, bars (below zero too),
+  `AccountFields` (the account form's schema and field groups), `UpdateBalanceButton` (Update value / Update balance),
+  `InvestmentsSwitch` (With / Without investments); `components/charts/Charts.tsx` — donut, bars (below zero too),
   `PercentBadge`, `compact`; `components/Providers.tsx` wraps the app, `components/SyncRunner.tsx` triggers sync
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`, `usePeriodPrefs`; `hooks/useEnterKey.ts` — web: Enter saves the entry form; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`;
   `hooks/useGoogleConnect.ts` — connect / switch Google account (`connect`, web `resumeRedirect`, account-switch prompts)

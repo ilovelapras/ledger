@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { colors } from '../ui/theme';
 
 /** Cross-platform text prompt (Alert.prompt is iOS-only). */
@@ -36,7 +36,8 @@ export function PromptModal({
   }
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Padding on both platforms: Android is edge-to-edge and doesn't resize for the keyboard (as R10's category dialog). */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View className="flex-1 items-center justify-center bg-black/40 px-8">
           <View className="w-full rounded-2xl bg-surface p-5">
             <Text className="text-lg font-semibold text-ink">{title}</Text>

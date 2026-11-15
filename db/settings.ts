@@ -12,6 +12,8 @@ export interface Settings {
   monthStartDay: number;
   /** 0 = Sunday, 1 = Monday. */
   weekStart: 0 | 1;
+  /** Net worth and the Trans. tab count investments (their value moves with the markets). Shared by both phones. */
+  includeInvestments: boolean;
 }
 
 export function getSetting(db: Db, key: string): string | null {
@@ -35,6 +37,7 @@ export function getSettings(db: Db): Settings {
     onboarded: m.get('onboarded') === '1',
     monthStartDay: Math.min(28, Math.max(1, Number(m.get('month_start_day') ?? '1') || 1)),
     weekStart: m.get('week_start') === '1' ? 1 : 0,
+    includeInvestments: m.get('include_investments') !== '0',
   };
 }
 

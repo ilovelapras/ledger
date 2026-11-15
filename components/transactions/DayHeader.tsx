@@ -1,7 +1,9 @@
 // The Trans. tab's day header (date, weekday badge, day totals) and the rows of a period, grouped by day.
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { displayMonth } from '../../domain/dates';
+import { formatMoney } from '../../domain/money';
 import { type Period } from '../../domain/periods';
 import { listTxRows, type DayTotals, type ScopeFilter, type TxRow } from '../../db/stats';
 import { useLedgerQuery } from '../../hooks/useLedger';
@@ -29,6 +31,25 @@ export function DayHeader({ date, totals, currency }: { date: string; totals?: D
         </>
       ) : null}
     </View>
+  );
+}
+
+/** Under a day's header: how much investments gained or lost that day (all platforms). Not part of the day's totals. */
+export function InvestmentsLine({ amount, currency, onPress }: { amount: number; currency: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className="flex-row items-center border-b border-hairline bg-surface px-4 py-2 active:bg-surface-2"
+      accessibilityRole="button"
+      accessibilityLabel={`Investments ${amount >= 0 ? 'gained' : 'lost'} ${formatMoney(Math.abs(amount), currency, { parens: false })}`}
+      accessibilityHint="Opens investments. Not counted in the day's income or spending."
+    >
+      <Ionicons name="trending-up-outline" size={18} color={colors.muted} style={{ width: 36 }} />
+      <Text className="flex-1 text-[15px] text-ink">Investments</Text>
+      <Text className="text-sm" style={{ color: amount < 0 ? colors.expense : colors.income, fontVariant: ['tabular-nums'] }}>
+        {`${amount > 0 ? '+' : amount < 0 ? '−' : ''}${formatMoney(Math.abs(amount), currency, { code: false, parens: false })}`}
+      </Text>
+    </Pressable>
   );
 }
 

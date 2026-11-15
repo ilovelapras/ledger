@@ -223,7 +223,40 @@ const MIGRATIONS: ((db: Db) => void)[] = [
     // v9: repair databases that ran an early development version of v8 (2026-11-01, e.g. in Expo Go).
     repairEarlyV8(db);
   },
+  (db) => {
+    // v10: what investments are worth each day (typed in, or fetched from a broker) and where market results post.
+    db.execSync(V10);
+    addInvestmentGainsAccount(db);
+  },
 ];
+
+const V10 = `
+CREATE TABLE investment_values (
+  account_id     INTEGER NOT NULL REFERENCES accounts(id),
+  date           TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  -- Worth on that day, in the account's currency (minor units), as typed in or reported by the broker.
+  value          INTEGER NOT NULL,
+  -- 'manual' or the broker it came from ('moomoo', 'longbridge', 'ibkr').
+  source         TEXT NOT NULL,
+  -- That day's market gain/loss posting (account ↔ Investment gains); NULL when the books already matched.
+  transaction_id INTEGER REFERENCES transactions(id),
+  fetched_at     TEXT NOT NULL,
+  PRIMARY KEY (account_id, date)
+);
+CREATE INDEX idx_investment_values_tx ON investment_values(transaction_id);
+`;
+
+/** The hidden equity account market gains and losses post to. Also run when restoring an older backup. */
+export function addInvestmentGainsAccount(db: Db): void {
+  if (db.getFirstSync(`SELECT 1 FROM accounts WHERE code = '3200'`, [])) return;
+  const base =
+    db.getFirstSync<{ value: string }>(`SELECT value FROM settings WHERE key = 'base_currency'`, [])?.value ?? DEFAULT_BASE_CURRENCY;
+  db.runSync(
+    `INSERT INTO accounts (code, name, type, subtype, currency, is_placeholder, icon, sort_order, created_at)
+     VALUES ('3200', 'Investment gains', 'equity', 'general', ?, 0, '📈', 999, ?)`,
+    [base, new Date().toISOString()]
+  );
+}
 
 function hasColumn(db: Db, table: string, column: string): boolean {
   return db.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`, []).some((c) => c.name === column);

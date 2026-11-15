@@ -2,7 +2,7 @@ import type { AccountSubtype, AccountType } from '../domain/types';
 import { attachmentFileName } from './attachments';
 import { getAllPaged, LedgerError, type Db } from './client';
 import { groupBankAccounts } from './banks';
-import { addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
+import { addInvestmentGainsAccount, addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
 import { groupForSubtype } from '../domain/accountGroups';
 import { removeRetiredSettings, setSetting } from './settings';
 
@@ -24,6 +24,7 @@ export const TABLES = [
   'import_items',
   'import_rules',
   'import_links',
+  'investment_values',
 ] as const;
 
 export interface Backup {
@@ -118,6 +119,7 @@ export function restoreBackup(db: Db, data: unknown): void {
       if (b.schemaVersion < 4) addMainExpenseCategories(db);
       if (b.schemaVersion < 5) groupBankAccounts(db);
       if (b.schemaVersion < 6) tagExpenses(db);
+      if (b.schemaVersion < 10) addInvestmentGainsAccount(db);
       for (const id of starred) db.runSync('UPDATE transactions SET starred = 1 WHERE id = ?', [id]);
       const bad = db.getAllSync<Record<string, unknown>>('PRAGMA foreign_key_check', []);
       if (bad.length) throw new LedgerError('Backup failed integrity checks; nothing was changed.');

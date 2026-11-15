@@ -324,6 +324,8 @@ function deleteUnused(db: Db, a: Account): void {
     [a.id, INITIAL_BALANCE_DESC]
   );
   for (const t of opening) db.runSync('DELETE FROM transactions WHERE id = ?', [t.id]);
+  // Values typed in that never changed the books (no posting) don't make the account used.
+  db.runSync('DELETE FROM investment_values WHERE account_id = ?', [a.id]);
   db.runSync('UPDATE accounts SET payment_account_id = NULL WHERE payment_account_id = ?', [a.id]);
   db.runSync('DELETE FROM accounts WHERE id = ?', [a.id]);
   writeAudit(db, 'delete', 'account', a.id, a, null);

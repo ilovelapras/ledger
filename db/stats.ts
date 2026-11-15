@@ -195,7 +195,12 @@ export interface TxFilter {
   /** Cap the number of rows (open-ended searches). */
   limit?: number;
   scope?: ScopeFilter;
+  /** Include the daily market gain/loss postings of investments (an investment account's own page shows them). */
+  includeValuations?: boolean;
 }
+
+/** Not a market gain/loss posting (db/investments.ts): those are shown on the Investments screen, not in the lists. */
+const NOT_VALUATION = 'NOT EXISTS (SELECT 1 FROM investment_values v WHERE v.transaction_id = t.id)';
 
 // Each list row joins its money line `m` (line 1; a transfer's destination is line 2) and category / other line `c`.
 const TX_FROM = `FROM transactions t
@@ -209,6 +214,7 @@ const TX_FROM = `FROM transactions t
 function txWhere(f: TxFilter): { sql: string; params: Param[] } {
   const where = [`t.status = 'posted'`, `t.kind <> 'opening'`, 't.date BETWEEN ? AND ?'];
   const params: Param[] = [f.from, f.to];
+  if (!f.includeValuations) where.push(NOT_VALUATION);
   if (f.starred) where.push('t.starred = 1');
   if (f.repeating) where.push('t.recurrence_id IS NOT NULL');
   if (f.split) {
@@ -242,7 +248,7 @@ function txWhere(f: TxFilter): { sql: string; params: Param[] } {
   return { sql: where.join(' AND '), params };
 }
 
-/** Transactions for the Money Manager lists (opening balances and deleted items excluded). */
+/** Transactions for the Money Manager lists (opening balances, deleted items and market gain/loss postings excluded). */
 export function listTxRows(db: Db, f: TxFilter): TxRow[] {
   const w = txWhere(f);
   return db.getAllSync<TxRow>(
@@ -305,7 +311,7 @@ export interface DateRange {
 export function countTransactions(db: Db, range: DateRange): number {
   return (
     db.getFirstSync<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM transactions WHERE status = 'posted' AND kind <> 'opening' AND date BETWEEN ? AND ?`,
+      `SELECT COUNT(*) AS n FROM transactions t WHERE t.status = 'posted' AND t.kind <> 'opening' AND t.date BETWEEN ? AND ? AND ${NOT_VALUATION}`,
       [range.from, range.to]
     )?.n ?? 0
   );
@@ -315,8 +321,8 @@ export function countTransactions(db: Db, range: DateRange): number {
 export function transactionsCsv(db: Db, range?: DateRange): string {
   const base = getSettings(db).baseCurrency;
   const span = db.getFirstSync<{ first: string | null; last: string | null }>(
-    `SELECT MIN(date) AS first, MAX(date) AS last FROM transactions
-     WHERE status = 'posted' AND kind <> 'opening' AND date BETWEEN ? AND ?`,
+    `SELECT MIN(t.date) AS first, MAX(t.date) AS last FROM transactions t
+     WHERE t.status = 'posted' AND t.kind <> 'opening' AND t.date BETWEEN ? AND ? AND ${NOT_VALUATION}`,
     [range?.from ?? '0000-01-01', range?.to ?? '9999-12-31']
   );
   const rows: TxRow[] = [];

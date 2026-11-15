@@ -17,6 +17,7 @@ import { useLedgerQuery, usePeriodPrefs, useSettings } from '../../hooks/useLedg
 import { Amount, Card, CardRow, EmptyText, Fab, FloatingButton, HeaderAction, ScopeTag } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
 import { PeriodHeader } from '../../components/period/PeriodHeader';
+import { UpdateBalanceButton } from '../../components/accounts/UpdateBalance';
 
 /**
  * Params: id (any money account; a bank account or one of its currencies), cur (currency to show first).
@@ -56,7 +57,7 @@ export default function AccountScreen() {
       ledger: getAccountLedger(db, accountId, period.from, period.to),
       now: getAccountLedger(db, accountId, today(), today()),
       card: getCardStatus(db, accountId, today()),
-      rows: listTxRows(db, { from: period.from, to: period.to, accountId }),
+      rows: listTxRows(db, { from: period.from, to: period.to, accountId, includeValuations: true }),
     }),
     [accountId, period.from, period.to]
   );
@@ -207,6 +208,10 @@ export default function AccountScreen() {
           side="left"
           bottom={24 + insets.bottom}
         />
+      ) : null}
+      {/* Money Manager's "modify balance": cards have Pay, people Settle up, and a debit card shows its bank's balance. */}
+      {a.type === 'asset' && !isCard && !groupInfo(a.grp).isPerson && !groupInfo(a.grp).mirrorsBank ? (
+        <UpdateBalanceButton account={a} balance={balanceNow} bottom={24 + insets.bottom} />
       ) : null}
       <Fab onPress={() => router.push({ pathname: '/transaction/new', params: { accountId: String(a.id) } })} bottom={24 + insets.bottom} />
     </View>

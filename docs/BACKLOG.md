@@ -29,6 +29,9 @@ asked, each was **checked first** ("Checked" line under each), the user decided 
 fixed** the same day ("Fixed" line under each; changelog, session 2026-11-15 "review fixes"). Tests were written first
 and failed before each fix.
 
+**2026-11-16:** automatic balances, steps 1–2 (see ROADMAP "Next" 2 and CAPTURE.md). `PromptModal` now uses
+`behavior="padding"` on Android too (Update value opens it); `BottomSheet` still sets it on iOS only.
+
 **Next session: start from `docs/ROADMAP.md`.** Still to look at on the phone after this release: the category dialog
 with the keyboard up on Android (R10), the net-worth chart labels (R8), TalkBack on the totals bar (R3). Possible
 follow-up (not done, not asked): `components/sheets/BottomSheet.tsx` and `PromptModal.tsx` still set the keyboard

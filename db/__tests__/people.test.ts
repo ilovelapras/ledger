@@ -10,7 +10,7 @@ import { categoryTotals, dailyTotals, listTxRows, rowTotals, txRowTotals } from 
 import { createTransaction, getTransaction } from '../transactions';
 import { transactionEntryValues } from '../entryForm';
 import { exportBackup, restoreBackup } from '../backup';
-import { migrate, repairEarlyV8 } from '../schema';
+import { migrate, repairEarlyV8, SCHEMA_VERSION } from '../schema';
 import { createTestDb } from './testDb';
 
 const OCT = ['2026-10-01', '2026-10-31'] as const;
@@ -173,7 +173,7 @@ describe('early development v8 databases (e.g. Expo Go on 2026-11-01)', () => {
     db.runSync(`INSERT INTO import_rules (merchant_key, direction, category_id, scope, updated_at) VALUES ('grab food', 'out', ?, NULL, ?)`, [a('5012'), now]);
 
     migrate(db);
-    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version', [])!.user_version).toBe(9);
+    expect(db.getFirstSync<{ user_version: number }>('PRAGMA user_version', [])!.user_version).toBe(SCHEMA_VERSION);
     expect(listTxRows(db, { from: '2026-11-01', to: '2026-11-01' })).toEqual([expect.objectContaining({ id: tx, starred: 1 })]);
     expect(db.getFirstSync<{ category_id: number }>(`SELECT category_id FROM import_rules WHERE merchant_key = 'grab food'`, [])!.category_id).toBe(a('5012'));
     // The repaired table takes a learned payback (no category).

@@ -59,14 +59,17 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
   reconciliation) in the UI unless asked.
 - **Free only.** No paid services, no Apple Developer Program.
 - **Migrations are never edited** once they have run anywhere (a phone, Expo Go, a local web build). Add a new one.
-  The schema is at v9 (`db/schema.ts`).
+  The schema is at v10 (`db/schema.ts`).
 - **Shipping.** Ship every finished change with `npm run release -- "what changed"`, never by running the steps by
   hand. A native change (new native package, config plugin, icon, permissions) needs `expo.version` bumped and
   `npm run build:apk` first. Details and the native check: `docs/RELEASING.md`.
 - **Never tell the user to uninstall the app**: that erases the data. New builds install over the old one.
-- **Automatic capture.** Nothing is booked without the user confirming it in the inbox. Never use an Accessibility
-  service to read other apps (bank apps block themselves while one is active). Credentials and API keys go in
-  SecureStore only, never in the database, backups or Drive snapshots. Details: `docs/CAPTURE.md`.
+- **Automatic capture.** Nothing is booked without the user confirming it in the inbox. One exception (user's decision
+  2026-11-16): an investment's market gain/loss, worked out from its value (`recordValuation`, `db/investments.ts`), is
+  booked straight away, to the equity account "Investment gains", never to income/expense; money moved in or out at a
+  broker still needs a tap. Never use an Accessibility service to read other apps (bank apps block themselves while
+  one is active). Credentials and API keys go in SecureStore only, never in the database, backups or Drive snapshots.
+  Details: `docs/CAPTURE.md`.
 - **Layers.** `domain/` imports nothing from React Native, Expo or `db/`; `db/` imports nothing from the UI or
   `services/`. Screens read through `useLedgerQuery` and write through `useMutation` (`hooks/useLedger.ts`).
 - **Shared UI.** Before writing a row, button, section label or empty state in a screen, use the one in
@@ -79,7 +82,7 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
   `git commit -F file`.
 
 ## Current state
-- App version 1.2.0 (= the over-the-air runtime), Expo SDK 58, schema v9. Default branch `main`.
+- App version 1.2.0 (= the over-the-air runtime), Expo SDK 58, schema v10. Default branch `main`.
 - Installed APK was built from tag `apk-1.2.0`; every release is tagged `release-YYYYMMDD-HHMM`.
 - CI (`.github/workflows/ci.yml`) runs the type-check, lint and tests on every push to `main` and on pull requests.
 - What was done when: `docs/CHANGELOG.md`. What is next: "Next steps" below (details: `docs/BACKLOG.md` "Start here",
@@ -116,23 +119,18 @@ npm run deploy:web       # web/PWA build (service worker for offline) → Cloudf
 ```
 
 ## Next steps (updated 2026-11-16)
-Last release: `release-20261115-1930` (review fixes R1–R16, see `docs/BACKLOG.md`). `main` is clean and pushed; nothing
-is half-done.
-1. **Ask the user what the phone check showed** (after More → Check for updates → Restart), and fix anything they
-   report before starting new work: Save visible in More → Expense categories → + with the keyboard up on Android (R10);
-   Accounts → Net worth › chart labels (R8); a refund-only day reading "12.00" with no minus (R1); TalkBack on the
-   totals bar (R3). Older, never checked on a phone: pull-to-refresh on Daily, "Same" in the inbox, Drive "Last synced",
-   the keypad's bottom row.
-2. **Feature work**, in `docs/ROADMAP.md` "Next" order:
-   1. **Automatic capture, phase 2** (PDF statements, more bank alert formats). Waiting on the user for a few real PDF
-      statements and bank alert messages (account numbers may be blanked out; the format is what matters). Plan before
-      building (`docs/CAPTURE.md`).
-   2. **Automatic balances from bank and broker apps.** Research done (`docs/CAPTURE.md`); needs a plan and the user's
-      decisions before building.
-   3. **Dark mode.** Can be done without the user: the colour tokens are in `components/ui/colors.json` and `theme.ts`.
-   4. **Automatic releases from GitHub** (optional): GitHub Actions running `npm run release` on push to `main`; needs the
-      user to add `EXPO_TOKEN` and `CLOUDFLARE_API_TOKEN` as repository secrets.
-
-   Suggested order: capture phase 2 if the user has samples; otherwise dark mode.
-3. **Small follow-ups, not asked for:** `components/sheets/BottomSheet.tsx` and `PromptModal.tsx` set the keyboard
-   `behavior` on iOS only (what caused R10); there is no way to show a hidden account again (categories have "Show hidden").
+Last session: automatic balances, plan approved and steps 1–2 built (schema v10: Update value / Update balance,
+Investments screen, With / Without investments switch); see `docs/CHANGELOG.md` and `docs/CAPTURE.md` "Automatic balances".
+1. **Ask the user what the phone check showed** and fix anything first: the new Update value prompt with the keyboard up on
+   Android, the Investments screen, the switch; still open from before: Save in More → Expense categories → + with the
+   keyboard up (R10), Net worth › chart labels (R8), a refund-only day (R1), TalkBack on the totals bar (R3),
+   pull-to-refresh on Daily, "Same" in the inbox, Drive "Last synced", the keypad's bottom row.
+2. **Automatic balances, steps 3–5** (plan `~/.claude/plans/can-u-take-a-witty-raccoon.md`; endpoints and spike results
+   in `docs/CAPTURE.md`): 3. moomoo: one-tap Approve (self-registered OAuth client + PKCE; https return link via a Worker
+   page, Worker pass-through routes for the web app; tokens in SecureStore only); needs the user's moomoo login to test.
+   4. Longbridge (accepts `ledger://connect`; map its numeric scopes first). 5. IBKR: guided Flex setup (token + query id).
+   Each calls `recordValuation(source)`; deposits/withdrawals the broker reports become "money moved in/out" to record.
+3. **Other feature work** (`docs/ROADMAP.md` "Next"): capture phase 2 (waiting on the user's PDF statements and alert
+   samples), dark mode (needs nothing from the user), automatic releases from GitHub (optional).
+4. **Small follow-ups, not asked for:** `components/sheets/BottomSheet.tsx` still sets the keyboard `behavior` on iOS only;
+   there is no way to show a hidden account again (categories have "Show hidden").
