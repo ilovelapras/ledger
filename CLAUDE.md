@@ -3,14 +3,15 @@
 This file holds the rules and a map. The detail lives in `docs/` (see "Where things are"): **read the doc for the
 area you are about to change before changing it**, and update it when the work is done.
 
-**Picking up where the last session stopped: read `docs/BACKLOG.md` first.**
+**Picking up where the last session stopped: read "Next steps" at the end of this file first, then `docs/BACKLOG.md`
+"Start here".**
 
 ## Project Context
 - **Platform**: iOS app developed on Windows 11 (also tested on Android via Expo Go)
 - **Target**: Personal use only (no App Store submission)
 - **Cost constraint**: Free development and ongoing usage
-- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = sideloaded native app (being set up
-  2026-10-23, see "iPhone native app (free)"), with the installable web app (PWA) on Cloudflare kept as a fallback
+- **Distribution**: Android = APK from EAS Build (`preview` profile, free); iPhone = sideloaded native app (`.ipa` from GitHub
+  Actions, signed and refreshed by SideStore, see "iPhone native app (free)"), with the installable web app (PWA) on Cloudflare kept as a fallback
   (Workers static assets, `wrangler.jsonc`, SPA fallback; a small Worker `worker/index.ts` on `/api/*` finishes Google sign-in)
   at https://ledger-aerodactyl21.looiskylar.workers.dev (free, no 7-day re-signing; Safari → Share → Add to Home Screen; on a Mac,
   Safari → File → Add to Dock). `npm run deploy:web` builds + deploys. Expo project: @aerodactyl21/ledger. Code-only Android
@@ -81,14 +82,15 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
 - App version 1.2.0 (= the over-the-air runtime), Expo SDK 58, schema v9. Default branch `main`.
 - Installed APK was built from tag `apk-1.2.0`; every release is tagged `release-YYYYMMDD-HHMM`.
 - CI (`.github/workflows/ci.yml`) runs the type-check, lint and tests on every push to `main` and on pull requests.
-- What was done when: `docs/CHANGELOG.md`. What is next: `docs/BACKLOG.md`, then `docs/ROADMAP.md`.
+- What was done when: `docs/CHANGELOG.md`. What is next: "Next steps" below (details: `docs/BACKLOG.md` "Start here",
+  `docs/ROADMAP.md` "Next").
 
 ## Where things are
 | Doc | What it holds | Read it when |
 |---|---|---|
 | `README.md` | Short overview: features, architecture, setup, releasing | Keep in step when those change |
-| `docs/BACKLOG.md` | Code-health and UI items from the 2026-11-13 review and the 2026-11-15 code review (R1–R16, done), with status | Starting a session; choosing what to do next |
-| `docs/ROADMAP.md` | "Next Steps": features and decisions still to come, Google Cloud setup steps | Planning a feature |
+| `docs/BACKLOG.md` | "Start here (next session)", "Review of 6b3ff74" (R1–R16, all done), "Structure", "User interface": code-health and UI items with status | Starting a session; choosing what to do next |
+| `docs/ROADMAP.md` | "Decisions that stand", "Next", "Later": features still to come; "Reference: Google Cloud setup for Drive sync" | Planning a feature |
 | `docs/ARCHITECTURE.md` | "How Money Manager concepts map to the engine", "Data Model", "App Structure", "Code layout", "Web app (iPhone / iPad / Mac)", "Cloud storage" | Touching `db/`, `domain/`, a screen, sync or the web build |
 | `docs/CAPTURE.md` | "Automatic capture (import inbox)", "Next: automatic balances from bank / investment app APIs" (provider research, the user's banks and brokers) | Working on the import inbox, alert parsing, notifications, broker APIs |
 | `docs/RELEASING.md` | "Shipping updates", "Free Tier Constraints", "iPhone native app (free)" | Releasing, building an APK or `.ipa` |
@@ -112,3 +114,25 @@ npm run release -- "what changed"   # ship: checks + web deploy + eas update + t
 npm run build:apk        # new APK after a native change (bump expo.version first; free tier: 15 Android builds)
 npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare (wrangler deploy); release runs it
 ```
+
+## Next steps (updated 2026-11-16)
+Last release: `release-20261115-1930` (review fixes R1–R16, see `docs/BACKLOG.md`). `main` is clean and pushed; nothing
+is half-done.
+1. **Ask the user what the phone check showed** (after More → Check for updates → Restart), and fix anything they
+   report before starting new work: Save visible in More → Expense categories → + with the keyboard up on Android (R10);
+   Accounts → Net worth › chart labels (R8); a refund-only day reading "12.00" with no minus (R1); TalkBack on the
+   totals bar (R3). Older, never checked on a phone: pull-to-refresh on Daily, "Same" in the inbox, Drive "Last synced",
+   the keypad's bottom row.
+2. **Feature work**, in `docs/ROADMAP.md` "Next" order:
+   1. **Automatic capture, phase 2** (PDF statements, more bank alert formats). Waiting on the user for a few real PDF
+      statements and bank alert messages (account numbers may be blanked out; the format is what matters). Plan before
+      building (`docs/CAPTURE.md`).
+   2. **Automatic balances from bank and broker apps.** Research done (`docs/CAPTURE.md`); needs a plan and the user's
+      decisions before building.
+   3. **Dark mode.** Can be done without the user: the colour tokens are in `components/ui/colors.json` and `theme.ts`.
+   4. **Automatic releases from GitHub** (optional): GitHub Actions running `npm run release` on push to `main`; needs the
+      user to add `EXPO_TOKEN` and `CLOUDFLARE_API_TOKEN` as repository secrets.
+
+   Suggested order: capture phase 2 if the user has samples; otherwise dark mode.
+3. **Small follow-ups, not asked for:** `components/sheets/BottomSheet.tsx` and `PromptModal.tsx` set the keyboard
+   `behavior` on iOS only (what caused R10); there is no way to show a hidden account again (categories have "Show hidden").

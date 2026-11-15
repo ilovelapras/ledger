@@ -12,14 +12,15 @@ is in [CHANGELOG.md](CHANGELOG.md). Pruned on 2026-11-13: finished items now liv
 
 ## Next
 1. **Automatic capture Phase 2**: PDF statements and the alert samples still to come from the user
-   (see [CAPTURE.md](CAPTURE.md)).
+   (see [CAPTURE.md](CAPTURE.md)). Waiting on the user (2026-11-16): a few real PDF statements and alert messages, account
+   numbers may be blanked out.
 2. **Automatic balances from bank / investment app APIs**: provider research and the user's banks and brokers are in
-   [CAPTURE.md](CAPTURE.md).
+   [CAPTURE.md](CAPTURE.md). Needs a plan and the user's decisions before building.
 3. **Testing on real devices**: the keypad bottom row on an Android phone and an iPhone (only checked in code and on the
    web); a manual pass of the iPhone web app (Drive sign-in from the home-screen app, Android ↔ iPhone sync, receipt photo,
    Back up now → Files).
 4. **Dark mode**: the colour tokens it needed are in place (`components/ui/colors.json`); add a dark list and switch on
-   the system setting.
+   the system setting. Needs nothing from the user: the one to do while 1 waits for samples.
 5. **Optional release workflow**: GitHub Actions on push to `main` running `npm run release` (needs the secrets
    `EXPO_TOKEN` and `CLOUDFLARE_API_TOKEN`; free).
 
