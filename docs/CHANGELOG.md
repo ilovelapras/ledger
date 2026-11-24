@@ -167,6 +167,16 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       opens, entries (incl. 1,234,567.89) survive reloads (~1 s each), a reload right after Save keeps the entry, the
       released build still opens the file afterwards, and a forced store failure shows the banner, clears on retry and
       keeps the entry. Safari itself can only be checked on the iPhone (Playwright WebKit on Windows can't open OPFS).
+      User checked it on the iPhone: works.
+- [x] Session 2026-11-24/25 — **web app: white screen after Google sign-in on the iPhone.** Returning from Google left a
+      blank page and Drive was not connected afterwards. Likely cause: Safari kept the page that left for Google frozen
+      (back/forward cache) with the database files still held, so the returning page couldn't open the database
+      (expo-sqlite retries ~10 s, then SQLiteProvider throws: blank page). Fixes: `releaseDatabase()` before leaving for
+      Google (store, then end the database worker; refused if storing failed); reload a page Safari restores from that
+      cache; `components/StartupScreen.tsx` ("Opening…", or "Couldn't open your data" + the error + Reload, never blank).
+      Checked in Edge: a second tab while the first holds the database shows the error screen (the same "Access Handles
+      cannot be created" error) after ~12 s; after Connect in tab 1 (trip to Google stubbed so the page stays), tab 2
+      opens the database in ~1.3 s; save/reload and store-failure checks still pass. Safari not testable here.
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the

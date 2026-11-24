@@ -24,6 +24,20 @@ import { useDeviceSave } from './deviceSave';
 const STORE_DELAY_MS = 0;
 const RETRY_MS = 3000;
 
+// expo-sqlite makes one worker for the database and doesn't hand it out. Note each worker as it is made, so
+// releaseDatabase() can end it: only then does the browser let go of the database files.
+const workers: Worker[] = [];
+if (typeof window !== 'undefined' && window.Worker) {
+  const BrowserWorker = window.Worker;
+  window.Worker = class extends BrowserWorker {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      workers.push(this);
+    }
+  };
+}
+
+let released = false;
 let file: SQLiteDatabase | null = null;
 let raw: Database | null = null;
 let db: Db | null = null;
@@ -57,6 +71,11 @@ async function writeToFile(image: Uint8Array): Promise<void> {
 /** Store the latest changes now (also when the app goes to the background). Resolves once they are stored or failed. */
 export function storeNow(): Promise<void> {
   clearTimeout(timer);
+  if (released) {
+    // Only if the page didn't leave after all: say so rather than drop the change quietly.
+    if (dirty) useDeviceSave.setState({ failing: true, error: 'Reload Ledger to store it' });
+    return Promise.resolve();
+  }
   running ??= (async () => {
     try {
       // A change made while one copy is being written is picked up by the next round.
@@ -95,10 +114,31 @@ export async function openLedgerDb(fileDb: SQLiteDatabase): Promise<Db> {
       if (document.visibilityState === 'hidden') void storeNow();
     });
     window.addEventListener('pagehide', () => void storeNow());
+    // Safari can keep a page frozen when it is left (Back brings it back as it was). A frozen page that is shown
+    // again may have released its database (releaseDatabase) or be out of date: start afresh.
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) window.location.reload();
+    });
   }
   return db;
 }
 let listening = false;
+
+/**
+ * Before the page leaves for another site (Google sign-in): store the latest changes, then end the database worker
+ * so the browser frees the database files. Safari may keep this page frozen while the user is away, and a frozen
+ * page that still held the files kept the page Google sends the user back to from opening the database (a white
+ * screen). False (and nothing released) if the latest changes couldn't be stored.
+ */
+export async function releaseDatabase(): Promise<boolean> {
+  if (released) return true;
+  await storeNow();
+  if (dirty) return false;
+  released = true;
+  clearTimeout(timer);
+  for (const w of workers) w.terminate();
+  return true;
+}
 
 export function ledgerDb(): Db | null {
   return db;

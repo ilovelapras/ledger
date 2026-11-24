@@ -12,7 +12,10 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
   they went through, and a 30 s wait instead froze the page white for ~1 min on an iPhone reload (apparently Safari's worker
   needs the page's main thread for some OPFS work while that thread sits waiting). The web app now works on an in-memory
   copy and stores it with async calls only (ARCHITECTURE.md "Web app" → Database). Don't add a synchronous expo-sqlite call
-  on the web. Patch files are LF (`.gitattributes`), or `patch-package` fails on Windows. Playwright's WebKit on Windows
+  on the web. Only one page can hold the database files: a page Safari keeps frozen after leaving the app (back/forward
+  cache) still holds them, so the page Google's sign-in returned to couldn't open the database and stayed white (iPhone,
+  2026-11-24). Leaving for Google now releases them first (ARCHITECTURE.md "Web app" → Database); any other trip out of the
+  app to another site would need the same. Patch files are LF (`.gitattributes`), or `patch-package` fails on Windows. Playwright's WebKit on Windows
   can't open the database at all ("Backend does not support this operation", also with older builds): test the web build
   in Edge, and Safari on the iPhone. The SDK 57
   one-byte result-length bug is fixed upstream in 58. Only one tab/window can have the database open. Each sync result is capped at 1 MB, so whole-table reads

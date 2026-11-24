@@ -6,6 +6,7 @@
 
 import Constants from 'expo-constants';
 import { authUrl, base64Url, emailFromIdToken, grantedDrive, readRedirect, REDIRECT_PATH, tokenErrorMessage } from '../domain/googleOAuth';
+import { releaseDatabase } from './ledgerDb';
 import { secureStorage } from './secureStorage';
 
 interface Tokens {
@@ -77,6 +78,10 @@ export async function signInWithGoogle(): Promise<string | null> {
   const verifier = randomText(48);
   const challenge = base64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   const state = randomText(16);
+  // Free the database files first, or the page Google sends the user back to may not be able to open them.
+  if (!(await releaseDatabase())) {
+    throw new Error("Your latest changes aren't stored on this device yet, so Ledger can't leave for Google. Try again in a moment.");
+  }
   secureStorage.setItem(PENDING_KEY, JSON.stringify({ state, verifier, at: Date.now() } satisfies Pending));
   window.location.assign(authUrl({ clientId: id, redirectUri: window.location.origin + REDIRECT_PATH, state, codeChallenge: challenge }));
   return new Promise<string | null>(() => undefined);

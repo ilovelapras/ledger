@@ -207,7 +207,13 @@ Platform files (`*.web.ts(x)`) replace the native pieces; everything else is sha
   is hidden. Only async calls reach the worker, so the page never waits on storage. A failed store sets `useDeviceSave`
   (`services/deviceSave.ts`) → `components/DeviceSaveBanner.tsx` at the top, retried every 3 s. Closing the app in the instant
   after a save can lose that save (measured: a reload right after Save kept it in Edge). The phones use the file directly
-  (`services/ledgerDb.ts`). Why: docs/KNOWN_ISSUES.md.
+  (`services/ledgerDb.ts`). Why: docs/KNOWN_ISSUES.md. **Leaving for Google** (`signInWithGoogle`) first calls
+  `releaseDatabase()`: store, then terminate expo-sqlite's worker (caught as it is made by a `Worker` subclass, since
+  expo-sqlite doesn't expose it) so the browser frees the OPFS files even if Safari keeps the page frozen; refuses if the store
+  failed. A page Safari shows again from its back/forward cache (`pageshow` `persisted`) reloads.
+- **Start-up screen**: `components/StartupScreen.tsx` (`useStartup`) covers the app until `initLedger` (`app/_layout.tsx`)
+  finishes: "Opening…" after 0.7 s, or, via SQLiteProvider's `onError`, "Couldn't open your data" with the error and Reload.
+  Without it a slow or failed open was a blank white page (the provider renders nothing, and throws on an error).
 - **Google Drive sync**: `services/googleAuth.web.ts`. Full-page redirect to Google (popups can't work: COOP `same-origin`, needed by
   SQLite, cuts a popup off from its opener), authorization code + PKCE, `access_type=offline`, `prompt=select_account consent`,
   scopes `openid email drive.appdata`. Google returns to `/settings/storage?code=&state=` (SPA fallback; `unstable_settings`

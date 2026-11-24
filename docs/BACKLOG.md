@@ -44,6 +44,9 @@ calls, which gave up after a few ms on Safari ("Could not save — Sync operatio
 through); a longer wait froze the page white on reload. Fixed by working on an in-memory copy on the web (sql.js) and storing
 it in the background with async calls only (ARCHITECTURE.md "Web app" → Database). Still to check on the iPhone: reloads are
 quick, saves never show the timeout, data from before is all there, and the "not stored on this device" banner never shows.
+The user confirmed it works on the iPhone. Then (same night) the white screen after Google sign-in was fixed (changelog);
+**to check on the iPhone:** More → Data storage → Google Drive → pick the account → Allow → back in Ledger, connected.
+If it fails, the start-up screen now shows the error text: ask the user for it.
 
 ## Review of 6b3ff74 (2026-11-15) — done
 

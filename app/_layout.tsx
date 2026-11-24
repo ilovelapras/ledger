@@ -3,9 +3,10 @@ import React from 'react';
 import { Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { AlertHost } from '../components/AlertHost';
 import { DeviceSaveBanner } from '../components/DeviceSaveBanner';
+import { StartupScreen, useStartup } from '../components/StartupScreen';
 import { Providers } from '../components/Providers';
 import { colors, ToastHost } from '../components/ui';
 import { SyncRunner } from '../components/SyncRunner';
@@ -13,6 +14,7 @@ import { today } from '../domain/dates';
 import { purgeOldImports } from '../db/imports';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
+import { errorMessage } from '../hooks/useLedger';
 import { removeRetiredSettings } from '../db/settings';
 import { openLedgerDb } from '../services/ledgerDb';
 import { loadReceiptPhotos } from '../services/photos';
@@ -33,26 +35,32 @@ export const unstable_settings = Platform.OS === 'web' ? { initialRouteName: '(t
 // flush against the right edge. 8 + HeaderAction's own 8 = the 16 the back arrow has on the left.
 const webHeaderRight = Platform.OS === 'web' ? ({ headerRightContainerStyle: { paddingRight: 8 } } as object) : {};
 
+// Defined once, outside the component: SQLiteProvider opens the database again whenever `onInit` changes.
+async function initLedger(file: SQLiteDatabase): Promise<void> {
+  // Web: work on a copy in memory, stored in the background after each change (services/ledgerDb.web.ts).
+  const db = await openLedgerDb(file);
+  migrate(db);
+  // The passcode was removed (2026-11-07). Settings first, then the PIN: the APK's built-in code (if an
+  // update ever falls back to it) must not find the passcode on without a PIN, or it would lock forever.
+  removeRetiredSettings(db);
+  secureStorage.deleteItem('ledger_pin');
+  // Record repeating transactions that fell due while the app was closed.
+  if (postDueRecurrences(db, today()) > 0) updateSyncState({ dirty: true });
+  purgeOldImports(db, today());
+  // Web: receipt photos are read from browser storage once, so they show on the first screen.
+  await loadReceiptPhotos();
+  useStartup.setState({ ready: true });
+}
+
+/** Opening failed: StartupScreen says so (without this, SQLiteProvider crashes the page into a blank screen). */
+function startFailed(e: Error): void {
+  useStartup.setState({ error: errorMessage(e) });
+}
+
 export default function RootLayout() {
   return (
     <Providers>
-      <SQLiteProvider
-        databaseName={DB_NAME}
-        onInit={async (file) => {
-          // Web: work on a copy in memory, stored in the background after each change (services/ledgerDb.web.ts).
-          const db = await openLedgerDb(file);
-          migrate(db);
-          // The passcode was removed (2026-11-07). Settings first, then the PIN: the APK's built-in code (if an
-          // update ever falls back to it) must not find the passcode on without a PIN, or it would lock forever.
-          removeRetiredSettings(db);
-          secureStorage.deleteItem('ledger_pin');
-          // Record repeating transactions that fell due while the app was closed.
-          if (postDueRecurrences(db, today()) > 0) updateSyncState({ dirty: true });
-          purgeOldImports(db, today());
-          // Web: receipt photos are read from browser storage once, so they show on the first screen.
-          await loadReceiptPhotos();
-        }}
-      >
+      <SQLiteProvider databaseName={DB_NAME} onInit={initLedger} onError={startFailed}>
         <StatusBar style="dark" />
         <DeviceSaveBanner />
         <SyncRunner />
@@ -90,6 +98,7 @@ export default function RootLayout() {
           <Stack.Screen name="import/setup" options={{ title: 'Import transactions' }} />
         </Stack>
       </SQLiteProvider>
+      <StartupScreen />
       <ToastHost />
       <AlertHost />
     </Providers>
