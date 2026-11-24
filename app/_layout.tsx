@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
 import { AlertHost } from '../components/AlertHost';
+import { DeviceSaveBanner } from '../components/DeviceSaveBanner';
 import { Providers } from '../components/Providers';
 import { colors, ToastHost } from '../components/ui';
 import { SyncRunner } from '../components/SyncRunner';
@@ -13,6 +14,7 @@ import { purgeOldImports } from '../db/imports';
 import { postDueRecurrences } from '../db/recurrences';
 import { DB_NAME, migrate } from '../db/schema';
 import { removeRetiredSettings } from '../db/settings';
+import { openLedgerDb } from '../services/ledgerDb';
 import { loadReceiptPhotos } from '../services/photos';
 import { secureStorage } from '../services/secureStorage';
 import { clearExports } from '../services/share';
@@ -36,7 +38,9 @@ export default function RootLayout() {
     <Providers>
       <SQLiteProvider
         databaseName={DB_NAME}
-        onInit={async (db) => {
+        onInit={async (file) => {
+          // Web: work on a copy in memory, stored in the background after each change (services/ledgerDb.web.ts).
+          const db = await openLedgerDb(file);
           migrate(db);
           // The passcode was removed (2026-11-07). Settings first, then the PIN: the APK's built-in code (if an
           // update ever falls back to it) must not find the passcode on without a PIN, or it would lock forever.
@@ -50,6 +54,7 @@ export default function RootLayout() {
         }}
       >
         <StatusBar style="dark" />
+        <DeviceSaveBanner />
         <SyncRunner />
         <Stack
           screenOptions={{

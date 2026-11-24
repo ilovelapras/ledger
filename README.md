@@ -83,7 +83,7 @@ Rules these features follow:
 |---|---|
 | Framework | Expo SDK 58, React Native 0.88, React 19, TypeScript |
 | Navigation | Expo Router (file-based) |
-| Database | `expo-sqlite`, synchronous API |
+| Database | `expo-sqlite`, synchronous API; on the web, an in-memory copy (sql.js) stored to expo-sqlite's file in the background |
 | State | Zustand (a version counter bumped after each write) |
 | Forms | React Hook Form + Zod |
 | Styling | NativeWind 4 (Tailwind CSS v3) |
@@ -100,8 +100,8 @@ The code is layered, and each layer only depends on the ones above it in this li
    posting rules, periods, recurrences, card cycles, the sync decision, and the bank-alert parser
    (`domain/importing/`).
 2. **`db/`** — repositories that take a small `Db` interface (`db/client.ts`). `expo-sqlite`
-   satisfies it in the app; tests pass a `node:sqlite` adapter, so they run real SQL without a
-   device. Also holds the schema and migrations (`db/schema.ts`), the default chart of accounts
+   satisfies it on the phones and a sql.js adapter (`db/sqljs.ts`) on the web; tests pass a
+   `node:sqlite` adapter, so they run real SQL without a device. Also holds the schema and migrations (`db/schema.ts`), the default chart of accounts
    (`db/seed.ts`), backup and sync snapshots.
 3. **`hooks/`** — `useLedgerQuery` (run a read, re-run after any write), `useMutation` (run a
    write, refresh, show failures), `useSettings`, `useSync`.
@@ -167,7 +167,8 @@ Notes:
 ## Testing
 
 Tests cover `domain/`, `db/` and `worker/`. Database tests run against an in-memory SQLite
-database with the real schema and migrations (`db/__tests__/testDb.ts`). There are no component
+database with the real schema and migrations (`db/__tests__/testDb.ts`); `npm run test:sqljs`
+runs the same tests on sql.js, the web app's engine. There are no component
 or end-to-end tests; screens are checked by hand on a phone and in the web build.
 
 GitHub Actions runs the type-check and the tests on every push to `main` and on pull requests

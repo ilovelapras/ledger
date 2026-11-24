@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { Db } from '../db/client';
 import type { PeriodPrefs } from '../domain/periods';
 import { getSettings, type Settings } from '../db/settings';
+import { ledgerDb } from '../services/ledgerDb';
 
 interface LedgerState {
   /** Bumped after every write so every query hook re-runs. */
@@ -17,8 +18,10 @@ export const useLedgerStore = create<LedgerState>((set) => ({
   bump: () => set((s) => ({ version: s.version + 1 })),
 }));
 
+/** The ledger database. On web it is the in-memory copy (services/ledgerDb.web.ts), not the provider's file. */
 export function useDb(): Db {
-  return useSQLiteContext();
+  const file = useSQLiteContext();
+  return ledgerDb() ?? file;
 }
 
 /** Run a synchronous repository read; re-runs when data changes or deps change. */

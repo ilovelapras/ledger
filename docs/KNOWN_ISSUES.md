@@ -6,12 +6,15 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 
 ## Known Issues
 - Web build: `expo-sqlite` web is alpha. `patches/expo-sqlite+58.0.15.patch` (applied by `postinstall`) retries opening the OPFS
-  files while a closing page still holds them (a reload or quick relaunch otherwise fails to open the database). Don't make
-  synchronous calls wait longer (`web/WorkerChannel.ts` gives up after 1,000,000 `Atomics.pause()` spins, a few ms, so
-  Safari sometimes shows "Sync operation timeout" on a save that still went through): a 30 s wait (2026-11-24) froze the
-  page white for ~1 min on an iPhone reload, apparently because Safari's worker needs the page's main thread for some OPFS
-  work while that thread sits waiting. The real fix is to write through the async API on web (`docs/BACKLOG.md`). Patch
-  files are LF (`.gitattributes`), or `patch-package` fails on Windows. The SDK 57
+  files while a closing page still holds them (a reload or quick relaunch otherwise fails to open the database). The app
+  no longer uses expo-sqlite's synchronous calls on the web (2026-11-24): they spin the page until the worker answers and
+  give up after 1,000,000 `Atomics.pause()` spins (a few ms on Safari), so saves showed "Sync operation timeout" although
+  they went through, and a 30 s wait instead froze the page white for ~1 min on an iPhone reload (apparently Safari's worker
+  needs the page's main thread for some OPFS work while that thread sits waiting). The web app now works on an in-memory
+  copy and stores it with async calls only (ARCHITECTURE.md "Web app" → Database). Don't add a synchronous expo-sqlite call
+  on the web. Patch files are LF (`.gitattributes`), or `patch-package` fails on Windows. Playwright's WebKit on Windows
+  can't open the database at all ("Backend does not support this operation", also with older builds): test the web build
+  in Edge, and Safari on the iPhone. The SDK 57
   one-byte result-length bug is fixed upstream in 58. Only one tab/window can have the database open. Each sync result is capped at 1 MB, so whole-table reads
   use `getAllPaged` (`db/client.ts`). Re-check the patch whenever expo-sqlite is upgraded.
 - `public/_headers` must send `Cross-Origin-Embedder-Policy: require-corp` (not `credentialless`: Safari ignores it, so the

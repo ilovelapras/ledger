@@ -189,7 +189,8 @@ app/
   `hooks/useGoogleConnect.ts` — connect / switch Google account (`connect`, web `resumeRedirect`, account-switch prompts)
 - `services/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
   `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file),
-  `appUpdates.ts` (Check for updates + version line), `webAlerts.ts` (web Alert queue). Web versions: see [Web app](#web-app-iphone--ipad--mac--same-features-as-the-android-app-since-2026-11-10)
+  `appUpdates.ts` (Check for updates + version line), `webAlerts.ts` (web Alert queue), `ledgerDb.ts` (`openLedgerDb`, `ledgerDb`;
+  web: the in-memory database) + `deviceSave.ts`. Web versions: see [Web app](#web-app-iphone--ipad--mac--same-features-as-the-android-app-since-2026-11-10)
 - `worker/index.ts` — Cloudflare Worker for `/api/google/{token,refresh,revoke}`: adds the Web client secret (Worker secret
   `GOOGLE_CLIENT_SECRET`, client id in `wrangler.jsonc` vars), checks `Origin`, stores nothing; `domain/googleOAuth.ts` — shared pure
   helpers (consent URL, redirect parsing, ID-token email, error sentences, `REDIRECT_PATH` = `/settings/storage`)
@@ -198,6 +199,15 @@ app/
 
 ## Web app (iPhone / iPad / Mac) — same features as the Android app since 2026-11-10
 Platform files (`*.web.ts(x)`) replace the native pieces; everything else is shared code.
+- **Database (since 2026-11-24)**: `services/ledgerDb.web.ts`. The app works on a copy in memory on the page (sql.js, through
+  `db/sqljs.ts`), so every `Db` call is an ordinary synchronous call. `SQLiteProvider` still opens expo-sqlite's OPFS file;
+  `onInit` reads it once (`serializeAsync`) and `openLedgerDb` loads it into sql.js; `useDb()` returns that copy
+  (`ledgerDb()`, null on the phones). After each change (`onWrite`, next tick) `storeNow` exports the copy and writes it back
+  to the file in the worker with `deserializeDatabaseAsync` + `backupDatabaseAsync` (one transaction), and again when the page
+  is hidden. Only async calls reach the worker, so the page never waits on storage. A failed store sets `useDeviceSave`
+  (`services/deviceSave.ts`) → `components/DeviceSaveBanner.tsx` at the top, retried every 3 s. Closing the app in the instant
+  after a save can lose that save (measured: a reload right after Save kept it in Edge). The phones use the file directly
+  (`services/ledgerDb.ts`). Why: docs/KNOWN_ISSUES.md.
 - **Google Drive sync**: `services/googleAuth.web.ts`. Full-page redirect to Google (popups can't work: COOP `same-origin`, needed by
   SQLite, cuts a popup off from its opener), authorization code + PKCE, `access_type=offline`, `prompt=select_account consent`,
   scopes `openid email drive.appdata`. Google returns to `/settings/storage?code=&state=` (SPA fallback; `unstable_settings`

@@ -39,3 +39,6 @@ jobs:
 
       - name: Tests (domain, database, worker)
         run: npm test
+
+      - name: Tests again on sql.js (the web app's database engine)
+        run: npm run test:sqljs

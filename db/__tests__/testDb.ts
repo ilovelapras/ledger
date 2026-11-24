@@ -4,8 +4,17 @@ import type { Db, Param } from '../client';
 import { emptyForm, type TxFormValues } from '../../domain/txForm';
 import { getAccountByCode } from '../accounts';
 import { migrate } from '../schema';
+import { createSqlJsDb } from '../sqljs';
+import type { SqlJsStatic } from 'sql.js';
 
 export function createTestDb(opts: { migrate?: boolean } = {}): Db {
+  // `npm run test:sqljs` runs every test through the web app's engine instead (db/sqljs.ts, set up in sqljsSetup.ts).
+  const sqljs = (globalThis as { __SQLJS__?: SqlJsStatic }).__SQLJS__;
+  if (sqljs) {
+    const db = createSqlJsDb(new sqljs.Database());
+    if (opts.migrate !== false) migrate(db);
+    return db;
+  }
   const raw = new DatabaseSync(':memory:');
   const db: Db = {
     execSync: (sql) => raw.exec(sql),

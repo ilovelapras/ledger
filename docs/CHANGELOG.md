@@ -157,6 +157,16 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       that same thread for OPFS work, so each wait ran the full 30 s). The patch keeps only the open retry; saves can again
       show "Sync operation timeout" now and then (and usually still went through) until the web app writes through the
       async API (`docs/BACKLOG.md`). Added `.gitattributes` (`*.patch` LF) so `patch-package` applies on Windows.
+- [x] Session 2026-11-24 (later still) — **web app: the database now lives in memory on the page, stored in the background**
+      (user's choice of fix). `db/sqljs.ts` (sql.js `Db` adapter; whole numbers beyond 32 bits bound as BigInt),
+      `services/ledgerDb.web.ts` (load expo-sqlite's OPFS file once, store it back after each change with
+      `deserializeDatabaseAsync` + `backupDatabaseAsync`, also when the page is hidden), `services/deviceSave.ts` +
+      `components/DeviceSaveBanner.tsx` (banner while a store fails, retried every 3 s). Nothing moves: the same file,
+      read and written. Phones unchanged (no sql.js in the Android bundle). `npm run test:sqljs` runs all 237 tests on
+      sql.js too (pass). Checked in Edge at phone size against the released build's data: data created by the released build
+      opens, entries (incl. 1,234,567.89) survive reloads (~1 s each), a reload right after Save keeps the entry, the
+      released build still opens the file afterwards, and a forced store failure shows the banner, clears on retry and
+      keeps the entry. Safari itself can only be checked on the iPhone (Playwright WebKit on Windows can't open OPFS).
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the

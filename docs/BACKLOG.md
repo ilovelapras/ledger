@@ -39,11 +39,11 @@ follow-up (not done, not asked): `components/sheets/BottomSheet.tsx` and `Prompt
 `behavior` on iOS only, the cause of R10; if a sheet's search box or a prompt sits under the keyboard on Android, give
 them `behavior="padding"` too (Expo's keyboard guide).
 
-**2026-11-24: web saves on Safari (to do).** The web app's writes use expo-sqlite's synchronous calls, which spin the
-page's main thread and give up after a few ms on Safari ("Could not save — Sync operation timeout", though the save
-usually went through, so a retry can duplicate it). A longer wait froze the page white for ~1 min on reload and was taken
-back out (KNOWN_ISSUES.md). Proper fix: on web, run writes (and the start-up work in `app/_layout.tsx` `onInit`) through
-the async API (`runAsync` / `withTransactionAsync`), e.g. an async path in `useMutation` (`hooks/useLedger.ts`).
+**2026-11-24: web saves on Safari — done (to check on the iPhone).** The web app's writes used expo-sqlite's synchronous
+calls, which gave up after a few ms on Safari ("Could not save — Sync operation timeout", though the save usually went
+through); a longer wait froze the page white on reload. Fixed by working on an in-memory copy on the web (sql.js) and storing
+it in the background with async calls only (ARCHITECTURE.md "Web app" → Database). Still to check on the iPhone: reloads are
+quick, saves never show the timeout, data from before is all there, and the "not stored on this device" banner never shows.
 
 ## Review of 6b3ff74 (2026-11-15) — done
 
