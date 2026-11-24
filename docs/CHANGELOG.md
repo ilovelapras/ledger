@@ -147,6 +147,11 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       the account, Trans. line, Investments screen, switch on Accounts / Net worth, Update balance on Cash).
       Committed and pushed to `main`; **not released yet** (`npm run release` stopped: not signed in to Cloudflare; see
       CLAUDE.md "Next steps").
+- [x] Session 2026-11-24 — fixed "Could not save — Sync operation timeout" on the web app on iPhone/iPad/Mac Safari. Cause:
+      expo-sqlite's web `invokeWorkerSync` (`web/WorkerChannel.ts`) gave up after 1,000,000 `Atomics.pause()` spins, only
+      a few milliseconds, whenever the browser has `Atomics.pause` (recent Safari, so every iOS browser); a write to slow
+      iOS OPFS storage then threw while the worker carried on and often committed it (a retry could duplicate the entry).
+      `patches/expo-sqlite+58.0.15.patch` now waits up to 30 s by the clock (`performance.now()`). Native apps unaffected.
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the
