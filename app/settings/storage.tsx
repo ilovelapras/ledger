@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { displayDateTime } from '../../domain/dates';
 import { useGoogleConnect } from '../../hooks/useGoogleConnect';
 import { useSync, useSyncStatus } from '../../hooks/useSync';
 import { isGoogleConfigured, signOutOfGoogle } from '../../services/googleAuth';
+import { STORAGE_LOG_SUPPORTED } from '../../services/storageLog';
 import { loadSyncState, updateSyncState, type StorageMode } from '../../services/syncState';
 import { ListItem, SectionLabel } from '../../components/ui';
 import { colors } from '../../components/ui/theme';
@@ -92,6 +94,15 @@ export default function StorageSettings() {
           <Text className="px-4 pt-3 text-xs text-muted">
             Your data syncs when you open Ledger and a few seconds after each change. It is saved in a hidden Drive folder that only Ledger can open. Receipt photos stay on the phone they were taken on.
           </Text>
+        </>
+      ) : null}
+
+      {STORAGE_LOG_SUPPORTED ? (
+        <>
+          <SectionLabel className="px-4 pb-1 pt-6">Diagnostics</SectionLabel>
+          <View className="bg-surface">
+            <ListItem label="Storage log" icon="document-text-outline" onPress={() => router.push('/settings/storage-log')} />
+          </View>
         </>
       ) : null}
     </ScrollView>

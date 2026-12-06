@@ -92,6 +92,7 @@ export default function RootLayout() {
           <Stack.Screen name="favorites/index" options={{ title: 'Favourites' }} />
           <Stack.Screen name="favorites/add" options={{ title: 'Add favourites' }} />
           <Stack.Screen name="settings/storage" options={{ title: 'Data storage' }} />
+          <Stack.Screen name="settings/storage-log" options={{ title: 'Storage log' }} />
           <Stack.Screen name="data/backup" options={{ title: 'Backup & restore' }} />
           <Stack.Screen name="data/export" options={{ title: 'Export to spreadsheet' }} />
           <Stack.Screen name="import/index" options={{ title: 'Import inbox' }} />

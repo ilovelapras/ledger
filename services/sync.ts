@@ -7,7 +7,13 @@ import { decideSync } from '../domain/sync';
 import { useLedgerStore } from '../hooks/useLedger';
 import { getAccessToken, isCompletingSignIn } from './googleAuth';
 import { downloadSnapshot, getCloudHead, uploadSnapshot } from './googleDrive';
+import { logStorage } from './storageLog';
 import { loadSyncState, updateSyncState } from './syncState';
+
+/** For the storage log (web): how many transactions a copy of the books holds. */
+const txCount = (db: Db) => db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM transactions', [])?.n ?? 0;
+const snapshotTx = (snap: unknown) =>
+  (snap as { backup?: { tables?: { transactions?: unknown[] } } } | null)?.backup?.tables?.transactions?.length ?? null;
 
 export type SyncResult = 'off' | 'signed-out' | 'in-sync' | 'pushed' | 'pulled' | 'conflict';
 
@@ -60,6 +66,14 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
 
   const head = await getCloudHead(token);
   const action = decideSync({ dirty: state.dirty, lastVersion: state.lastVersion, hasData: hasLocalData(db) }, head, resolve);
+  logStorage('sync', {
+    action,
+    ...(resolve ? { resolve } : {}),
+    dirty: state.dirty,
+    lastVersion: state.lastVersion,
+    cloudVersion: head?.version ?? null,
+    tx: txCount(db),
+  });
 
   if (action === 'conflict') return 'conflict';
   if (action === 'none') {
@@ -68,9 +82,11 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   }
   if (action === 'push') {
     const version = Math.max(head?.version ?? 0, state.lastVersion) + 1;
-    await uploadSnapshot(token, head?.fileId ?? null, buildSnapshot(db, version, state.deviceId));
+    const snapshot = buildSnapshot(db, version, state.deviceId);
+    await uploadSnapshot(token, head?.fileId ?? null, snapshot);
     // An edit made during the upload is not in the snapshot: keep the books dirty so it is pushed next.
     updateSyncState({ lastVersion: version, dirty: edits !== editsAtStart, lastSyncedAt: new Date().toISOString() });
+    logStorage('pushed', { version, tx: snapshotTx(snapshot), editedMeanwhile: edits !== editsAtStart });
     return 'pushed';
   }
   // pull
@@ -78,7 +94,9 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   const snapshot = await downloadSnapshot(token, head.fileId);
   // Applying would silently discard an edit made while downloading: let the user choose instead.
   if (edits !== editsAtStart) return 'conflict';
+  const txBefore = txCount(db);
   applySnapshot(db, snapshot);
+  logStorage('pulled', { version: head.version, txBefore, txAfter: txCount(db) });
   updateSyncState({ lastVersion: head.version, dirty: false, lastSyncedAt: new Date().toISOString() });
   applyingRemote = true;
   try {

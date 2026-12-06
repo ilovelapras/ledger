@@ -13,6 +13,17 @@ still listed them as open (marked "found done" below); the rest was done in that
 
 ## Start here (next session)
 
+**2026-12-06: iPhone web app loses transactions after it is closed (Google Drive on) — investigating.** Found and
+reproduced in Edge (changelog, session 2026-12-06): the sync state (`ledger.sync`, localStorage) and the database file are
+stored separately, and a kill can leave the sync state older than the data; the start-up sync then pulls Drive's copy over
+newer local changes. **Proposed fix (user to decide):** keep the sync state (last version, unsent changes) in the database
+as per-device settings (kept through restore/pull like `capture_*`), so both are stored together; and never pull over local
+changes that were not uploaded (ask instead). **Waiting on the user:** (1) the plain-Safari test (device-only: save, wait
+5 s, swipe Safari away, reopen; again 1 s after Save); (2) the storage log (More → Data storage → Storage log → Share) after
+the next time it happens, and whether "Some changes may be missing" appeared. An older file than the last finished store
+means Safari loses database writes too (device-only mode affected); entries marked (I) only show localStorage losing writes.
+The storage log is temporary: remove it (and the `application_id` numbering) once this is settled.
+
 Where things stand (2026-11-15): the second pass of 2026-11-13 was installed, checked, looked at screen by screen in the
 web build (headless Edge at phone size, Playwright) and **released**; what the look found was fixed first (see the
 changelog, session 2026-11-15). The stale branches `web-parity` and `origin/ledger-app` (both fully merged) are deleted.

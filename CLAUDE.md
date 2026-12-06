@@ -119,7 +119,11 @@ npm run deploy:web       # web/PWA build (service worker for offline) → Cloudf
 ```
 
 ## Next steps (updated 2026-11-16)
-Last session: automatic balances, plan approved and steps 1–2 built (schema v10: Update value / Update balance,
+**First (2026-12-06):** the iPhone web app loses transactions after it is closed with Google Drive on. Cause found in Edge,
+fix proposed, a temporary storage log shipped: `docs/BACKLOG.md` "Start here" (2026-12-06). Ask the user for the log and
+the plain-Safari test result, and whether to build the fix.
+
+Older (2026-11-16, since released) — last session: automatic balances, plan approved and steps 1–2 built (schema v10: Update value / Update balance,
 Investments screen, With / Without investments switch); see `docs/CHANGELOG.md` and `docs/CAPTURE.md` "Automatic balances".
 It is committed and pushed to `main` (`92d3166`) but **NOT released yet**: `npm run release` stopped at its first check
 ("Not signed in to Cloudflare"), so nothing reached the web app or the phones. The last release is still

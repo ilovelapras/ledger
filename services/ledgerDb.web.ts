@@ -9,12 +9,15 @@
 //
 // The file stays where it always was (expo-sqlite's OPFS file, opened by SQLiteProvider), so nothing moves: it
 // is read once at start-up and written back with SQLite's backup, which replaces it in one transaction.
+import { Alert } from 'react-native';
 import { backupDatabaseAsync, deserializeDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import initSqlJs, { type Database } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm';
 import type { Db } from '../db/client';
 import { createSqlJsDb } from '../db/sqljs';
 import { useDeviceSave } from './deviceSave';
+import { logStorage, readStorageLog } from './storageLog';
+import { loadSyncState, updateSyncState } from './syncState';
 
 /**
  * Store as soon as the code that made the change has finished. Writes are synchronous, so a burst of them (a save, an
@@ -44,6 +47,40 @@ let db: Db | null = null;
 let dirty = false;
 let running: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
+
+// Storage check (2026-12, while finding out why changes went missing on the iPhone): each store gives the file the
+// next save number (in the SQLite header's application_id, which the app doesn't otherwise use), and once the store
+// has finished, the number is noted in localStorage (and in the storage log, which IndexedDB keeps too). At start-up
+// a file older than the last finished store means the browser lost a write it had confirmed.
+const SAVED_KEY = 'ledger.storagelog.saved';
+let saveNo = 0;
+
+interface Saved {
+  saveNo: number;
+  at: string;
+}
+
+/** What the books hold, roughly: enough to tell two copies apart in the log. Counts only. */
+function fingerprint(d: Database): Record<string, number> | null {
+  try {
+    const r = d.exec(
+      'SELECT (SELECT count(*) FROM transactions), (SELECT coalesce(max(id), 0) FROM transactions), ' +
+        '(SELECT count(*) FROM entries), (SELECT coalesce(sum(debit), 0) FROM entries)'
+    )[0]?.values[0];
+    return r ? { tx: Number(r[0]), maxTxId: Number(r[1]), entries: Number(r[2]), debitTotal: Number(r[3]) } : null;
+  } catch {
+    return null; // a new, empty database: no tables yet
+  }
+}
+
+function readSaved(): Saved | null {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    return raw ? (JSON.parse(raw) as Saved) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The header of a file in WAL mode says so (bytes 18-19 = 2). The copies here are single files: mark them as such. */
 function withoutWal(image: Uint8Array): Uint8Array {
@@ -81,11 +118,24 @@ export function storeNow(): Promise<void> {
       // A change made while one copy is being written is picked up by the next round.
       while (dirty && raw) {
         dirty = false;
-        await writeToFile(raw.export());
+        // Numbered, counted and copied in one go: nothing can change the books in between.
+        const no = saveNo + 1;
+        raw.exec(`PRAGMA application_id = ${no | 0}`);
+        const fp = fingerprint(raw);
+        const started = Date.now();
+        const image = raw.export();
+        await writeToFile(image);
+        saveNo = no;
+        const at = new Date().toISOString();
+        try {
+          localStorage.setItem(SAVED_KEY, JSON.stringify({ saveNo: no, at } satisfies Saved));
+        } catch {}
+        logStorage('stored', { saveNo: no, ...fp, ms: Date.now() - started, kb: Math.round(image.length / 1024) });
       }
       if (useDeviceSave.getState().failing) useDeviceSave.setState({ failing: false, error: undefined });
     } catch (e) {
       dirty = true;
+      logStorage('store failed', { error: e instanceof Error ? e.message : String(e) });
       useDeviceSave.setState({ failing: true, error: e instanceof Error ? e.message : String(e) });
       schedule(RETRY_MS);
     } finally {
@@ -103,6 +153,7 @@ export async function openLedgerDb(fileDb: SQLiteDatabase): Promise<Db> {
   raw?.close();
   raw = new SQL.Database(image.length > 0 ? withoutWal(image) : undefined);
   file = fileDb;
+  checkLastSave(raw, image.length);
   db = createSqlJsDb(raw, () => {
     dirty = true;
     schedule(STORE_DELAY_MS);
@@ -111,13 +162,20 @@ export async function openLedgerDb(fileDb: SQLiteDatabase): Promise<Db> {
     listening = true;
     // The last chance to store a change before the app is closed or the phone locks.
     document.addEventListener('visibilitychange', () => {
+      logStorage(document.visibilityState === 'hidden' ? 'hidden' : 'shown', { unsaved: dirty, storing: running != null });
       if (document.visibilityState === 'hidden') void storeNow();
     });
-    window.addEventListener('pagehide', () => void storeNow());
+    window.addEventListener('pagehide', (e) => {
+      logStorage('pagehide', { persisted: e.persisted, unsaved: dirty, storing: running != null });
+      void storeNow();
+    });
     // Safari can keep a page frozen when it is left (Back brings it back as it was). A frozen page that is shown
     // again may have released its database (releaseDatabase) or be out of date: start afresh.
     window.addEventListener('pageshow', (e) => {
-      if (e.persisted) window.location.reload();
+      if (e.persisted) {
+        logStorage('restored from back/forward cache: reloading');
+        window.location.reload();
+      }
     });
   }
   return db;
@@ -135,9 +193,65 @@ export async function releaseDatabase(): Promise<boolean> {
   await storeNow();
   if (dirty) return false;
   released = true;
+  logStorage('released for Google sign-in', { saveNo });
   clearTimeout(timer);
   for (const w of workers) w.terminate();
   return true;
+}
+
+/**
+ * Start-up: compare the file just read with the last store that finished. Older means the browser lost a write it
+ * had confirmed: say so, and with Google Drive on, make the next sync ask which copy to keep instead of uploading
+ * this older one over the cloud's.
+ */
+function checkLastSave(d: Database, bytes: number): void {
+  try {
+    saveNo = Number(d.exec('PRAGMA application_id')[0]?.values[0]?.[0] ?? 0);
+  } catch {
+    saveNo = 0;
+  }
+  const opened = saveNo;
+  const last = readSaved();
+  const sync = loadSyncState();
+  logStorage('opened', {
+    saveNo: opened,
+    ...fingerprint(d),
+    kb: Math.round(bytes / 1024),
+    lastStoredNo: last?.saveNo ?? null,
+    lastStoredAt: last?.at ?? null,
+    sync: { mode: sync.mode, lastVersion: sync.lastVersion, dirty: sync.dirty },
+  });
+  const behindLocal = last != null && last.saveNo > opened;
+  if (behindLocal) {
+    // Before the first sync runs (SyncRunner mounts after this): lastVersion 0 with data makes it ask.
+    if (sync.mode === 'gdrive') updateSyncState({ lastVersion: 0, dirty: false });
+    reportOlderFile(last.saveNo - opened, last.at, sync.mode === 'gdrive');
+  } else if (last != null && last.saveNo < opened) {
+    logStorage('note: file is newer than the last store noted in localStorage (the page closed while storing, or localStorage lost a write)');
+  }
+  // IndexedDB keeps its own record of the stores: check it too (it arrives a moment later).
+  void readStorageLog().then((log) => {
+    const lastIdb = [...log].reverse().find((e) => e.event === 'stored' && e.foundIn !== 'local');
+    const idbNo = Number(lastIdb?.details?.saveNo ?? 0);
+    if (lastIdb && idbNo > opened && !behindLocal) reportOlderFile(idbNo - opened, lastIdb.at, false);
+  });
+}
+
+function reportOlderFile(missing: number, lastAt: string, drive: boolean): void {
+  logStorage('FILE IS OLDER than the last finished store', { missing, lastAt });
+  const time = new Date(lastAt).toLocaleString();
+  setTimeout(
+    () =>
+      Alert.alert(
+        'Some changes may be missing',
+        `Ledger opened an older copy of your data than the one it last saved on this device (${missing} save${missing === 1 ? '' : 's'} missing, the last one at ${time}).` +
+          (drive
+            ? "\n\nIt won't upload this copy to Google Drive: it loads Drive's copy, or asks which copy to keep. The Google Drive copy is most likely the complete one."
+            : '') +
+          '\n\nPlease send the storage log: More → Data storage → Storage log → Share.'
+      ),
+    1500
+  );
 }
 
 export function ledgerDb(): Db | null {

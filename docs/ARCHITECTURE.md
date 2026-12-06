@@ -126,7 +126,8 @@ app/
 │                               export (Export to spreadsheet: This month … All time or From/To, `countTransactions`, CSV share)
 └── settings/                   budgets (× on "this month" clears a one-month budget), categories, repeat (+ adds one),
                                 storage (device vs Google Drive; `useGoogleConnect`; the web sign-in returns here, `resumeRedirect`:
-                                keep this path, it is the redirect URI registered with Google)
+                                keep this path, it is the redirect URI registered with Google), storage-log (web only, from
+                                Data storage → Diagnostics: the storage log, Share as JSON; temporary)
 ```
 
 ## Code layout
@@ -190,7 +191,7 @@ app/
 - `services/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
   `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file),
   `appUpdates.ts` (Check for updates + version line), `webAlerts.ts` (web Alert queue), `ledgerDb.ts` (`openLedgerDb`, `ledgerDb`;
-  web: the in-memory database) + `deviceSave.ts`. Web versions: see [Web app](#web-app-iphone--ipad--mac--same-features-as-the-android-app-since-2026-11-10)
+  web: the in-memory database) + `deviceSave.ts`, `storageLog.ts` (web diagnostic log, no-op on the phones). Web versions: see [Web app](#web-app-iphone--ipad--mac--same-features-as-the-android-app-since-2026-11-10)
 - `worker/index.ts` — Cloudflare Worker for `/api/google/{token,refresh,revoke}`: adds the Web client secret (Worker secret
   `GOOGLE_CLIENT_SECRET`, client id in `wrangler.jsonc` vars), checks `Origin`, stores nothing; `domain/googleOAuth.ts` — shared pure
   helpers (consent URL, redirect parsing, ID-token email, error sentences, `REDIRECT_PATH` = `/settings/storage`)
@@ -211,6 +212,13 @@ Platform files (`*.web.ts(x)`) replace the native pieces; everything else is sha
   `releaseDatabase()`: store, then terminate expo-sqlite's worker (caught as it is made by a `Worker` subclass, since
   expo-sqlite doesn't expose it) so the browser frees the OPFS files even if Safari keeps the page frozen; refuses if the store
   failed. A page Safari shows again from its back/forward cache (`pageshow` `persisted`) reloads.
+  **Storage check (2026-12, temporary)**: each store sets the next save number in the file's SQLite header
+  (`PRAGMA application_id`) and, once written, notes it in localStorage (`ledger.storagelog.saved`). At start-up
+  `checkLastSave` compares: a file older than the last finished store shows "Some changes may be missing" and, with Drive on,
+  sets `lastVersion` 0 before the first sync, so it loads Drive's copy or asks instead of uploading the older one.
+  `services/storageLog.web.ts` (`logStorage`, `readStorageLog`; no-ops on the phones) records stores, hide/show, start-ups and
+  sync decisions/pushes/pulls (`services/sync.ts`), counts and versions only, in localStorage and IndexedDB
+  (`ledger-diagnostics`) both, to see which of them loses writes when the app is killed.
 - **Start-up screen**: `components/StartupScreen.tsx` (`useStartup`) covers the app until `initLedger` (`app/_layout.tsx`)
   finishes: "Opening…" after 0.7 s, or, via SQLiteProvider's `onError`, "Couldn't open your data" with the error and Reload.
   Without it a slow or failed open was a blank white page (the provider renders nothing, and throws on an error).

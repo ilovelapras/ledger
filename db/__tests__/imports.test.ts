@@ -1,4 +1,5 @@
 // Import inbox on a real (in-memory) SQLite database.
+import { toISO } from '../../domain/dates';
 import { parseAlert } from '../../domain/importing/alerts';
 import type { Candidate } from '../../domain/importing/types';
 import { getAccountByCode } from '../accounts';
@@ -193,7 +194,8 @@ describe('import inbox', () => {
     // Learned: account ending 1234 at DBS? The alert named no bank, so only the category rule is kept.
     expect(db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM import_rules', [])!.n).toBe(1);
     void card;
-    purgeOldImports(db, '2027-03-01');
+    // Well past the 90 days handled items are kept, counted from today (the items were made today).
+    purgeOldImports(db, toISO(new Date(Date.now() + 120 * 86_400_000)));
     expect(db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM import_items', [])!.n).toBe(0);
   });
 

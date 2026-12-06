@@ -177,6 +177,18 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       Checked in Edge: a second tab while the first holds the database shows the error screen (the same "Access Handles
       cannot be created" error) after ~12 s; after Connect in tab 1 (trip to Google stubbed so the page stays), tab 2
       opens the database in ~1.3 s; save/reload and store-failure checks still pass. Safari not testable here.
+- [x] Session 2026-12-06 — **web app: transactions gone after closing the iPhone app (Google Drive on).** Investigated in
+      headless Edge and Chrome on the Android emulator, with Google Drive mocked: saves to the database file survived every
+      kill, but localStorage (where the sync state lives, `services/syncState.ts`) lost its last writes (Edge: 8 s and more;
+      Android Chrome: ~1–2 s). Reproduced a loss in Edge: A syncs, B is saved, the app is killed before B's upload; at
+      start-up the sync state says "not changed, Drive is newer", so the sync pulls Drive's copy over the device's and B is
+      gone. Android Chrome kept B but lost its "to upload" flag. Safari not testable here. Not fixed yet (BACKLOG "Start
+      here"). Added a **storage log** to catch it on the iPhone: `services/storageLog(.web).ts` records stores, hide/show,
+      sync decisions, pushes and pulls (counts and versions only) to localStorage and IndexedDB both; each store numbers the
+      file (SQLite `application_id`) and notes the number once done; at start-up a file older than the last finished store
+      shows "Some changes may be missing" and, with Drive on, sets `lastVersion` 0 so the sync loads Drive's copy or asks
+      instead of uploading the older one. More → Data storage → Storage log (web only) lists it, Share sends it as JSON.
+      Fixed a date-bound test (`imports.test.ts` purged with a fixed 2027-03-01, which stopped working in December 2026).
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the
