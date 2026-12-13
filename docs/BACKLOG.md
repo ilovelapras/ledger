@@ -323,7 +323,7 @@ to leave it for that work, which needs a new APK.
 - A "sources seen" column on `import_items` (new migration v10) for the dedupe gap noted in `docs/CAPTURE.md`.
 
 ### S9. Small leftovers — done
-- `package.json` `version` = 1.2.0 (as `app.json`).
+- `package.json` `version` = 1.3.0 (as `app.json`).
 - `metro.config.js`: the header hook was re-tested on SDK 58 and still doesn't reach the page; removed
   (`docs/KNOWN_ISSUES.md`).
 - `eas.json`: only the `preview` profile (the one every build uses).

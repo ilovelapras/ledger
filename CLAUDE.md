@@ -82,8 +82,8 @@ Read AGENTS.md: check the versioned Expo docs (https://docs.expo.dev/versions/v5
   `git commit -F file`.
 
 ## Current state
-- App version 1.2.0 (= the over-the-air runtime), Expo SDK 58, schema v10. Default branch `main`.
-- Installed APK was built from tag `apk-1.2.0`; every release is tagged `release-YYYYMMDD-HHMM`.
+- App version 1.3.0 (= the over-the-air runtime; 1.3.0 since 2026-12-13, for the coin icon), Expo SDK 58, schema v10. Default branch `main`.
+- Installed APK was built from tag `apk-1.3.0` (the user installs it over 1.2.0); every release is tagged `release-YYYYMMDD-HHMM`.
 - CI (`.github/workflows/ci.yml`) runs the type-check, lint and tests on every push to `main` and on pull requests.
 - What was done when: `docs/CHANGELOG.md`. What is next: "Next steps" below (details: `docs/BACKLOG.md` "Start here",
   `docs/ROADMAP.md` "Next").

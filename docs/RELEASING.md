@@ -13,7 +13,7 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
    `eas update` (channel `preview`, runtime = `expo.version`, Android + sideloaded iPhone) → annotated tag `release-YYYYMMDD-HHMM`
    (message, web version id, update group: no need to note those ids here by hand) → pushes `main` + tags.
    `--dry-run` = checks only. `--web-only` / `--app-only` = one side (a web-only fix needs no `eas update`).
-2. Native check: compares HEAD with tag `apk-<expo.version>`, the commit the installed APK was built from (`apk-1.2.0` = 80029ab).
+2. Native check: compares HEAD with tag `apk-<expo.version>`, the commit the installed APK was built from (`apk-1.3.0`: coin icon, 2026-12-13; `apk-1.2.0` = 80029ab).
    Flags: new/changed packages with native code (lockfile versions; `node_modules/<pkg>` has android/ios, a podspec or
    expo-module.config.json), new/changed `app.json` settings outside `extra`/`web` (removals are fine), changed icon/splash files,
    patches touching android/ios. An update needing native code the APK lacks can crash it on open. If flagged: bump
@@ -23,7 +23,7 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 - Check for updates (`app/(tabs)/more.tsx`, expo-updates `checkForUpdateAsync` / `fetchUpdateAsync` / `reloadAsync`) says
   "Up to date" or offers Restart; the line under More shows "Ledger 1.1.0 · update <date>" or "· built-in" (the APK's own code).
   Without the button an update only applies on the second launch after it was downloaded (force stop → open, twice).
-- Updates only reach an APK with the same runtime (= `expo.version`: 1.2.0 since 2026-11-02, SDK 58). Native changes (new module/plugin, icon, splash,
+- Updates only reach an APK with the same runtime (= `expo.version`: 1.3.0 since 2026-12-13 for the coin icon; 1.2.0 from 2026-11-02, SDK 58). Native changes (new module/plugin, icon, splash,
   permissions) → bump `expo.version`, build a new APK (`npm run build:apk`), user installs it **over**
   the old one (never uninstall: that erases the data). An APK at an older version gets no updates at all.
 - If the user says an update "isn't there": check Settings → Apps → Ledger version / the More footer line, not the features

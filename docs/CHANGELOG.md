@@ -212,6 +212,9 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       kill before the upload + localStorage losing its write + another device's newer copy → the transaction is pulled over
       (2 → 1); new code → kept, asks which copy; kill before the upload arrives → re-sent on start-up; upload arrived but
       killed before the reply → recognised, nothing asked; hidden 2 s after Save → uploaded 0.07 s later. Safari not testable here.
+- [x] 2026-12-13 — **released** `release-20261213-1848` (coin theme + sync fix, `--native-ok`: only the icon was native).
+      Then **1.3.0 for the coin icon**: `expo.version` 1.2.0 → 1.3.0, new APK (`apk-1.3.0`) and iOS `.ipa` workflow run. The
+      user installs the APK over 1.2.0 (data kept); 1.2.0 gets no more updates.
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the
