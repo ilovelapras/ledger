@@ -56,7 +56,7 @@ export function CalendarView({ period, days, scope }: { period: Period; days: Da
                 // min-h, not h: the cell grows when the phone's text size is turned up.
                 className={`min-h-[64px] flex-1 border-r border-t border-hairline px-0.5 pt-0.5 ${sel ? 'bg-brand-soft' : d.inPeriod ? 'bg-surface' : 'bg-surface-2'}`}
               >
-                <Text className={`text-xs ${d.date === t ? 'font-bold text-brand' : d.inPeriod ? 'text-ink-2' : 'text-faint'}`}>{format(parseISO(d.date), 'd')}</Text>
+                <Text className={`text-xs ${d.date === t ? 'font-bold text-brand-text' : d.inPeriod ? 'text-ink-2' : 'text-faint'}`}>{format(parseISO(d.date), 'd')}</Text>
                 {tot?.income ? <Small value={tot.income} color={colors.income} currency={baseCurrency} /> : null}
                 {/* Negated as in formatOut: spending shows a minus, a net refund doesn't. */}
                 {tot?.expense ? <Small value={-tot.expense} color={colors.expense} currency={baseCurrency} /> : null}
@@ -76,8 +76,8 @@ export function CalendarView({ period, days, scope }: { period: Period; days: Da
             accessibilityRole="button"
             className="min-h-[48px] flex-row items-center justify-center gap-1 bg-surface"
           >
-            <Ionicons name="add" size={18} color={colors.brand} />
-            <Text className="text-sm font-medium text-brand">Add on this day</Text>
+            <Ionicons name="add" size={18} color={colors.brandText} />
+            <Text className="text-sm font-medium text-brand-text">Add on this day</Text>
           </Pressable>
         </View>
       ) : (

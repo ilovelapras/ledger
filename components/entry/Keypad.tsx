@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { evaluate, hasOperator, isOp, pressKey, toAmountText } from '../../domain/calc';
 import { currencyDecimals } from '../../domain/money';
-import { colors } from '../ui/theme';
+import { colors, onFill } from '../ui/theme';
 
 const KEYS = [
   ['7', '8', '9', '÷'],
@@ -59,11 +59,11 @@ export function Keypad({
           accessibilityRole="button"
           accessibilityLabel={pending ? 'Equals' : 'Done'}
         >
-          <Text className="text-sm font-semibold text-brand">{pending ? '=' : 'Done'}</Text>
+          <Text className="text-sm font-semibold text-brand-text">{pending ? '=' : 'Done'}</Text>
         </Pressable>
         {onSave && !pending ? (
           <Pressable onPress={onSave} className="ml-1 min-h-[36px] justify-center rounded-full px-4 py-1" style={{ backgroundColor: saveColor }} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="button">
-            <Text className="text-sm font-semibold text-on-brand">Save</Text>
+            <Text className="text-sm font-semibold" style={{ color: onFill(saveColor) }}>Save</Text>
           </Pressable>
         ) : null}
       </View>

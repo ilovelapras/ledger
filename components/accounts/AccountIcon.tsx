@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, Text, View, type ImageSourcePropType } from 'react-native';
 import { groupInfo } from '../../domain/accountGroups';
 import { isBankGroup } from '../../db/moneyAccounts';
+import { colors } from '../ui/theme';
 
 // One file per key in SG_BANKS and SG_INVESTMENTS (domain/banks.ts).
 const LOGOS: Record<string, ImageSourcePropType> = {
@@ -59,7 +60,7 @@ export function BankLogo({ logo, size = 28 }: { logo: string | null | undefined;
     <Image
       source={src}
       accessibilityIgnoresInvertColors
-      style={{ width: size, height: size, borderRadius: size * 0.22, backgroundColor: '#fff' }}
+      style={{ width: size, height: size, borderRadius: size * 0.22, backgroundColor: colors.surface }}
       resizeMode="contain"
     />
   );

@@ -62,7 +62,7 @@ export function SearchView({ query, setQuery, baseCurrency }: { query: string; s
         right={
           dates ? (
             <Pressable onPress={() => setDates(null)} className="min-h-[44px] justify-center px-2" accessibilityRole="button">
-              <Text className="text-[15px] text-brand">Clear</Text>
+              <Text className="text-[15px] text-brand-text">Clear</Text>
             </Pressable>
           ) : null
         }

@@ -51,7 +51,7 @@ export function ToastHost() {
         className="max-w-[440px] flex-row items-center rounded-xl bg-ink py-1 pl-4 pr-1 shadow-lg"
         style={{ marginRight: 72, elevation: 6 }}
       >
-        <Text className="flex-shrink py-2.5 pr-3 text-sm text-on-brand">{toast.text}</Text>
+        <Text className="flex-shrink py-2.5 pr-3 text-sm text-on-dark">{toast.text}</Text>
         {toast.action ? (
           <Pressable
             onPress={() => {
@@ -61,7 +61,7 @@ export function ToastHost() {
             accessibilityRole="button"
             className="min-h-[44px] justify-center rounded-lg px-3 active:bg-ink-2"
           >
-            <Text className="text-sm font-bold text-on-brand">{toast.action}</Text>
+            <Text className="text-sm font-bold text-brand">{toast.action}</Text>
           </Pressable>
         ) : (
           <View className="w-3" />

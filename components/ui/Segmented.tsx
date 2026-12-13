@@ -20,7 +20,7 @@ export function Segmented<V extends string>({
   options,
   value,
   onChange,
-  accent = colors.brand,
+  accent = colors.ink,
   fill = true,
 }: {
   options: SegmentOption<V>[];

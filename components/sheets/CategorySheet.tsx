@@ -54,7 +54,7 @@ export function CategorySheet({
       right={
         open ? (
           <Pressable onPress={() => setOpenId(null)} className="min-h-[44px] justify-center px-2" accessibilityRole="button">
-            <Text className="text-sm font-medium text-brand">Back</Text>
+            <Text className="text-sm font-medium text-brand-text">Back</Text>
           </Pressable>
         ) : onEdit ? (
           <Pressable onPress={onEdit} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Edit categories">

@@ -2,7 +2,7 @@ import React from 'react';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from './theme';
+import { colors, onFill } from './theme';
 
 /**
  * The filled button that finishes a screen (Save, Next, Start). `className` adds layout only, e.g. "flex-[2]".
@@ -44,8 +44,8 @@ export function PrimaryButton({
       className={`min-h-[48px] flex-row items-center justify-center rounded-lg px-4 ${className}`}
       style={[{ backgroundColor: color, opacity: disabled || dimmed ? 0.4 : 1 }, style]}
     >
-      {busy ? <ActivityIndicator color={colors.onBrand} /> : icon ? <Ionicons name={icon} size={20} color={colors.onBrand} /> : null}
-      <Text className={`text-base font-semibold text-on-brand ${busy || icon ? 'ml-2' : ''}`}>{label}</Text>
+      {busy ? <ActivityIndicator color={onFill(color)} /> : icon ? <Ionicons name={icon} size={20} color={onFill(color)} /> : null}
+      <Text className={`text-base font-semibold ${busy || icon ? 'ml-2' : ''}`} style={{ color: onFill(color) }}>{label}</Text>
     </Pressable>
   );
 }

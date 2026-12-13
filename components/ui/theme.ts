@@ -55,6 +55,10 @@ export const onChartColors: readonly string[] = chartColors.map((c) =>
   [tokens.chart['2'], tokens.chart['3'], tokens.chart['5'], tokens.chart['6']].includes(c) ? colors.onDark : colors.ink
 );
 
+/** Text and icon colour on a filled colour: ink on yellow and the light fills, white on everything darker. */
+export const onFill = (fill: string): string =>
+  fill === colors.brand || fill === colors.brandSoft || fill === colors.lineStrong ? colors.onBrand : colors.onDark;
+
 /** Colour of a transaction's amount: money in green, money out coral, transfers grey. */
 export const kindColor = (kind: string) =>
   kind === 'receipt' ? colors.income : kind === 'payment' ? colors.expense : colors.transfer;

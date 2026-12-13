@@ -41,7 +41,7 @@ export function StartupScreen() {
       ) : (
         slow && (
           <View className="items-center">
-            <ActivityIndicator color={colors.brand} />
+            <ActivityIndicator color={colors.brandText} />
             <Text className="mt-3 text-sm text-muted">Opening…</Text>
           </View>
         )

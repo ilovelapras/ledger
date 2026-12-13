@@ -22,4 +22,4 @@ export { showToast, ToastHost } from './Toast';
 export { Toggle } from './Toggle';
 export { PeriodTotals, TotalsBar, type TotalCell } from './TotalsBar';
 export { UnderlineTabs, type UnderlineTab } from './UnderlineTabs';
-export { colors, kindColor } from './theme';
+export { colors, kindColor, onFill } from './theme';

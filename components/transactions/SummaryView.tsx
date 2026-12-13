@@ -40,7 +40,7 @@ export function SummaryView({ period, income, expense, scope }: { period: Period
             <View className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
               <View
                 className="h-2 rounded-full"
-                style={{ width: `${Math.min(100, b.ratio * 100)}%`, backgroundColor: b.ratio > 1 ? colors.expense : colors.income }}
+                style={{ width: `${Math.min(100, b.ratio * 100)}%`, backgroundColor: b.ratio > 1 ? colors.expense : colors.brand }}
               />
             </View>
             <Text className="mt-1 text-right text-xs text-muted">{`${Math.round(b.ratio * 100)}% used`}</Text>

@@ -40,7 +40,7 @@ export function HeaderAction({
         (icon ? (
           <Ionicons name={icon} size={size} color={color ?? colors.ink} />
         ) : (
-          <Text className="text-base font-medium" style={{ color: color ?? colors.brand }}>
+          <Text className="text-base font-medium" style={{ color: color ?? colors.brandText }}>
             {text}
           </Text>
         ))}

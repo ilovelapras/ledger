@@ -38,7 +38,7 @@ export function DateRangePicker({
             onPress={() => choose(p.key)}
             className={`rounded-full border px-3 py-1.5 ${preset === p.key ? 'border-brand bg-brand' : 'border-line-strong bg-surface'}`}
           >
-            <Text className={preset === p.key ? 'text-sm font-medium text-white' : 'text-sm text-ink'}>{p.label}</Text>
+            <Text className={preset === p.key ? 'text-sm font-medium text-on-brand' : 'text-sm text-ink'}>{p.label}</Text>
           </Pressable>
         ))}
       </View>

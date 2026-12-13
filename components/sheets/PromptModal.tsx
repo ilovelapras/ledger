@@ -38,7 +38,7 @@ export function PromptModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       {/* Padding on both platforms: Android is edge-to-edge and doesn't resize for the keyboard (as R10's category dialog). */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <View className="flex-1 items-center justify-center bg-black/40 px-8">
+        <View className="flex-1 items-center justify-center bg-scrim/40 px-8">
           <View className="w-full rounded-2xl bg-surface p-5">
             <Text className="text-lg font-semibold text-ink">{title}</Text>
             {message ? <Text className="mt-1 text-sm text-muted">{message}</Text> : null}

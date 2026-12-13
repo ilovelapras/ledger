@@ -38,7 +38,7 @@ export function Chip({
   className?: string;
   accessibilityLabel?: string;
 }) {
-  const fg = on ? colors.onBrand : missing ? colors.brand : colors.ink2;
+  const fg = on ? colors.onBrand : missing ? colors.brandText : colors.ink2;
   const look = on ? 'border-brand bg-brand' : missing ? 'border-brand bg-brand-soft' : 'border-line-strong bg-surface';
   const button = menu || action;
   return (
