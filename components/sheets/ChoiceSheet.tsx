@@ -36,7 +36,7 @@ export function ChoiceSheet<V extends string | number>({
               <Text className="text-base text-ink">{o.label}</Text>
               {o.sub ? <Text className="text-xs text-muted">{o.sub}</Text> : null}
             </View>
-            {o.value === value ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
+            {o.value === value ? <Ionicons name="checkmark" size={20} color={colors.brandText} /> : null}
           </Pressable>
         ))}
       </ScrollView>

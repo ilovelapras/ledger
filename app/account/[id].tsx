@@ -111,11 +111,11 @@ export default function AccountScreen() {
                           key={r.account.id}
                           onPress={() => setPicked(r.account.currency)}
                           className="rounded-lg border px-3 py-2"
-                          style={{ borderColor: on ? colors.brand : colors.line, backgroundColor: on ? `${colors.brand}12` : colors.surface }}
+                          style={{ borderColor: on ? colors.brand : colors.line, backgroundColor: on ? colors.brandSoft : colors.surface }}
                           accessibilityRole="tab"
                           accessibilityState={{ selected: on }}
                         >
-                          <Text className="text-xs font-semibold" style={{ color: on ? colors.brand : colors.muted }}>
+                          <Text className="text-xs font-semibold" style={{ color: on ? colors.brandText : colors.muted }}>
                             {r.account.currency}
                           </Text>
                           <Text className="text-sm text-ink" style={{ fontVariant: ['tabular-nums'] }}>
@@ -185,7 +185,7 @@ export default function AccountScreen() {
           onPress={() => router.push({ pathname: '/card/pay', params: { id: String(a.id), from: period.from, to: period.to } })}
           label={`Pay ${a.name}`}
           text="Pay"
-          color={colors.income}
+          color={colors.ink}
           side="left"
           bottom={24 + insets.bottom}
         />
@@ -204,7 +204,7 @@ export default function AccountScreen() {
           }
           label={balanceNow > 0 ? `${a.name} paid you back` : `Pay ${a.name} back`}
           text="Settle up"
-          color={colors.income}
+          color={colors.ink}
           side="left"
           bottom={24 + insets.bottom}
         />

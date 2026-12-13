@@ -2,12 +2,14 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { ChartSlice } from '../../domain/chart';
-import { colors } from '../ui/theme';
+import { chartColors, colors, onChartColors } from '../ui/theme';
 
-// Category colours: bright enough to tell apart, light enough for dark text on top (Money Manager uses a similar
-// palette). The last one (grey) is "Other": see domain/chart.ts.
-export const PALETTE = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#748ffc', '#da77f2', '#f783ac', '#a9a9a9'];
+// Category colours, from the theme (components/ui/colors.json "chart"). The last one (grey) is "Other": see
+// domain/chart.ts.
+export const PALETTE = chartColors;
 export const colorAt = (i: number) => PALETTE[i % PALETTE.length];
+/** Readable text on `colorAt(i)`: ink on the light colours, white on the dark ones. */
+const textOn = (i: number) => onChartColors[i % onChartColors.length];
 
 const point = (cx: number, cy: number, r: number, a: number) => [cx + r * Math.cos(a - Math.PI / 2), cy + r * Math.sin(a - Math.PI / 2)];
 
@@ -150,11 +152,11 @@ export function BarChart({
   );
 }
 
-/** "42%" on the category's chart colour (`color`: its palette index). Dark text: the palette is light. */
+/** "42%" on the category's chart colour (`color`: its palette index), in the text colour that reads on it. */
 export function PercentBadge({ share, color }: { share: number; color: number }) {
   return (
     <View className="mr-3 w-12 items-center rounded py-0.5" style={{ backgroundColor: colorAt(color) }}>
-      <Text className="text-xs font-semibold text-ink">{`${Math.round(share * 100)}%`}</Text>
+      <Text className="text-xs font-semibold" style={{ color: textOn(color) }}>{`${Math.round(share * 100)}%`}</Text>
     </View>
   );
 }

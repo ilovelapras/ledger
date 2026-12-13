@@ -75,7 +75,7 @@ export default function PayCard() {
             className="flex-row items-center px-4 pb-2"
             hitSlop={4}
           >
-            <Text className="text-xs font-medium" style={{ color: colors.brand }}>
+            <Text className="text-xs font-medium" style={{ color: colors.brandText }}>
               {all ? 'Select none' : 'Select all'}
             </Text>
           </Pressable>
@@ -89,7 +89,7 @@ export default function PayCard() {
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
               >
-                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.muted} />
+                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brandText : colors.muted} />
                 <Text className="ml-3 w-12 text-xs text-muted">{format(parseISO(c.date), 'd MMM')}</Text>
                 <View className="mr-2 flex-1">
                   <Text numberOfLines={1} className="text-sm text-ink">
@@ -114,7 +114,7 @@ export default function PayCard() {
           {`Statement balance payable ${formatMoney(setup.status.payable, ccy)} · outstanding ${formatMoney(setup.status.outstanding, ccy)}`}
         </Text>
       ) : null}
-      {!bank ? <Text className="px-4 pb-2 text-xs" style={{ color: colors.expense }}>This card has no bank account: choose where the money comes from.</Text> : null}
+      {!bank ? <Text className="px-4 pb-2 text-xs" style={{ color: colors.danger }}>This card has no bank account: choose where the money comes from.</Text> : null}
     </View>
   );
 

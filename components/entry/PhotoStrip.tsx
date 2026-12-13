@@ -56,7 +56,7 @@ function Photo({ uri, onOpen, onRemove }: { uri: string; onOpen?: (uri: string) 
         accessibilityLabel="Remove photo"
         className="absolute -right-2 -top-2 h-6 w-6 items-center justify-center rounded-full bg-ink"
       >
-        <Ionicons name="close" size={14} color={colors.onBrand} />
+        <Ionicons name="close" size={14} color={colors.onDark} />
       </Pressable>
     </View>
   );

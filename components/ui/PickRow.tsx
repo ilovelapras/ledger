@@ -38,7 +38,7 @@ export function PickRow({
     >
       <FormRow label={label} labelClassName={labelClassName}>
         {leading ? <View className="mr-2">{leading}</View> : null}
-        <Text numberOfLines={1} className={`flex-shrink text-base ${value ? 'text-ink' : missing ? 'font-semibold text-brand' : 'text-muted'}`}>
+        <Text numberOfLines={1} className={`flex-shrink text-base ${value ? 'text-ink' : missing ? 'font-semibold text-brand-text' : 'text-muted'}`}>
           {value || placeholder}
         </Text>
         <Chevron style={{ marginLeft: 6 }} />

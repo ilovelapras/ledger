@@ -2,9 +2,7 @@ import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import type { AlertButton } from 'react-native';
 import { alertLayout, useWebAlerts } from '../services/webAlerts';
-
-const BLUE = '#007aff';
-const RED = '#ff3b30';
+import { colors } from './ui/theme';
 
 /** Web build: shows Alert.alert calls as dialogs styled like the iPhone's (see services/webAlerts.ts). */
 export function AlertHost() {
@@ -30,11 +28,11 @@ export function AlertHost() {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={dismiss}>
-      <Pressable onPress={dismiss} className="flex-1 items-center justify-center px-10" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}>
+      <Pressable onPress={dismiss} className="flex-1 items-center justify-center px-10" style={{ backgroundColor: `${colors.scrim}59` }}>
         <Pressable
           accessibilityRole="alert"
           className="w-full overflow-hidden rounded-2xl"
-          style={{ maxWidth: 300, backgroundColor: 'rgba(250,250,250,0.98)' }}
+          style={{ maxWidth: 300, backgroundColor: colors.surface }}
           onPress={() => undefined}
         >
           <View className="px-4 pb-4 pt-5">
@@ -51,12 +49,12 @@ export function AlertHost() {
                   flex: row ? 1 : undefined,
                   borderTopWidth: 0.5,
                   borderLeftWidth: row && i > 0 ? 0.5 : 0,
-                  borderColor: 'rgba(60,60,67,0.29)',
+                  borderColor: colors.line,
                 }}
               >
                 <Text
                   className="text-center text-[17px]"
-                  style={{ color: b.style === 'destructive' ? RED : BLUE, fontWeight: b.style === 'cancel' ? '600' : '400' }}
+                  style={{ color: b.style === 'destructive' ? colors.danger : colors.brandText, fontWeight: b.style === 'cancel' ? '600' : '400' }}
                 >
                   {b.text ?? 'OK'}
                 </Text>

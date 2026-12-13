@@ -160,7 +160,7 @@ app/
   markup again in a screen:
   - rows and forms: `ListItem` (settings-style row: icon, label, sub, value, chevron, spinner, or a radio with `selected`),
     `FormRow` (label left, field right), `PickRow` (a form row that opens a sheet: value or "Choose", `missing`, a logo in
-    `leading`), `PickerField` (date / time), `Toggle` (on/off in the brand colour), `EmojiGrid` (icon picker), `SectionLabel`
+    `leading`), `PickerField` (date / time), `Toggle` (on/off in the brand yellow), `EmojiGrid` (icon picker), `SectionLabel`
   - choices: `Segmented` (two or three choices on a grey track: Every month / One month only, Income / Refund / Paid back,
     Personal / Household), `UnderlineTabs` (Money Manager's tabs under a header: Daily…, Stats / Budget / Note, Income / Exp.),
     `Chip` (a pill: switch, `menu` ▾ with a `missing` state, or `action`), `GridTile` (three-column emoji / logo grid)
@@ -171,7 +171,8 @@ app/
     `FooterBar` (a form's Save clear of the phone's bottom bar), `HeaderAction` (an icon or word at the right of a header; the
     header's right margin is set once in `app/_layout.tsx` (web) and `app/(tabs)/_layout.tsx`), `FloatingButton` / `Fab` (round
     + / Pay / Settle up over a list), `EmptyState`, `EmptyText`, `Chevron`, `Toast` (`showToast`)
-  - `theme` + `colors.json`: the colour tokens.
+  - `theme` + `colors.json`: the colour tokens (the coin theme: warm neutrals, ink, yellow accent; what each is for is in
+    `theme.ts`), `chartColors` / `onChartColors` (category palette and the text on it), `onFill` (text colour on a fill).
 - `db/moneyAccounts.ts` `pickedAccountId(db, picked)` — the account an entry posts to when an account is picked in a sheet
   (a debit card resolves to its bank account's row); used by the entry form and the import inbox.
 - `components/entry/` — the entry screen: `EntryForm` (state, rules, layout: Income [Income / Refund / Paid back] / Expense

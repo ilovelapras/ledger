@@ -49,7 +49,7 @@ export default function ExportSettings() {
         style={{ backgroundColor: canExport ? colors.brand : colors.lineStrong }}
       >
         {busy ? <ActivityIndicator color={colors.onBrand} /> : <Ionicons name="share-outline" size={20} color={colors.onBrand} />}
-        <Text className="ml-2 text-base font-semibold text-white">Export</Text>
+        <Text className="ml-2 text-base font-semibold text-on-brand">Export</Text>
       </Pressable>
 
       <Text className="px-4 pt-3 text-xs text-muted">

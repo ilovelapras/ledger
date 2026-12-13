@@ -190,7 +190,7 @@ function BudgetBar({ label, budget, spent, currency, bold }: { label: string; bu
       {budget > 0 ? (
         <>
           <View className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-3">
-            <View className="h-2.5 rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, backgroundColor: over ? colors.expense : colors.income }} />
+            <View className="h-2.5 rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, backgroundColor: over ? colors.expense : colors.brand }} />
           </View>
           <View className="mt-1 flex-row justify-between">
             <Text className="text-xs" style={{ color: over ? colors.expense : colors.muted }}>{`${Math.round(ratio * 100)}%`}</Text>

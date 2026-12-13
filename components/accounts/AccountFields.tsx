@@ -91,7 +91,7 @@ export function BankAccountFields({
               accessibilityRole="button"
               accessibilityLabel={`Remove ${c.currency}`}
             >
-              <Ionicons name="remove-circle-outline" size={22} color={colors.expense} />
+              <Ionicons name="remove-circle-outline" size={22} color={colors.danger} />
             </Pressable>
           </View>
           {c.currency !== baseCurrency ? (
@@ -112,8 +112,8 @@ export function BankAccountFields({
         </View>
       ))}
       <Pressable onPress={onAdd} accessibilityRole="button" className="min-h-[44px] flex-row items-center px-4 py-3 active:bg-surface-2">
-        <Ionicons name="add-circle-outline" size={20} color={colors.brand} />
-        <Text className="ml-2 text-base" style={{ color: colors.brand }}>
+        <Ionicons name="add-circle-outline" size={20} color={colors.brandText} />
+        <Text className="ml-2 text-base" style={{ color: colors.brandText }}>
           Add currency
         </Text>
       </Pressable>
@@ -150,7 +150,7 @@ export function BalanceFields({
               value={field.value}
               onChangeText={field.onChange}
               placeholder={fieldState.error?.message ?? '0.00'}
-              placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+              placeholderTextColor={fieldState.error ? colors.danger : colors.faint}
               keyboardType="numbers-and-punctuation"
               className="flex-1 text-right text-base text-ink"
               accessibilityLabel={balanceLabel}
@@ -239,7 +239,7 @@ function DayField({ control, name, label }: { control: Control<AccountValues>; n
             keyboardType="number-pad"
             maxLength={2}
             placeholder={fieldState.error ? '1–31' : '—'}
-            placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+            placeholderTextColor={fieldState.error ? colors.danger : colors.faint}
             className="w-16 text-right text-base text-ink"
             accessibilityLabel={label}
           />

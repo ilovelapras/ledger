@@ -2,7 +2,7 @@ import React from 'react';
 import type { ComponentProps } from 'react';
 import { Pressable, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from './theme';
+import { colors, onFill } from './theme';
 
 /**
  * A round button floating over a list, 56 pt: an icon (+), or a short word ("Pay", "Settle up", growing into a pill).
@@ -34,7 +34,7 @@ export function FloatingButton({
       className={`absolute min-h-[56px] min-w-[56px] items-center justify-center rounded-full shadow-lg ${side === 'left' ? 'left-5' : 'right-5'} ${text && text.length > 3 ? 'px-5' : ''}`}
       style={{ bottom, backgroundColor: color, elevation: 6 }}
     >
-      {icon ? <Ionicons name={icon} size={30} color={colors.onBrand} /> : <Text className="text-base font-bold text-on-brand">{text}</Text>}
+      {icon ? <Ionicons name={icon} size={30} color={onFill(color)} /> : <Text className="text-base font-bold" style={{ color: onFill(color) }}>{text}</Text>}
     </Pressable>
   );
 }

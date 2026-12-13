@@ -111,7 +111,7 @@ export default function TransactionScreen() {
         </ScrollView>
       )}
       <Modal visible={!!photo} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
-        <Pressable className="flex-1 items-center justify-center bg-black" onPress={() => setPhoto(null)}>
+        <Pressable className="flex-1 items-center justify-center bg-scrim" onPress={() => setPhoto(null)}>
           {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '80%' }} resizeMode="contain" /> : null}
         </Pressable>
       </Modal>

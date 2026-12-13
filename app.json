@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#5C0C12",
+        "backgroundColor": "#F6D365",
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -26,8 +26,8 @@
       "favicon": "./assets/favicon.png",
       "name": "Ledger",
       "shortName": "Ledger",
-      "themeColor": "#ffffff",
-      "backgroundColor": "#f5f5f7"
+      "themeColor": "#FBF8F1",
+      "backgroundColor": "#FBF8F1"
     },
     "plugins": [
       "expo-router",

@@ -74,7 +74,7 @@ export function UpdateBalanceButton({ account, balance, bottom }: { account: Acc
         onPress={() => setOpen(true)}
         label={investment ? `Update the value of ${account.name}` : `Update the balance of ${account.name}`}
         text={investment ? 'Update value' : 'Update balance'}
-        color={colors.income}
+        color={colors.ink}
         side="left"
         bottom={bottom}
       />

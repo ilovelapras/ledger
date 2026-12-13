@@ -13,12 +13,12 @@ export function Tag({ label }: { label: string }) {
   );
 }
 
-/** Whose expense it is: amber "Household" or blue "Personal". */
+/** Whose expense it is: amber "Household" or neutral "Personal". */
 export function ScopeTag({ scope }: { scope: ExpenseScope | null }) {
   const household = scope === 'household';
-  const color = household ? colors.warning : colors.income;
+  const color = household ? colors.warning : colors.ink2;
   return (
-    <View className="flex-row items-center rounded px-1.5 py-0.5" style={{ backgroundColor: household ? colors.warningSoft : colors.incomeSoft }}>
+    <View className="flex-row items-center rounded px-1.5 py-0.5" style={{ backgroundColor: household ? colors.warningSoft : colors.surface3 }}>
       <Ionicons name={household ? 'home-outline' : 'person-outline'} size={12} color={color} />
       <Text className="ml-1 text-xs font-medium" style={{ color }}>
         {household ? 'Household' : 'Personal'}

@@ -128,7 +128,7 @@ export default function ImportInbox() {
           accessibilityRole="checkbox"
           accessibilityState={{ checked: on, disabled: !!reason }}
         >
-          <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.lineStrong} />
+          <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brandText : colors.lineStrong} />
         </Pressable>
         <View className="mr-2 mt-0.5">
           <BankLogo logo={it.bank} size={24} />
@@ -187,7 +187,7 @@ export default function ImportInbox() {
           </View>
           {reason ? (
             <Pressable onPress={() => openInForm(it)}>
-              <Text className="mt-1 text-xs" style={{ color: colors.brand }}>{`${reason} — tap to open`}</Text>
+              <Text className="mt-1 text-xs" style={{ color: colors.brandText }}>{`${reason} — tap to open`}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -222,7 +222,7 @@ export default function ImportInbox() {
         </Text>
       </Pressable>
       <Pressable onPress={() => same(it)} hitSlop={6}>
-        <Text className="text-xs font-semibold" style={{ color: colors.brand }}>
+        <Text className="text-xs font-semibold" style={{ color: colors.brandText }}>
           Same
         </Text>
       </Pressable>
@@ -265,7 +265,7 @@ export default function ImportInbox() {
                   hitSlop={6}
                   accessibilityRole="button"
                 >
-                  <Text className="text-xs font-medium" style={{ color: colors.brand }}>
+                  <Text className="text-xs font-medium" style={{ color: colors.brandText }}>
                     {ticked.length ? 'Select none' : 'Select all'}
                   </Text>
                 </Pressable>
@@ -298,7 +298,7 @@ export default function ImportInbox() {
             </Text>
           </Pressable>
           <Pressable onPress={addTicked} disabled={!ticked.length} className="flex-[2] items-center rounded-lg py-3" style={{ backgroundColor: colors.brand, opacity: ticked.length ? 1 : 0.4 }}>
-            <Text className="font-semibold text-white">{ticked.length ? `Add ${ticked.length}` : 'Add'}</Text>
+            <Text className="font-semibold text-on-brand">{ticked.length ? `Add ${ticked.length}` : 'Add'}</Text>
           </Pressable>
         </View>
       ) : null}

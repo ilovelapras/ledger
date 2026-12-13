@@ -40,7 +40,7 @@ function AddPerson({ currency, onAdded }: { currency: string; onAdded: (id: numb
         className="mx-3 flex-1 py-1.5 text-base text-ink"
       />
       <Pressable onPress={add} disabled={!name.trim()} hitSlop={8}>
-        <Text className="font-semibold" style={{ color: name.trim() ? colors.brand : colors.lineStrong }}>
+        <Text className="font-semibold" style={{ color: name.trim() ? colors.brandText : colors.lineStrong }}>
           Add
         </Text>
       </Pressable>
@@ -134,7 +134,7 @@ export function SplitSheet({
           disabled={invalid || mine < 0}
           hitSlop={10}
         >
-          <Text className="font-semibold" style={{ color: invalid || mine < 0 ? colors.lineStrong : colors.brand }}>
+          <Text className="font-semibold" style={{ color: invalid || mine < 0 ? colors.lineStrong : colors.brandText }}>
             Done
           </Text>
         </Pressable>
@@ -147,7 +147,7 @@ export function SplitSheet({
           return (
             <View key={p.id} className="flex-row items-center border-b border-hairline px-4 py-2.5">
               <Pressable onPress={() => toggle(p.id)} className="flex-1 flex-row items-center" accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brand : colors.muted} />
+                <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={on ? colors.brandText : colors.muted} />
                 <Text className="ml-3 text-base text-ink">{p.name}</Text>
               </Pressable>
               {on ? (
@@ -166,7 +166,7 @@ export function SplitSheet({
         {people.length === 0 ? <EmptyText className="px-6 py-4">Add the friends who share this bill.</EmptyText> : null}
         <View className="flex-row items-center justify-between px-4 py-3">
           <Pressable onPress={equally} disabled={!shares.size} hitSlop={6}>
-            <Text className="text-sm font-medium" style={{ color: shares.size ? colors.brand : colors.lineStrong }}>
+            <Text className="text-sm font-medium" style={{ color: shares.size ? colors.brandText : colors.lineStrong }}>
               {shares.size ? `Split equally (${shares.size + 1} people)` : 'Split equally'}
             </Text>
           </Pressable>

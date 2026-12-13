@@ -189,6 +189,16 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       shows "Some changes may be missing" and, with Drive on, sets `lastVersion` 0 so the sync loads Drive's copy or asks
       instead of uploading the older one. More → Data storage → Storage log (web only) lists it, Share sends it as JSON.
       Fixed a date-bound test (`imports.test.ts` purged with a fixed 2027-03-01, which stopped working in December 2026).
+- [x] Session 2026-12-13 — **new app icon and colour theme** (branch `ui/coin-theme`, not merged or released yet). Icon: the
+      "coin list" (ink coin with a bulleted list on butter yellow); all icon files regenerated from `assets/app-logo.png`,
+      Android adaptive background `#F6D365` (native: needs an APK). Theme: the red-and-white Money Manager look replaced by
+      warm neutrals, ink and a yellow accent, by changing the values in `components/ui/colors.json` (brand `#F6D365`, new
+      `brand-text` `#7A5E00` for the brand as text, `on-brand` ink, new `on-dark` and `scrim`, income green `#1F7A50`,
+      expense coral `#B8502A`, danger `#B42318`, chart palette from the icon, 10 entries so "Other" stays index 9). Yellow
+      buttons with ink text (Save in every mode); Pay / Settle up / Update balance ink; selected tab ink on a yellow tint;
+      headers on the background colour; budget bars yellow; field errors in danger, links in brand-text (not the old
+      blue income). Web theme colour, manifest and privacy page follow. No logic changed (diff reviewed); every text pair
+      passes WCAG AA.
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the

@@ -90,7 +90,7 @@ export default function StorageSettings() {
             <ListItem label="Sync now" icon="sync-outline" busy={busy} onPress={syncNowPressed} />
             <ListItem label="Use a different Google account" icon="swap-horizontal-outline" busy={signingIn} onPress={connect} />
           </View>
-          {error ? <Text className="px-4 pt-3 text-xs" style={{ color: colors.expense }}>{`Last sync failed: ${error}`}</Text> : null}
+          {error ? <Text className="px-4 pt-3 text-xs" style={{ color: colors.danger }}>{`Last sync failed: ${error}`}</Text> : null}
           <Text className="px-4 pt-3 text-xs text-muted">
             Your data syncs when you open Ledger and a few seconds after each change. It is saved in a hidden Drive folder that only Ledger can open. Receipt photos stay on the phone they were taken on.
           </Text>

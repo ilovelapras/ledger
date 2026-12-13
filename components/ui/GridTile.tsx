@@ -33,7 +33,7 @@ export function GridTile({
     >
       {typeof icon === 'string' ? <Text style={{ fontSize: 24, lineHeight: 34 }}>{icon}</Text> : icon}
       <View className="mt-1 flex-row items-center">
-        <Text numberOfLines={1} className={`flex-shrink text-[13px] ${on ? 'font-semibold text-brand' : 'text-ink'}`}>
+        <Text numberOfLines={1} className={`flex-shrink text-[13px] ${on ? 'font-semibold text-brand-text' : 'text-ink'}`}>
           {label}
         </Text>
         {more ? <Ionicons name="chevron-forward" size={12} color={colors.muted} /> : null}

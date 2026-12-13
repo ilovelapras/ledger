@@ -50,7 +50,7 @@ export function ListItem({
       {busy ? (
         <ActivityIndicator />
       ) : radio ? (
-        <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.brand : colors.faint} />
+        <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.brandText : colors.faint} />
       ) : (
         <Chevron />
       )}
