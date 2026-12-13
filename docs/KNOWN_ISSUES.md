@@ -61,5 +61,6 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
 - Expo Go's floating "Tools" button can cover the top-right header buttons while developing.
 - Android launchers may keep showing the old app icon after a new APK is installed over the old one: remove and re-add the
   home-screen shortcut, or restart the phone (never uninstall the app: that erases the data).
-- The icon files are generated from `assets/app-logo.png` (crop 170..854 of the 1024 image, the red tile without its grey border);
+- The icon files are generated from `assets/app-logo.png` (the coin icon, full 1024 square; the Android foreground is the
+  same drawn at 86% so the coin stays inside the launcher's round mask, on the `adaptiveIcon.backgroundColor` yellow);
   regenerate all of them together if the logo changes (icon change = new APK).
