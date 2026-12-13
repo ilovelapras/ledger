@@ -58,7 +58,7 @@ export function PromptModal({
                 <Text className="text-base text-muted">Cancel</Text>
               </Pressable>
               <Pressable onPress={() => onSubmit(text)} hitSlop={8}>
-                <Text className="text-base font-semibold" style={{ color: destructive ? colors.expense : colors.income }}>
+                <Text className="text-base font-semibold" style={{ color: destructive ? colors.danger : colors.brandText }}>
                   {confirmLabel}
                 </Text>
               </Pressable>

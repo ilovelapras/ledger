@@ -215,7 +215,7 @@ export default function EditAccount() {
                 value={field.value}
                 onChangeText={field.onChange}
                 placeholder={fieldState.error?.message ?? (isBank ? 'e.g. Multiplier' : 'e.g. Wallet')}
-                placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+                placeholderTextColor={fieldState.error ? colors.danger : colors.faint}
                 className="flex-1 text-right text-base text-ink"
               />
             )}

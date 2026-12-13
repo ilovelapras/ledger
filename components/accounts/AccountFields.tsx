@@ -150,7 +150,7 @@ export function BalanceFields({
               value={field.value}
               onChangeText={field.onChange}
               placeholder={fieldState.error?.message ?? '0.00'}
-              placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+              placeholderTextColor={fieldState.error ? colors.danger : colors.faint}
               keyboardType="numbers-and-punctuation"
               className="flex-1 text-right text-base text-ink"
               accessibilityLabel={balanceLabel}
@@ -239,7 +239,7 @@ function DayField({ control, name, label }: { control: Control<AccountValues>; n
             keyboardType="number-pad"
             maxLength={2}
             placeholder={fieldState.error ? '1–31' : '—'}
-            placeholderTextColor={fieldState.error ? colors.expense : colors.faint}
+            placeholderTextColor={fieldState.error ? colors.danger : colors.faint}
             className="w-16 text-right text-base text-ink"
             accessibilityLabel={label}
           />

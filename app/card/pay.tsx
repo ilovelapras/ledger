@@ -114,7 +114,7 @@ export default function PayCard() {
           {`Statement balance payable ${formatMoney(setup.status.payable, ccy)} · outstanding ${formatMoney(setup.status.outstanding, ccy)}`}
         </Text>
       ) : null}
-      {!bank ? <Text className="px-4 pb-2 text-xs" style={{ color: colors.expense }}>This card has no bank account: choose where the money comes from.</Text> : null}
+      {!bank ? <Text className="px-4 pb-2 text-xs" style={{ color: colors.danger }}>This card has no bank account: choose where the money comes from.</Text> : null}
     </View>
   );
 

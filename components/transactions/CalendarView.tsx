@@ -28,7 +28,7 @@ export function CalendarView({ period, days, scope }: { period: Period; days: Da
     <ScrollView contentContainerStyle={{ paddingBottom: 96 }}>
       <View className="flex-row bg-surface">
         {weekdayLabels(prefs).map((w) => (
-          <Text key={w} className="flex-1 py-1 text-center text-xs" style={{ color: w === 'Sun' ? colors.danger : w === 'Sat' ? colors.income : colors.muted }}>
+          <Text key={w} className="flex-1 py-1 text-center text-xs" style={{ color: w === 'Sun' ? colors.expense : w === 'Sat' ? colors.income : colors.muted }}>
             {w}
           </Text>
         ))}
