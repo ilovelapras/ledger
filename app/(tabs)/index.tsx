@@ -92,21 +92,21 @@ export default function Trans() {
         <>
           {toReview ? (
             <Pressable onPress={() => router.push('/import')} accessibilityRole="button" className="min-h-[44px] flex-row items-center bg-brand-soft px-4 py-2">
-              <Ionicons name="file-tray-full-outline" size={18} color={colors.brand} />
-              <Text className="ml-2 flex-1 text-sm font-medium text-brand">{`${toReview} transaction${toReview === 1 ? '' : 's'} to review`}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.brand} />
+              <Ionicons name="file-tray-full-outline" size={18} color={colors.brandText} />
+              <Text className="ml-2 flex-1 text-sm font-medium text-brand-text">{`${toReview} transaction${toReview === 1 ? '' : 's'} to review`}</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.brandText} />
             </Pressable>
           ) : importHint ? (
             <View className="flex-row items-center bg-brand-soft py-1 pl-4">
-              <Ionicons name="file-tray-full-outline" size={18} color={colors.brand} />
+              <Ionicons name="file-tray-full-outline" size={18} color={colors.brandText} />
               <Pressable onPress={openImport} accessibilityRole="button" className="ml-2 flex-1 py-1">
-                <Text className="text-sm text-brand">
+                <Text className="text-sm text-brand-text">
                   <Text className="font-semibold">Save typing: </Text>
                   import transactions from your bank's messages. Tap here, or the tray icon above.
                 </Text>
               </Pressable>
               <Pressable onPress={hideImportHint} className="h-11 w-11 items-center justify-center" accessibilityRole="button" accessibilityLabel="Hide this tip">
-                <Ionicons name="close" size={18} color={colors.brand} />
+                <Ionicons name="close" size={18} color={colors.brandText} />
               </Pressable>
             </View>
           ) : null}

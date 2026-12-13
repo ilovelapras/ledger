@@ -260,7 +260,7 @@ export default function Accounts() {
             {accounts.map(bankAccountRow)}
             {accounts.length === 0 ? (
               <Pressable onPress={() => addAccount({ bankId: String(bank.id) })} className="bg-surface px-4 py-3 active:bg-surface-2">
-                <Text className="text-sm" style={{ color: colors.brand }}>{`+ Add an account at ${bank.name}`}</Text>
+                <Text className="text-sm" style={{ color: colors.brandText }}>{`+ Add an account at ${bank.name}`}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -268,9 +268,9 @@ export default function Accounts() {
         {others.map(groupSection)}
 
         <View className="mt-4 flex-row flex-wrap gap-2 px-4">
-          <Chip action label="🏦 Bank" icon="add" iconColor={colors.brand} accessibilityLabel="Add Bank" onPress={() => router.push('/bank/edit')} />
+          <Chip action label="🏦 Bank" icon="add" iconColor={colors.brandText} accessibilityLabel="Add Bank" onPress={() => router.push('/bank/edit')} />
           {view.empty.map((g) => (
-            <Chip key={g.key} action label={`${g.icon} ${g.label}`} icon="add" iconColor={colors.brand} accessibilityLabel={`Add ${g.label}`} onPress={() => addAccount({ grp: g.key })} />
+            <Chip key={g.key} action label={`${g.icon} ${g.label}`} icon="add" iconColor={colors.brandText} accessibilityLabel={`Add ${g.label}`} onPress={() => addAccount({ grp: g.key })} />
           ))}
         </View>
         <Text className="px-4 pt-4 text-center text-xs text-muted">Hold an account to edit it · tap a bank to edit it</Text>
@@ -352,7 +352,7 @@ function SectionHead({
         </Text>
       ) : null}
       <Pressable onPress={onAdd} hitSlop={8} className="ml-3 h-7 w-7 items-center justify-center rounded-full bg-surface" accessibilityLabel={addLabel}>
-        <Ionicons name="add" size={18} color={colors.brand} />
+        <Ionicons name="add" size={18} color={colors.brandText} />
       </Pressable>
     </View>
   );

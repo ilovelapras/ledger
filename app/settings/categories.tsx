@@ -57,7 +57,7 @@ export default function CategorySettings() {
         <>
           <IconBtn name="chevron-up" onPress={() => mutate((db) => moveCategory(db, a.id, -1))} label="Move up" />
           <IconBtn name="chevron-down" onPress={() => mutate((db) => moveCategory(db, a.id, 1))} label="Move down" />
-          <IconBtn name="remove-circle-outline" color={colors.expense} onPress={() => remove(a)} label="Remove" />
+          <IconBtn name="remove-circle-outline" color={colors.danger} onPress={() => remove(a)} label="Remove" />
         </>
       ) : (
         <Pressable onPress={() => mutate((db) => restoreCategory(db, a.id))} className="px-2">
@@ -104,7 +104,7 @@ export default function CategorySettings() {
       <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
         {/* Android is edge-to-edge, so the window doesn't shrink for the keyboard: padding on both platforms (Expo's
             keyboard guide), and the card scrolls when the space left is shorter than it, so Save stays reachable. */}
-        <View className="flex-1 bg-black/40">
+        <View className="flex-1 bg-scrim/40">
           <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
             <ScrollView
               contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 24 }}

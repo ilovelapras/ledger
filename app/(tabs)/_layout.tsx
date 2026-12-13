@@ -28,8 +28,11 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.faint,
+        // Selected tab: ink icon and label on a soft yellow tint; the others in the secondary text colour.
+        tabBarActiveTintColor: colors.ink,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarActiveBackgroundColor: colors.brandSoft,
+        headerStyle: { backgroundColor: colors.canvas },
         headerTitleStyle: { color: colors.ink },
         headerShadowVisible: false,
         // The tabs' header is React Navigation's on every platform: 8 + HeaderAction's own 8 from the edge.

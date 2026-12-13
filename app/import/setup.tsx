@@ -91,14 +91,14 @@ export default function ImportSetup() {
           className="mt-3 min-h-[96px] rounded-lg border border-line bg-surface p-3 text-[15px] text-ink"
           style={{ textAlignVertical: 'top' }}
         />
-        {message ? <Text className="mt-2 text-xs" style={{ color: colors.brand }}>{message}</Text> : null}
+        {message ? <Text className="mt-2 text-xs" style={{ color: colors.brandText }}>{message}</Text> : null}
         <Pressable
           onPress={read}
           disabled={!text.trim()}
           className="mt-3 items-center rounded-lg py-3"
           style={{ backgroundColor: colors.brand, opacity: text.trim() ? 1 : 0.4 }}
         >
-          <Text className="font-semibold text-white">Add to inbox</Text>
+          <Text className="font-semibold text-on-brand">Add to inbox</Text>
         </Pressable>
       </Section>
 

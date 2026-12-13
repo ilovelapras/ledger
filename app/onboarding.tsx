@@ -42,7 +42,7 @@ export default function Onboarding() {
         <Text className="mb-2 text-sm font-medium text-ink-2">Main currency</Text>
         <Pressable onPress={() => setPicking(true)} className="flex-row items-center justify-between rounded-lg border border-line-strong px-4 py-3">
           <Text className="text-base text-ink">{`${currency} — ${name}`}</Text>
-          <Text className="text-sm" style={{ color: colors.brand }}>
+          <Text className="text-sm" style={{ color: colors.brandText }}>
             Change
           </Text>
         </Pressable>
