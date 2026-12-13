@@ -189,7 +189,7 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       shows "Some changes may be missing" and, with Drive on, sets `lastVersion` 0 so the sync loads Drive's copy or asks
       instead of uploading the older one. More → Data storage → Storage log (web only) lists it, Share sends it as JSON.
       Fixed a date-bound test (`imports.test.ts` purged with a fixed 2027-03-01, which stopped working in December 2026).
-- [x] Session 2026-12-13 — **new app icon and colour theme** (branch `ui/coin-theme`, not merged or released yet). Icon: the
+- [x] Session 2026-12-13 — **new app icon and colour theme** (branch `ui/coin-theme`, merged into `main`; not released yet: the icon needs an APK). Icon: the
       "coin list" (ink coin with a bulleted list on butter yellow); all icon files regenerated from `assets/app-logo.png`,
       Android adaptive background `#F6D365` (native: needs an APK). Theme: the red-and-white Money Manager look replaced by
       warm neutrals, ink and a yellow accent, by changing the values in `components/ui/colors.json` (brand `#F6D365`, new
