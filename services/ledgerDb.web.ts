@@ -17,7 +17,7 @@ import type { Db } from '../db/client';
 import { createSqlJsDb } from '../db/sqljs';
 import { useDeviceSave } from './deviceSave';
 import { logStorage, readStorageLog } from './storageLog';
-import { loadSyncState, updateSyncState } from './syncState';
+import { loadSyncState } from './syncState';
 
 /**
  * Store as soon as the code that made the change has finished. Writes are synchronous, so a burst of them (a save, an
@@ -212,20 +212,19 @@ function checkLastSave(d: Database, bytes: number): void {
   }
   const opened = saveNo;
   const last = readSaved();
-  const sync = loadSyncState();
   logStorage('opened', {
     saveNo: opened,
     ...fingerprint(d),
     kb: Math.round(bytes / 1024),
     lastStoredNo: last?.saveNo ?? null,
     lastStoredAt: last?.at ?? null,
-    sync: { mode: sync.mode, lastVersion: sync.lastVersion, dirty: sync.dirty },
+    sync: { mode: loadSyncState().mode, ...syncSettings(d) },
   });
+  // The file carries its own sync state (db/deviceSync.ts), so an older file also knows what of it is not in Google
+  // Drive yet: the sync handles it as it is (pulls Drive's copy if that is newer and nothing here is unsent, else asks).
   const behindLocal = last != null && last.saveNo > opened;
   if (behindLocal) {
-    // Before the first sync runs (SyncRunner mounts after this): lastVersion 0 with data makes it ask.
-    if (sync.mode === 'gdrive') updateSyncState({ lastVersion: 0, dirty: false });
-    reportOlderFile(last.saveNo - opened, last.at, sync.mode === 'gdrive');
+    reportOlderFile(last.saveNo - opened, last.at);
   } else if (last != null && last.saveNo < opened) {
     logStorage('note: file is newer than the last store noted in localStorage (the page closed while storing, or localStorage lost a write)');
   }
@@ -233,11 +232,21 @@ function checkLastSave(d: Database, bytes: number): void {
   void readStorageLog().then((log) => {
     const lastIdb = [...log].reverse().find((e) => e.event === 'stored' && e.foundIn !== 'local');
     const idbNo = Number(lastIdb?.details?.saveNo ?? 0);
-    if (lastIdb && idbNo > opened && !behindLocal) reportOlderFile(idbNo - opened, lastIdb.at, false);
+    if (lastIdb && idbNo > opened && !behindLocal) reportOlderFile(idbNo - opened, lastIdb.at);
   });
 }
 
-function reportOlderFile(missing: number, lastAt: string, drive: boolean): void {
+/** The sync state stored in the file (db/deviceSync.ts), for the log. */
+function syncSettings(d: Database): Record<string, string> | null {
+  try {
+    const rows = d.exec("SELECT key, value FROM settings WHERE key LIKE 'sync\\_%' ESCAPE '\\'")[0]?.values ?? [];
+    return Object.fromEntries(rows.map(([k, v]) => [String(k), String(v)]));
+  } catch {
+    return null; // a new, empty database: no tables yet
+  }
+}
+
+function reportOlderFile(missing: number, lastAt: string): void {
   logStorage('FILE IS OLDER than the last finished store', { missing, lastAt });
   const time = new Date(lastAt).toLocaleString();
   setTimeout(
@@ -245,9 +254,6 @@ function reportOlderFile(missing: number, lastAt: string, drive: boolean): void 
       Alert.alert(
         'Some changes may be missing',
         `Ledger opened an older copy of your data than the one it last saved on this device (${missing} save${missing === 1 ? '' : 's'} missing, the last one at ${time}).` +
-          (drive
-            ? "\n\nIt won't upload this copy to Google Drive: it loads Drive's copy, or asks which copy to keep. The Google Drive copy is most likely the complete one."
-            : '') +
           '\n\nPlease send the storage log: More → Data storage → Storage log → Share.'
       ),
     1500

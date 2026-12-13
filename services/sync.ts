@@ -3,7 +3,7 @@
 
 import type { Db } from '../db/client';
 import { applySnapshot, buildSnapshot, hasLocalData } from '../db/sync';
-import { decideSync } from '../domain/sync';
+import { decideSync, settleInterruptedPush } from '../domain/sync';
 import { useLedgerStore } from '../hooks/useLedger';
 import { getAccessToken, isCompletingSignIn } from './googleAuth';
 import { downloadSnapshot, getCloudHead, uploadSnapshot } from './googleDrive';
@@ -65,12 +65,18 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   if (!token) return 'signed-out';
 
   const head = await getCloudHead(token);
-  const action = decideSync({ dirty: state.dirty, lastVersion: state.lastVersion, hasData: hasLocalData(db) }, head, resolve);
+  // The app was closed during an upload: did it arrive? (Until settled, its changes count as not sent.)
+  const settled = settleInterruptedPush(state, head, state.deviceId);
+  if (settled !== state) {
+    updateSyncState(settled);
+    logStorage('upload was cut off', { version: state.pushing, arrived: settled.lastVersion === state.pushing, cloudVersion: head?.version ?? null });
+  }
+  const action = decideSync({ dirty: settled.dirty, lastVersion: settled.lastVersion, hasData: hasLocalData(db) }, head, resolve);
   logStorage('sync', {
     action,
     ...(resolve ? { resolve } : {}),
-    dirty: state.dirty,
-    lastVersion: state.lastVersion,
+    dirty: settled.dirty,
+    lastVersion: settled.lastVersion,
     cloudVersion: head?.version ?? null,
     tx: txCount(db),
   });
@@ -81,12 +87,21 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
     return 'in-sync';
   }
   if (action === 'push') {
-    const version = Math.max(head?.version ?? 0, state.lastVersion) + 1;
+    const version = Math.max(head?.version ?? 0, settled.lastVersion) + 1;
     const snapshot = buildSnapshot(db, version, state.deviceId);
-    await uploadSnapshot(token, head?.fileId ?? null, snapshot);
-    // An edit made during the upload is not in the snapshot: keep the books dirty so it is pushed next.
-    updateSyncState({ lastVersion: version, dirty: edits !== editsAtStart, lastSyncedAt: new Date().toISOString() });
-    logStorage('pushed', { version, tx: snapshotTx(snapshot), editedMeanwhile: edits !== editsAtStart });
+    // Noted in the books with the snapshot (nothing can change them in between): `dirty` is cleared now, so an edit made
+    // during the upload, which the snapshot doesn't have, sets it again; `pushing` tells the next start-up, if the app
+    // is closed before the upload finishes, to check whether it arrived (settleInterruptedPush).
+    updateSyncState({ pushing: version, dirty: false });
+    try {
+      await uploadSnapshot(token, head?.fileId ?? null, snapshot);
+    } catch (e) {
+      updateSyncState({ pushing: 0, dirty: true });
+      throw e;
+    }
+    const editedMeanwhile = loadSyncState().dirty;
+    updateSyncState({ lastVersion: version, pushing: 0, lastSyncedAt: new Date().toISOString() });
+    logStorage('pushed', { version, tx: snapshotTx(snapshot), editedMeanwhile });
     return 'pushed';
   }
   // pull
@@ -97,7 +112,7 @@ async function run(db: Db, resolve?: Resolution): Promise<SyncResult> {
   const txBefore = txCount(db);
   applySnapshot(db, snapshot);
   logStorage('pulled', { version: head.version, txBefore, txAfter: txCount(db) });
-  updateSyncState({ lastVersion: head.version, dirty: false, lastSyncedAt: new Date().toISOString() });
+  updateSyncState({ lastVersion: head.version, dirty: false, pushing: 0, lastSyncedAt: new Date().toISOString() });
   applyingRemote = true;
   try {
     useLedgerStore.getState().bump();

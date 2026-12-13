@@ -1,5 +1,5 @@
 // This phone's choices for automatic import (which features are on, which were already offered at setup).
-// Stored as `capture_*` settings, which restore and Drive sync leave alone (DEVICE_SETTING_PREFIX in backup.ts).
+// Stored as `capture_*` settings, which restore and Drive sync leave alone (DEVICE_SETTING_PREFIXES in backup.ts).
 
 import type { Db } from './client';
 import { getSetting, setSetting } from './settings';

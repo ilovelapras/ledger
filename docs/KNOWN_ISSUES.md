@@ -22,7 +22,8 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
   use `getAllPaged` (`db/client.ts`). Re-check the patch whenever expo-sqlite is upgraded.
 - Web: localStorage loses its latest writes when the browser is killed (2026-12-06: headless Edge lost 8 s and more, Chrome
   on the Android emulator ~1–2 s), while the database file kept every store. Don't rely on localStorage and the database
-  agreeing after a kill: the sync state there can be older than the data (BACKLOG "Start here", 2026-12-06).
+  agreeing after a kill: the sync state there can be older than the data (BACKLOG "Start here", 2026-12-06). Since
+  2026-12-13 the part of the sync state that must match the data is kept in the database (`db/deviceSync.ts`).
 - `public/_headers` must send `Cross-Origin-Embedder-Policy: require-corp` (not `credentialless`: Safari ignores it, so the
   iPhone gets no SharedArrayBuffer and the database never opens). It also sends `frame-ancestors 'none'` / `X-Frame-Options: DENY`,
   `nosniff` and `no-referrer` (2026-11-07; no script CSP: inline service-worker script + wasm). Bump `cacheId` in `workbox-config.js`

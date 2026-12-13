@@ -199,6 +199,19 @@ Moved here from `CLAUDE.md` on 2026-11-13, text unchanged. Sections it mentions 
       headers on the background colour; budget bars yellow; field errors in danger, links in brand-text (not the old
       blue income). Web theme colour, manifest and privacy page follow. No logic changed (diff reviewed); every text pair
       passes WCAG AA.
+- [x] Session 2026-12-13 — **fix: transactions lost after closing the web app with Google Drive on** (branch
+      `fix/web-sync-state`, merged into `main` with the coin theme; not released yet). (1) The sync state that must match the data (last Drive version, "changes not
+      uploaded", an upload under way) moved from SecureStore/localStorage into the books as `sync_*` settings
+      (`db/deviceSync.ts`), stored with the data in the same write; kept through pull/restore/new books, left out of backups and
+      snapshots; carried over from SecureStore once (`bindSyncState`). (2) An upload is noted before it starts (`pushing`); a
+      start-up after a kill checks whether it arrived (`settleInterruptedPush`, tested): arrived → counted as sent, else still
+      unsent, so a newer Drive copy makes it ask instead of pulling over it. (3) Leaving the app (hidden / background) uploads
+      unsent changes at once instead of after the 4 s delay. (4) The Trans. tab's cloud icon says "Not synced yet" while
+      changes are not in Drive (also after a failed try, in red). The start-up "older file" check no longer sets `lastVersion`
+      0 (the file has its own sync state now). Checked in headless Edge with Drive mocked and the browser killed: old code, a
+      kill before the upload + localStorage losing its write + another device's newer copy → the transaction is pulled over
+      (2 → 1); new code → kept, asks which copy; kill before the upload arrives → re-sent on start-up; upload arrived but
+      killed before the reply → recognised, nothing asked; hidden 2 s after Save → uploaded 0.07 s later. Safari not testable here.
 
 ### Passcode removed (2026-11-07)
 The user found the passcode unnecessary (the phone's own lock is enough). It also had real problems: Android Auto Backup restores the

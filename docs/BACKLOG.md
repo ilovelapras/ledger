@@ -13,6 +13,13 @@ still listed them as open (marked "found done" below); the rest was done in that
 
 ## Start here (next session)
 
+**2026-12-13: fix built and merged into `main` (branch `fix/web-sync-state`, together with the coin theme); not released
+yet.** The proposed fix below is done, plus upload-on-leave and a "Not synced yet" marker
+(changelog, session 2026-12-13). The user reported it "suddenly works" before the fix: most likely the upload simply finished
+before the app was killed. **To check on the iPhone after release:** save, see "Not synced yet" next to the cloud icon,
+then the cloud icon alone; save and swipe the app away at once, reopen: the transaction is there and Drive gets it. Then the
+storage log (and `application_id` numbering) can be removed.
+
 **2026-12-06: iPhone web app loses transactions after it is closed (Google Drive on) — investigating.** Found and
 reproduced in Edge (changelog, session 2026-12-06): the sync state (`ledger.sync`, localStorage) and the database file are
 stored separately, and a kill can leave the sync state older than the data; the start-up sync then pulls Drive's copy over

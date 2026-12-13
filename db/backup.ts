@@ -4,6 +4,7 @@ import { getAllPaged, LedgerError, type Db } from './client';
 import { groupBankAccounts } from './banks';
 import { addInvestmentGainsAccount, addMainExpenseCategories, SCHEMA_VERSION, tagExpenses } from './schema';
 import { groupForSubtype } from '../domain/accountGroups';
+import { SYNC_SETTING_PREFIX } from './deviceSync';
 import { removeRetiredSettings, setSetting } from './settings';
 
 // Every table of the current schema (a test checks none is missing). Foreign keys are off during restore,
@@ -37,18 +38,23 @@ export interface Backup {
 export function exportBackup(db: Db): Backup {
   const tables = {} as Backup['tables'];
   for (const t of TABLES) tables[t] = getAllPaged<Record<string, unknown>>(db, `SELECT * FROM ${t} ORDER BY rowid`);
+  // This device's sync state (db/deviceSync.ts) means nothing on another device or in a restored copy.
+  tables.settings = tables.settings.filter((r) => !String(r.key).startsWith(SYNC_SETTING_PREFIX));
   return { app: 'ledger', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), tables };
 }
 
-/** Per-phone import choices (`capture_*`, see services/capture.ts): notification access and the like belong to one phone. */
-export const DEVICE_SETTING_PREFIX = 'capture_';
+/** Settings that belong to one device: import choices (`capture_*`, see services/capture.ts: notification access and
+ *  the like) and its Google Drive sync state (`sync_*`, db/deviceSync.ts). */
+export const DEVICE_SETTING_PREFIXES = ['capture_', SYNC_SETTING_PREFIX] as const;
+const DEVICE_KEYS = DEVICE_SETTING_PREFIXES.map(() => 'key LIKE ?').join(' OR ');
+const DEVICE_PATTERNS = DEVICE_SETTING_PREFIXES.map((p) => `${p}%`);
 
 /** Runs `replace` (restore, pull, erase) and puts this device's own settings back afterwards. Settings of removed
  *  features that came in with the data (e.g. a backup from before the passcode was removed) are dropped. */
 export function keepingDeviceSettings(db: Db, replace: () => void): void {
-  const prefixed = db.getAllSync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE key LIKE ?`, [`${DEVICE_SETTING_PREFIX}%`]);
+  const prefixed = db.getAllSync<{ key: string; value: string }>(`SELECT key, value FROM settings WHERE ${DEVICE_KEYS}`, DEVICE_PATTERNS);
   replace();
-  db.runSync(`DELETE FROM settings WHERE key LIKE ?`, [`${DEVICE_SETTING_PREFIX}%`]);
+  db.runSync(`DELETE FROM settings WHERE ${DEVICE_KEYS}`, DEVICE_PATTERNS);
   for (const r of prefixed) setSetting(db, r.key, r.value);
   removeRetiredSettings(db);
 }

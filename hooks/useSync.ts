@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { create } from 'zustand';
 import { syncNow, type Resolution, type SyncResult } from '../services/sync';
-import { loadSyncState } from '../services/syncState';
+import { loadSyncState, useSyncStateChanges } from '../services/syncState';
 import type { Db } from '../db/client';
 import { errorMessage, useDb } from './useLedger';
 
@@ -22,20 +22,28 @@ export const useSyncStatus = create<SyncStatus>((set) => ({
   setError: (error) => set({ error }),
 }));
 
-/** How the cloud copy stands, for the icon on the Trans. tab; null while the books are kept on this device only. */
-export type SyncIndicator = 'syncing' | 'failed' | 'pending' | 'synced' | null;
+/**
+ * How the cloud copy stands, for the icon on the Trans. tab; null while the books are kept on this device only.
+ * 'uploading', 'pending' and 'unsent-failed': changes here are not in the cloud yet (being sent / waiting to be / the
+ * last try failed); 'syncing' and 'failed': the same with nothing of this device's to send.
+ */
+export type SyncIndicator = 'syncing' | 'uploading' | 'failed' | 'unsent-failed' | 'pending' | 'synced' | null;
 
 /** Re-read when a sync starts or ends and whenever the screen showing it comes back into view. */
 export function useSyncIndicator(): SyncIndicator {
   const busy = useSyncStatus((s) => s.busy);
   const error = useSyncStatus((s) => s.error);
+  const changes = useSyncStateChanges((s) => s.n);
   const [focus, setFocus] = useState(0);
   useFocusEffect(useCallback(() => setFocus((n) => n + 1), []));
-  // busy, error and focus are not read inside: they are the moments the stored state may have changed.
+  // busy, error, changes and focus are not read inside: they are the moments the stored state may have changed.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const state = useMemo(() => loadSyncState(), [busy, error, focus]);
+  const state = useMemo(() => loadSyncState(), [busy, error, changes, focus]);
   if (state.mode !== 'gdrive') return null;
-  return busy ? 'syncing' : error ? 'failed' : state.dirty ? 'pending' : 'synced';
+  const unsent = state.dirty || state.pushing > 0;
+  if (busy) return unsent ? 'uploading' : 'syncing';
+  if (error) return unsent ? 'unsent-failed' : 'failed';
+  return unsent ? 'pending' : 'synced';
 }
 
 let asking = false;
