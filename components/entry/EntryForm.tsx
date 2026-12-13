@@ -413,7 +413,6 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           onChange={(t) => setAmountText(keypad, t)}
           onDone={() => openKeypad(null)}
           onSave={problem ? undefined : () => save(false)}
-          saveColor={modeColor}
           hint={check ?? undefined}
         />
       ) : (
@@ -425,7 +424,7 @@ export function EntryForm({ initial, editId, onSaved, onOpenPhoto, lockMode, tit
           ) : null}
           <View className="flex-row gap-3">
             {/* Incomplete: Save is dimmed, and tapping it opens what is missing. */}
-            <PrimaryButton label="Save" onPress={saveOrOpenMissing} dimmed={!!problem} accessibilityHint={check ?? undefined} color={modeColor} className="flex-[2]" />
+            <PrimaryButton label="Save" onPress={saveOrOpenMissing} dimmed={!!problem} accessibilityHint={check ?? undefined} className="flex-[2]" />
             {!editId && !lockMode && !purpose ? (
               <Pressable
                 disabled={!!problem}
