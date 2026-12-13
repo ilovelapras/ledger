@@ -325,13 +325,14 @@ to leave it for that work, which needs a new APK.
 
 ## User interface
 
-### U1. The brand colour is the expense red — found done
-`brand` is maroon `#7a1622`; `expense` red and `danger` are separate tokens.
+### U1. The brand colour is the expense red — found done; replaced 2026-12-13
+Was maroon `#7a1622`. Since the coin theme: `brand` is yellow `#F6D365` (fills only; `brand-text` `#7A5E00` when it must be
+text), expense coral, `danger` its own red. See `components/ui/theme.ts` for what each token is for.
 
 ### U2. No colour tokens — done
 Found done: `components/ui/colors.json` → Tailwind classes and `theme.ts`; no `gray-…` classes left. Second pass: the last
-four hex values in screens (disabled-button pink, budget toggle tint) are tokens now. Left on purpose: the chart palette
-(`Charts.tsx`) and the iOS-style dialog colours (`AlertHost.web.tsx`).
+four hex values in screens (disabled-button pink, budget toggle tint) are tokens now. The chart palette and the web
+dialog colours moved into the tokens too (2026-12-13); only the static files in `public/` and `app.json` repeat hex values.
 
 ### U3. Contrast and text size — done
 - found done: `muted` (`#636b78`) is the lightest informative text; `PercentBadge` uses dark text.

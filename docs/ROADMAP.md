@@ -22,7 +22,9 @@ is in [CHANGELOG.md](CHANGELOG.md). Pruned on 2026-11-13: finished items now liv
    web); a manual pass of the iPhone web app (Drive sign-in from the home-screen app, Android ↔ iPhone sync, receipt photo,
    Back up now → Files).
 4. **Dark mode**: the colour tokens it needed are in place (`components/ui/colors.json`); add a dark list and switch on
-   the system setting. Needs nothing from the user: the one to do while 1 waits for samples.
+   the system setting (the user's dark palette for the coin theme: background `#121821`, surface `#1F2A37`, surfaceAlt
+   `#2A3646`, border `#344155`, text `#F5F1E6` / `#A9B2BE`, brand `#F6D365` on ink, income `#5CC98F`, expense `#F08A64`,
+   error `#F97066`; all pass AA). Needs nothing from the user: the one to do while 1 waits for samples.
 5. **Optional release workflow**: GitHub Actions on push to `main` running `npm run release` (needs the secrets
    `EXPO_TOKEN` and `CLOUDFLARE_API_TOKEN`; free).
 
