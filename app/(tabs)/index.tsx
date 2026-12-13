@@ -30,11 +30,17 @@ const TABS: { value: View_; label: string }[] = [
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 // The cloud icon in the header while the books are kept in Google Drive.
-const SYNC_ICON: Record<Exclude<SyncIndicator, null | 'syncing'>, { icon: IconName; label: string }> = {
+const SYNC_ICON: Record<Exclude<SyncIndicator, null | 'syncing' | 'uploading' | 'unsent-failed'>, { icon: IconName; label: string }> = {
   synced: { icon: 'cloud-done-outline', label: 'Synced with Google Drive' },
   pending: { icon: 'cloud-upload-outline', label: 'Changes waiting to sync' },
   failed: { icon: 'cloud-offline-outline', label: 'Last sync failed' },
 };
+
+const UNSENT_LABEL = {
+  uploading: 'Not synced yet: sending to Google Drive',
+  pending: 'Not synced yet: changes waiting to sync',
+  'unsent-failed': 'Not synced yet: the last sync failed',
+} as const;
 
 export default function Trans() {
   const prefs = usePeriodPrefs();
@@ -70,6 +76,22 @@ export default function Trans() {
               {searching || !syncState ? null : syncState === 'syncing' ? (
                 <HeaderAction onPress={() => router.push('/settings/storage')} label="Syncing with Google Drive">
                   <ActivityIndicator size="small" color={colors.muted} />
+                </HeaderAction>
+              ) : syncState === 'uploading' || syncState === 'pending' || syncState === 'unsent-failed' ? (
+                // In words, so it is clear the latest changes are not in Google Drive yet (wait before closing the app).
+                <HeaderAction onPress={() => router.push('/settings/storage')} label={UNSENT_LABEL[syncState]}>
+                  <View className="flex-row items-center">
+                    {syncState === 'uploading' ? (
+                      <ActivityIndicator size="small" color={colors.muted} />
+                    ) : (
+                      <Ionicons
+                        name={syncState === 'pending' ? SYNC_ICON.pending.icon : SYNC_ICON.failed.icon}
+                        size={20}
+                        color={syncState === 'pending' ? colors.muted : colors.danger}
+                      />
+                    )}
+                    <Text className={`ml-1 text-xs ${syncState === 'unsent-failed' ? 'text-danger' : 'text-muted'}`}>Not synced yet</Text>
+                  </View>
                 </HeaderAction>
               ) : (
                 <HeaderAction

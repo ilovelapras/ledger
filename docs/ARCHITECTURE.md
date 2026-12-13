@@ -32,7 +32,7 @@ System accounts (`SYSTEM_CODES`): 3000 Opening Balance Equity, 3100 Retained Ear
 
 ## Data Model (`db/schema.ts`, versioned with `PRAGMA user_version`; currently v10)
 ```
-settings        key/value: base_currency, onboarded, month_start_day, week_start, last_money_account, seq_<kind>, capture_*, hint_import
+settings        key/value: base_currency, onboarded, month_start_day, week_start, last_money_account, seq_<kind>, capture_*, sync_* (this device's Drive sync state), hint_import
                 (passcode_enabled / biometric_enabled are retired: deleted on launch and after restore/pull, see [Passcode removed](CHANGELOG.md#passcode-removed-2026-11-07))
 banks           name, logo (catalogue key or null), sort_order
 accounts        code (internal, auto), name, type, subtype, parent_id, currency, is_placeholder, icon, grp, sort_order,
@@ -151,10 +151,12 @@ app/
   `moneyAccounts.removeMoneyAccount` deletes an unused account and hides a used one only once `balanceLeft` is zero
   (`hideBlocker` says why not, and the edit screen shows it instead of the Hide dialog);
   `schema` (migrations), `seed` (default chart, `SYSTEM_CODES`), `settings` (key/value helpers), `accounts`,
-  `sync` (snapshot build/apply, `startEmptyBooks`), `imports` (inbox), `capture` (per-phone import choices), `investments`
+  `sync` (snapshot build/apply, `startEmptyBooks`), `deviceSync` (`readDeviceSync`/`writeDeviceSync`: this device's Drive
+  sync state, `sync_*`), `imports` (inbox), `capture` (per-phone import choices), `investments`
   (`previewValuation`, `recordValuation`, `investmentDays`, `investmentTotalsByDay`, `latestValue`, `hasInvestmentAccounts`), `people`
   (`listPeople`, `addPerson`, `personInText`), `favorites` (`setStarred`, `listStarred`). `backup`: `exportBackup`/`restoreBackup`, `parseBackupFile` (checks a picked
-  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`capture_*` stay per phone; retired passcode keys are dropped), `toCsv`
+  file), `restoreBackupOnDevice` + `keepingDeviceSettings` (`capture_*` and `sync_*` stay per device, and `sync_*` is left out of
+  backups and snapshots; retired passcode keys are dropped), `toCsv`
   (cells starting with `= + - @` kept as text). `stats`: `transactionsCsv` (Export to spreadsheet)
 - `components/ui/` — small building blocks every screen shares (import from `components/ui`). Use these before writing the
   markup again in a screen:
@@ -189,7 +191,7 @@ app/
 - `hooks/useLedger.ts` — `useDb`, `useLedgerQuery(fn, deps)`, `useMutation()`, `useSettings`, `usePeriodPrefs`; `hooks/useEnterKey.ts` — web: Enter saves the entry form; `hooks/useSync.ts` — `useSync()` (+ conflict prompt), `useSyncStatus`;
   `hooks/useGoogleConnect.ts` — connect / switch Google account (`connect`, web `resumeRedirect`, account-switch prompts)
 - `services/` — `share.ts` (file in `cache/exports`, emptied by `clearExports` + share sheet), `photos.ts` (pick/copy/delete receipt photos), `capture.ts` (`CAPTURE_FEATURES`),
-  `sync.ts` (sync service), `syncState.ts` (per-device mode/version in SecureStore), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file),
+  `sync.ts` (sync service), `syncState.ts` (per-device sync state: mode/account/device id in SecureStore, version/unsent changes in the books), `googleAuth.ts` (native Google sign-in, tokens), `googleDrive.ts` (appDataFolder file),
   `appUpdates.ts` (Check for updates + version line), `webAlerts.ts` (web Alert queue), `ledgerDb.ts` (`openLedgerDb`, `ledgerDb`;
   web: the in-memory database) + `deviceSave.ts`, `storageLog.ts` (web diagnostic log, no-op on the phones). Web versions: see [Web app](#web-app-iphone--ipad--mac--same-features-as-the-android-app-since-2026-11-10)
 - `worker/index.ts` — Cloudflare Worker for `/api/google/{token,refresh,revoke}`: adds the Web client secret (Worker secret
@@ -214,8 +216,8 @@ Platform files (`*.web.ts(x)`) replace the native pieces; everything else is sha
   failed. A page Safari shows again from its back/forward cache (`pageshow` `persisted`) reloads.
   **Storage check (2026-12, temporary)**: each store sets the next save number in the file's SQLite header
   (`PRAGMA application_id`) and, once written, notes it in localStorage (`ledger.storagelog.saved`). At start-up
-  `checkLastSave` compares: a file older than the last finished store shows "Some changes may be missing" and, with Drive on,
-  sets `lastVersion` 0 before the first sync, so it loads Drive's copy or asks instead of uploading the older one.
+  `checkLastSave` compares: a file older than the last finished store shows "Some changes may be missing". (Until 2026-12-13
+  it also set `lastVersion` 0 with Drive on; the file now carries its own sync state, so the sync handles it as it is.)
   `services/storageLog.web.ts` (`logStorage`, `readStorageLog`; no-ops on the phones) records stores, hide/show, start-ups and
   sync decisions/pushes/pulls (`services/sync.ts`), counts and versions only, in localStorage and IndexedDB
   (`ledger-diagnostics`) both, to see which of them loses writes when the app is killed.
@@ -258,9 +260,19 @@ Platform files (`*.web.ts(x)`) replace the native pieces; everything else is sha
 - Whole-database snapshot (`db/sync.ts`, same data as a backup + version) in the account's hidden `appDataFolder` as `ledger-sync.json`;
   version/device id are in the Drive file's `appProperties`, so checking for changes needs no download.
 - `domain/sync.ts` `decideSync` (tested) → none / push / pull / conflict (both sides changed: user picks a copy).
-  `services/sync.ts` runs it; `components/SyncRunner.tsx` syncs on launch, on foreground and ~4 s after each write.
-- Device-only state lives in SecureStore (`services/syncState.ts`, `googleAuth.ts` tokens), never in the database;
-  `capture_*` import choices are kept across a pull (`keepingDeviceSettings`). Receipt photos are not synced; snapshots are not encrypted.
+  `services/sync.ts` runs it; `components/SyncRunner.tsx` syncs on launch, on foreground, ~4 s after each write, and at once
+  when the app is left (background / hidden) with changes not uploaded yet.
+- Device-only state (`services/syncState.ts`): mode, account and device id in SecureStore, Google tokens too (`googleAuth.ts`);
+  **where the books stand with Drive** (`lastVersion`, `dirty` = changes not uploaded, `pushing` = an upload under way) in
+  the books themselves, settings `sync_*` (`db/deviceSync.ts`, since 2026-12-13), so it is always stored together with the
+  data it describes: on the web, localStorage could lose the "not uploaded" note while the database kept the transaction, and
+  the next start-up pulled Drive's older copy over it. `bindSyncState(db)` (`initLedger`) switches to the books and carries
+  over what SecureStore held the first time. A push notes `pushing` before uploading; if the app is closed during it, the next
+  sync checks whether Drive has exactly that upload from this device (`settleInterruptedPush`, `domain/sync.ts`): yes →
+  counted as sent; no → still unsent, so a newer Drive copy makes it ask instead of pulling. `sync_*` and `capture_*` are
+  kept across a pull/restore (`keepingDeviceSettings`); `sync_*` never goes into a backup or snapshot.
+  The Trans. tab's cloud icon says **"Not synced yet"** while changes are not in Drive (`useSyncIndicator`: uploading /
+  pending / unsent-failed). Receipt photos are not synced; snapshots are not encrypted.
 - Sign-in: `@react-native-google-signin/google-signin` (native Google sign-in; Google blocks browser redirects into Android apps).
   Not in Expo Go. Google Cloud: Drive API enabled; consent screen "In production" (`drive.appdata` is non-sensitive, no review);
   OAuth clients: **Android** (package `com.ilovelapras.ledger` + SHA-1 of the EAS keystore, from expo.dev → Credentials) and **Web**

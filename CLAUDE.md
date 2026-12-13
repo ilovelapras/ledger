@@ -118,10 +118,11 @@ npm run build:apk        # new APK after a native change (bump expo.version firs
 npm run deploy:web       # web/PWA build (service worker for offline) → Cloudflare (wrangler deploy); release runs it
 ```
 
-## Next steps (updated 2026-11-16)
-**First (2026-12-06):** the iPhone web app loses transactions after it is closed with Google Drive on. Cause found in Edge,
-fix proposed, a temporary storage log shipped: `docs/BACKLOG.md` "Start here" (2026-12-06). Ask the user for the log and
-the plain-Safari test result, and whether to build the fix.
+## Next steps (updated 2026-12-13)
+**First (2026-12-13):** the fix for transactions lost after closing the iPhone web app with Google Drive on is built on
+branch `fix/web-sync-state` (sync state kept in the books, upload on leaving the app, "Not synced yet" marker), **not merged
+or released**: the user is working on `ui/coin-theme` and will settle the branches. Then release and check on the iPhone:
+`docs/BACKLOG.md` "Start here" (2026-12-13).
 
 Older (2026-11-16, since released) — last session: automatic balances, plan approved and steps 1–2 built (schema v10: Update value / Update balance,
 Investments screen, With / Without investments switch); see `docs/CHANGELOG.md` and `docs/CAPTURE.md` "Automatic balances".

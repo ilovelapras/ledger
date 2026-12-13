@@ -20,7 +20,7 @@ import { openLedgerDb } from '../services/ledgerDb';
 import { loadReceiptPhotos } from '../services/photos';
 import { secureStorage } from '../services/secureStorage';
 import { clearExports } from '../services/share';
-import { updateSyncState } from '../services/syncState';
+import { bindSyncState, updateSyncState } from '../services/syncState';
 import { setupWeb } from '../services/webSetup';
 
 setupWeb();
@@ -43,6 +43,8 @@ async function initLedger(file: SQLiteDatabase): Promise<void> {
   // The passcode was removed (2026-11-07). Settings first, then the PIN: the APK's built-in code (if an
   // update ever falls back to it) must not find the passcode on without a PIN, or it would lock forever.
   removeRetiredSettings(db);
+  // The sync state's "what is not in the cloud yet" lives in the books from here on (services/syncState.ts).
+  bindSyncState(db);
   secureStorage.deleteItem('ledger_pin');
   // Record repeating transactions that fell due while the app was closed.
   if (postDueRecurrences(db, today()) > 0) updateSyncState({ dirty: true });

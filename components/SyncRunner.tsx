@@ -7,7 +7,8 @@ import { loadSyncState, updateSyncState } from '../services/syncState';
 
 const PUSH_DELAY_MS = 4000;
 
-/** Renders nothing. Syncs on launch and when the app returns to the foreground, and shortly after every edit. */
+/** Renders nothing. Syncs on launch and when the app returns to the foreground, shortly after every edit, and when
+ *  the app is left with changes not uploaded yet. */
 export function SyncRunner() {
   const sync = useSync();
   // The listeners below are set up once; they call the latest sync() through this ref.
@@ -18,11 +19,21 @@ export function SyncRunner() {
 
   useEffect(() => {
     void syncRef.current();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const appState = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void syncRef.current();
+      if (s === 'active') {
+        void syncRef.current();
+        return;
+      }
+      // Leaving the app (home screen, app switcher, lock): upload unsent changes now rather than after the delay, as
+      // the app may be closed next. Best effort: the phone may pause the page before the upload finishes; if so, the
+      // next start-up finds the upload under way and checks whether it arrived (services/sync.ts).
+      const state = loadSyncState();
+      if (state.mode !== 'gdrive' || !state.dirty) return;
+      clearTimeout(timer);
+      void syncRef.current();
     });
 
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = useLedgerStore.subscribe((state, prev) => {
       if (state.version === prev.version || isApplyingRemote()) return;
       if (loadSyncState().mode !== 'gdrive') return;
