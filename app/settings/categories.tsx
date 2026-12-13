@@ -61,7 +61,7 @@ export default function CategorySettings() {
         </>
       ) : (
         <Pressable onPress={() => mutate((db) => restoreCategory(db, a.id))} className="px-2">
-          <Text className="text-sm" style={{ color: colors.income }}>
+          <Text className="text-sm" style={{ color: colors.brandText }}>
             Restore
           </Text>
         </Pressable>
@@ -94,7 +94,7 @@ export default function CategorySettings() {
                 className="border-b border-hairline bg-surface py-2.5"
                 style={{ paddingLeft: 44 }}
               >
-                <Text className="text-sm" style={{ color: colors.income }}>{`+ Subcategory of ${g.category.name}`}</Text>
+                <Text className="text-sm" style={{ color: colors.brandText }}>{`+ Subcategory of ${g.category.name}`}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -141,7 +141,7 @@ export default function CategorySettings() {
                     <Text className="text-base text-muted">Cancel</Text>
                   </Pressable>
                   <Pressable onPress={save} hitSlop={8}>
-                    <Text className="text-base font-semibold" style={{ color: colors.income }}>
+                    <Text className="text-base font-semibold" style={{ color: colors.brandText }}>
                       Save
                     </Text>
                   </Pressable>

@@ -55,8 +55,8 @@ export function SummaryView({ period, income, expense, scope }: { period: Period
           accessibilityRole="button"
           className="min-h-[44px] flex-row items-center gap-2"
         >
-          <Ionicons name="document-text-outline" size={20} color={colors.income} />
-          <Text className="text-[15px] text-income">Export this period to CSV (opens in Excel)</Text>
+          <Ionicons name="document-text-outline" size={20} color={colors.brandText} />
+          <Text className="text-[15px] text-brand-text">Export this period to CSV (opens in Excel)</Text>
         </Pressable>
       </Card>
     </ScrollView>
